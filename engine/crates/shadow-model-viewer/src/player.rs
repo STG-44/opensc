@@ -251,8 +251,11 @@ pub fn surface(grid: &TerrainGrid, position: Vec3) -> Option<f32> {
 
 impl Player {
     pub fn request_posture(&mut self, target: crate::stance::Posture) -> bool {
-        if !self.selected
-            || self.playback.paused
+        self.selected && self.begin_posture(target)
+    }
+
+    pub(crate) fn begin_posture(&mut self, target: crate::stance::Posture) -> bool {
+        if self.playback.paused
             || self.posture_transition.is_some()
             || self.carry_movement.is_some()
             || target == self.posture

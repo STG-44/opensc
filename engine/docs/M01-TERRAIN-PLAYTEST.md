@@ -61,11 +61,27 @@ arrow keys, and zoom with the wheel. Home returns to the spawn. F6 opens the
 weather panel. R toggles the headquarters roof, which clears automatically
 while the character is inside.
 
+## Context actions
+
+Hover over an exposed object to see its action. A left click sends the
+designated character to the object's approach point. Use R to reveal the
+headquarters interior before selecting a document from outside.
+
+- The desk holds the lease agreement (`CH01.item.01`).
+- The cabinet holds the property inventory (`CH01.item.03`).
+- Clicking the roadside crate sends the character to its cover point and
+  crouches there.
+
+Furniture blocks movement, and walls and visible roofs hide objects from
+picking. Reading records each document once per playtest. Use
+`--m01-inspect lease-desk --player-json /tmp/m01-lease.json --player-seconds 25`
+to inspect the same approach and completion through the playtest executable.
+The layout defines each object's public ID, footprint, approach and action.
+
 The movement and direct-control conventions draw on the
 [Faces of War manual](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/289300/manuals/manual%20ENG.pdf?t=1759490193).
-The next controls stages on M01 cover contextual actions for objects and
-cover, plus direct aiming, fire and vehicle controls as the corresponding
-scenario content becomes ready.
+The next controls stages cover direct aiming, fire and vehicle controls as
+the corresponding M01 scenario content becomes ready.
 
 Use `--scene-json /tmp/m01-scene.json` for map bounds and sample size, or
 `--player-json /tmp/m01-walk.json --player-action walk --player-seconds 25`

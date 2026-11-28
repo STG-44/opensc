@@ -17,5 +17,28 @@
     "size": [12.0, 8.0],
     "wall_height": 3.1,
     "door_width": 1.8
-  }
+  },
+  "objects": [
+    {
+      "id": "lease-desk",
+      "position": [269.5, 882.0],
+      "size": [1.65, 0.88, 0.85],
+      "approach": [271.25, 882.0],
+      "action": "CH01.item.01"
+    },
+    {
+      "id": "inventory-cabinet",
+      "position": [269.2, 877.1],
+      "size": [1.2, 1.72, 0.65],
+      "approach": [270.9, 877.4],
+      "action": "CH01.item.03"
+    },
+    {
+      "id": "roadside-crate",
+      "position": [282.5, 885.0],
+      "size": [1.65, 0.96, 1.1],
+      "approach": [284.1, 885.0],
+      "action": "cover"
+    }
+  ]
 }

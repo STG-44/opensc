@@ -1,5 +1,5 @@
 //! Tactical orders and direct movement share the player animation and collisions.
-use super::Squad;
+use super::{Blockout, Squad, blockout::Roof};
 use crate::{
     localization::Language,
     map_scene::WORLD_SCALE,
@@ -18,6 +18,7 @@ pub(crate) struct TacticalInput {
     direct: Option<usize>,
     previous_follow: Option<usize>,
     gesture: Option<Gesture>,
+    hover: Option<usize>,
     clicks: orders::ClickHistory,
 }
 
@@ -131,10 +132,13 @@ pub(super) fn input(
     window: Single<&Window>,
     camera: Single<(&Camera, &GlobalTransform), With<MapCamera>>,
     preview: Res<Preview>,
+    site: Option<Res<Blockout>>,
+    roof: Query<&Visibility, With<Roof>>,
     mut squad: ResMut<Squad>,
     mut state: ResMut<TacticalInput>,
     mut orbit: ResMut<Orbit>,
 ) {
+    state.hover = None;
     if preview.screenshot.is_some() {
         return;
     }
@@ -225,6 +229,20 @@ pub(super) fn input(
         return;
     }
     let cursor = cursor.unwrap();
+    let roof_visible = roof
+        .single()
+        .is_ok_and(|value| *value != Visibility::Hidden);
+    if squad.command_actor().is_some()
+        && in_world(cursor)
+        && !state.gesture.is_some_and(|gesture| gesture.dragged)
+        && !squad
+            .actors()
+            .any(|actor| actor_clicked(camera, transform, cursor, actor))
+        && let (Some(site), Ok(ray)) =
+            (site.as_deref(), camera.viewport_to_world(transform, cursor))
+    {
+        state.hover = site.pick_object(grid, ray, roof_visible);
+    }
     if state.gesture.is_none() && mouse.just_pressed(MouseButton::Left) && in_world(cursor) {
         let add = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
         state.gesture = Some(Gesture::new(cursor, add, squad.mask(), false));
@@ -271,19 +289,25 @@ pub(super) fn input(
         };
         squad.select(mask);
         state.clicks.0 = None;
-    } else if squad.mask() != 0
+    } else if squad.command_actor().is_some()
         && let Ok(ray) = camera.viewport_to_world(transform, gesture.start)
-        && let Some(point) = orders::terrain_hit(grid, ray.origin, ray.direction.as_vec3())
     {
-        let running = if gesture.additive {
+        if let Some(site) = site.as_deref()
+            && let Some(index) = site.pick_object(grid, ray, roof_visible)
+        {
             state.clicks.0 = None;
-            false
-        } else {
-            state
-                .clicks
-                .register(time.elapsed_secs_f64(), gesture.start)
-        };
-        squad.order(grid, point, running, gesture.additive);
+            squad.use_object(index, grid, site);
+        } else if let Some(point) = orders::terrain_hit(grid, ray.origin, ray.direction.as_vec3()) {
+            let running = if gesture.additive {
+                state.clicks.0 = None;
+                false
+            } else {
+                state
+                    .clicks
+                    .register(time.elapsed_secs_f64(), gesture.start)
+            };
+            squad.order(grid, point, running, gesture.additive);
+        }
     }
 }
 
@@ -291,6 +315,7 @@ pub(super) fn status(
     state: Res<TacticalInput>,
     squad: Res<Squad>,
     language: Res<Language>,
+    site: Option<Res<Blockout>>,
     mut labels: Query<&mut Text, With<crate::player::Status>>,
 ) {
     let russian = *language == Language::Russian;
@@ -349,6 +374,30 @@ pub(super) fn status(
             i + 1,
             actor.display_name
         ));
+    }
+    let hint = state.hover.and_then(|index| {
+        site.as_ref()
+            .map(|site| site.objects[index].action.hint(russian))
+    });
+    let feedback = squad
+        .feedback
+        .filter(|(index, _)| state.hover.is_none_or(|hover| hover == *index));
+    let approaching = squad
+        .members
+        .iter()
+        .any(|member| member.actor.selected && member.interaction.is_some())
+        .then_some(if russian {
+            "Подходит к объекту…"
+        } else {
+            "Approaching the object…"
+        });
+    if let Some(message) = feedback
+        .map(|(_, result)| result.text(russian))
+        .or(hint)
+        .or(approaching)
+    {
+        text.push('\n');
+        text.push_str(message);
     }
     for mut label in &mut labels {
         label.set_if_neq(Text::new(text.clone()));

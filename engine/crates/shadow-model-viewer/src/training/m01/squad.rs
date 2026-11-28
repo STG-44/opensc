@@ -1,5 +1,9 @@
 //! M01 squad state and its shared player rigs.
-use super::{Blockout, prepare_order};
+use super::{
+    Blockout,
+    interaction::{Action, Feedback},
+    prepare_order,
+};
 use crate::{
     player::{self, Player},
     selection,
@@ -7,7 +11,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use shadow_formats::TerrainGrid;
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 pub(super) struct Member {
     pub actor: Player,
@@ -15,6 +19,7 @@ pub(super) struct Member {
     pub render: Option<MemberRig>,
     pub(super) in_formation: bool,
     follow_target: Option<Vec3>,
+    pub(super) interaction: Option<usize>,
 }
 
 pub(super) struct MemberRig {
@@ -32,6 +37,8 @@ pub(crate) struct Squad {
     trail: VecDeque<Vec3>,
     pub(super) following: Option<usize>,
     pub(crate) paused: bool,
+    pub(super) documents: BTreeSet<Action>,
+    pub(super) feedback: Option<(usize, Feedback)>,
 }
 
 impl Squad {
@@ -46,12 +53,15 @@ impl Squad {
                     render: None,
                     in_formation: index != 0,
                     follow_target: None,
+                    interaction: None,
                 })
                 .collect(),
             commander: 0,
             trail: VecDeque::new(),
             following: None,
             paused: false,
+            documents: BTreeSet::new(),
+            feedback: None,
         }
     }
 
@@ -132,9 +142,12 @@ impl Squad {
             member.actor.reset_spawn();
             member.queued.clear();
             member.follow_target = None;
+            member.interaction = None;
             member.in_formation = index != 0;
         }
         self.trail.clear();
+        self.documents.clear();
+        self.feedback = None;
         self.following = None;
         self.commander = 0;
         self.select(u8::MAX);
@@ -145,6 +158,7 @@ impl Squad {
         if player::surface(grid, anchor).is_none() {
             return;
         }
+        self.feedback = None;
         let group = self.mask().count_ones() > 1 && self.members[self.commander].actor.selected;
         if group
             && self
@@ -163,13 +177,21 @@ impl Squad {
                 member.in_formation = false;
                 member.follow_target = None;
             }
-            if append && member.actor.destination.is_some() {
+            if append && (member.actor.destination.is_some() || member.interaction.is_some()) {
                 if member.queued.len() < 16 {
                     member.queued.push_back(anchor);
                 }
             } else if member.actor.order(grid, anchor, run) {
                 member.queued.clear();
+                member.interaction = None;
             }
+        }
+    }
+
+    pub(super) fn use_object(&mut self, index: usize, grid: &TerrainGrid, site: &Blockout) {
+        if let (Some(actor), Some(object)) = (self.command_actor(), site.objects.get(index)) {
+            self.order(grid, object.approach, false, false);
+            self.members[actor].interaction = Some(index);
         }
     }
 
@@ -229,6 +251,16 @@ impl Squad {
             }
             member.step(grid, site, manual, dt);
         }
+        if let Some(site) = site {
+            for member in &mut self.members {
+                if let Some(index) = member.interaction
+                    && let Some(feedback) =
+                        member.finish_interaction(site, grid, &mut self.documents)
+                {
+                    self.feedback = Some((index, feedback));
+                }
+            }
+        }
     }
 
     pub(crate) fn actors(&self) -> impl Iterator<Item = &Player> {
@@ -242,6 +274,46 @@ impl Member {
         self.actor.route.clear();
         self.queued.clear();
         self.follow_target = None;
+        self.interaction = None;
+    }
+
+    fn finish_interaction(
+        &mut self,
+        site: &Blockout,
+        grid: &TerrainGrid,
+        documents: &mut BTreeSet<Action>,
+    ) -> Option<Feedback> {
+        let object = &site.objects[self.interaction?];
+        let actor = &mut self.actor;
+        if actor.destination.is_some() {
+            return None;
+        }
+        if actor.route.failed
+            || !object.can_use(actor.position)
+            || site.blocks_step(actor.position, object.approach, actor.body_height(), grid)
+        {
+            self.interaction = None;
+            return Some(Feedback::Unreachable);
+        }
+        let feedback = if object.action == Action::Cover {
+            if actor.changing_posture()
+                || (actor.posture != crate::stance::Posture::Crouch
+                    && actor.begin_posture(crate::stance::Posture::Crouch))
+            {
+                return None;
+            }
+            if actor.posture == crate::stance::Posture::Crouch {
+                Feedback::InCover
+            } else {
+                Feedback::Unreachable
+            }
+        } else if documents.insert(object.action) {
+            Feedback::Read(object.action)
+        } else {
+            Feedback::AlreadyRead
+        };
+        self.interaction = None;
+        Some(feedback)
     }
 
     fn step(&mut self, grid: &TerrainGrid, site: Option<&Blockout>, direct: bool, dt: f32) {
@@ -250,6 +322,7 @@ impl Member {
             if actor.route.failed {
                 self.queued.clear();
             } else if actor.destination.is_none()
+                && self.interaction.is_none()
                 && let Some(next) = self.queued.pop_front()
             {
                 actor.order(grid, next, false);

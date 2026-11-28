@@ -1,4 +1,5 @@
 //! Authored waterfront and headquarters for the M01 playtest.
+use super::interaction::{self, Object, ObjectData};
 use crate::{environment, obstacles, player, training::Preview};
 use bevy::{
     asset::RenderAssetUsages, mesh::Indices, prelude::*, render::render_resource::PrimitiveTopology,
@@ -18,6 +19,8 @@ struct Layout {
     road_width: f32,
     road: Vec<[f32; 2]>,
     headquarters: Headquarters,
+    #[serde(default)]
+    objects: Vec<ObjectData>,
 }
 
 #[derive(Deserialize)]
@@ -32,6 +35,7 @@ struct Headquarters {
 #[derive(Resource)]
 pub(crate) struct Blockout {
     pub arrival: Vec2,
+    pub(super) objects: Vec<Object>,
     centre: Vec3,
     size: Vec2,
     wall_height: f32,
@@ -207,8 +211,9 @@ impl Blockout {
             ),
         ];
         let triangles = walls.iter().flat_map(Wall::vertical_faces).collect();
-        Ok(Self {
+        let mut site = Self {
             arrival,
+            objects: Vec::new(),
             centre: floor,
             size,
             wall_height,
@@ -218,7 +223,72 @@ impl Blockout {
             road,
             walls,
             triangles,
-        })
+        };
+        if layout.objects.len() > 16 {
+            return Err("too many M01 contextual objects".into());
+        }
+        for data in layout.objects {
+            let size = Vec3::from_array(data.size);
+            if data.id.is_empty()
+                || data.id.len() > 64
+                || !data
+                    .id
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                || site.objects.iter().any(|object| object.id == data.id)
+                || !size.cmpge(Vec3::splat(0.25)).all()
+                || !size.cmple(Vec3::splat(3.)).all()
+            {
+                return Err(format!("invalid M01 object: {}", data.id).into());
+            }
+            let origin =
+                ground(grid, Vec2::from_array(data.position)).ok_or("object outside terrain")?;
+            let approach =
+                ground(grid, Vec2::from_array(data.approach)).ok_or("approach outside terrain")?;
+            let gap = ((approach - origin).xz().abs() - size.xz() / 2.)
+                .max(Vec2::ZERO)
+                .length();
+            if origin.y <= site.water || !(0.3..=1.5).contains(&gap) {
+                return Err(format!("invalid approach distance: {}", data.id).into());
+            }
+            let centre = origin + Vec3::Y * size.y * 0.5;
+            let triangles = interaction::box_triangles(centre, size);
+            site.triangles.extend(triangles);
+            site.objects.push(Object {
+                id: data.id,
+                centre,
+                size,
+                approach,
+                action: data.action,
+                triangles,
+            });
+        }
+        for (index, object) in site.objects.iter().enumerate() {
+            let eye = object.approach + Vec3::Y * 1.45;
+            let direction = Dir3::new(object.centre - eye)?;
+            if !site.free(object.approach, 1.8)
+                || site.pick_object(grid, Ray3d::new(eye, direction), false) != Some(index)
+            {
+                return Err(format!("blocked M01 object approach: {}", object.id).into());
+            }
+        }
+        Ok(site)
+    }
+
+    pub(super) fn occluded(&self, ray: Ray3d, distance: f32, roof_visible: bool) -> bool {
+        self.triangles
+            .iter()
+            .copied()
+            .chain(
+                roof_visible
+                    .then(|| self.roof_triangles())
+                    .into_iter()
+                    .flatten(),
+            )
+            .any(|triangle| {
+                crate::pickup::ray_triangle(ray.origin, ray.direction.as_vec3(), triangle)
+                    .is_some_and(|hit| hit + 0.01 < distance)
+            })
     }
 
     pub fn report(&self) -> serde_json::Value {
@@ -226,6 +296,10 @@ impl Blockout {
             "arrival_east_north_metres": self.arrival.to_array(),
             "road_east_north_metres": self.road.iter().map(|p| p.to_array()).collect::<Vec<_>>(),
             "water_height_metres": self.water,
+            "objects": self.objects.iter().map(|o| serde_json::json!({
+                "id": o.id, "approach_metres": o.approach.to_array(),
+                "document_id": o.action.document_id(),
+            })).collect::<Vec<_>>(),
             "headquarters": {
                 "centre_metres": self.centre.to_array(),
                 "size_metres": self.size.to_array(),
@@ -436,6 +510,7 @@ pub(super) fn spawn(
             ),
         ));
     }
+    interaction::spawn_objects(&mut commands, &site.objects, &mut meshes, &mut materials);
 }
 
 pub(super) fn cutaway(
@@ -483,6 +558,49 @@ mod tests {
             serde_json::from_str(include_str!("../../../../../assets/m01/blockout.json")).unwrap();
         let site = Blockout::prepare(layout, &mut grid).unwrap();
         (site, grid)
+    }
+
+    #[test]
+    fn visible_furniture_can_be_picked_but_the_roof_and_wall_hide_it() {
+        let (site, grid) = site();
+        let desk = &site.objects[0];
+        let overhead = Ray3d::new(desk.centre + Vec3::Y * 10., Dir3::NEG_Y);
+        assert_eq!(site.pick_object(&grid, overhead, false), Some(0));
+        assert!(site.pick_object(&grid, overhead, true).is_none());
+        let cabinet = &site.objects[1];
+        let through_wall = Ray3d::new(cabinet.centre + Vec3::X * 20., Dir3::NEG_X);
+        assert!(site.pick_object(&grid, through_wall, false).is_none());
+    }
+
+    #[test]
+    fn reading_waits_for_arrival_and_records_the_fact_once() {
+        use super::super::{
+            Squad,
+            interaction::{Action, Feedback},
+        };
+        let (site, grid) = site();
+        let mut actor = player::tests::player();
+        actor.position = ground(&grid, site.arrival).unwrap();
+        let mut squad = Squad::new([actor]);
+        squad.use_object(0, &grid, &site);
+        squad.step(&grid, Some(&site), None, 0.025);
+        assert!(squad.documents.is_empty());
+        squad.halt(None);
+        assert!(squad.members[0].interaction.is_none());
+
+        squad.use_object(0, &grid, &site);
+        for _ in 0..1_400 {
+            squad.step(&grid, Some(&site), None, 0.025);
+        }
+        assert!(site.objects[0].can_use(squad.members[0].actor.position));
+        assert!(matches!(
+            squad.feedback,
+            Some((0, Feedback::Read(Action::Lease)))
+        ));
+        squad.use_object(0, &grid, &site);
+        squad.step(&grid, Some(&site), None, 0.025);
+        assert_eq!(squad.documents.len(), 1);
+        assert!(matches!(squad.feedback, Some((0, Feedback::AlreadyRead))));
     }
 
     #[test]

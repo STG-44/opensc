@@ -9,6 +9,7 @@ use shadow_formats::{MtfMap, TerrainConfig, TerrainGrid};
 use std::{collections::HashSet, fs::File, io::Read, path::Path};
 
 mod blockout;
+mod interaction;
 mod squad;
 mod tactics;
 pub(crate) use blockout::Blockout;
@@ -25,6 +26,7 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
         "--m01-terrain",
         "--m01-layout",
         "--m01-order",
+        "--m01-inspect",
         "--game-dir",
         "--overrides",
         "--window",
@@ -54,6 +56,14 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
     }
     if config.m01_order.is_some() && config.player_seconds.is_none() {
         return Err("--m01-order requires --player-json and --player-seconds".into());
+    }
+    if config.m01_inspect.is_some()
+        && (config.m01_order.is_some()
+            || config.m01_layout.is_none()
+            || config.player_json.is_none()
+            || config.player_seconds.is_none())
+    {
+        return Err("--m01-inspect requires a layout, --player-json and --player-seconds and excludes --m01-order".into());
     }
     Ok(())
 }
@@ -259,7 +269,15 @@ pub(super) fn run(
     }
     let mut squad = Squad::new(members);
     if let Some(output) = &config.player_json {
-        if let Some(point) = config.m01_order {
+        if let Some(id) = &config.m01_inspect {
+            let site = site.as_ref().ok_or("M01 inspection requires a layout")?;
+            let index = site
+                .objects
+                .iter()
+                .position(|object| &object.id == id)
+                .ok_or_else(|| format!("unknown M01 object: {id}"))?;
+            squad.use_object(index, &scene.grid, site);
+        } else if let Some(point) = config.m01_order {
             let goal = Vec3::new(point.x, 0., -point.y);
             if player::surface(&scene.grid, goal).is_none() {
                 return Err("M01 order is outside the terrain".into());
@@ -286,6 +304,12 @@ pub(super) fn run(
             "player": actor.report(),
             "route_failed": actor.route.failed,
             "commander": squad.commander + 1,
+            "documents_read": squad.documents.iter().filter_map(|action| action.document_id()).collect::<Vec<_>>(),
+            "last_context": squad.feedback.and_then(|(index, feedback)| {
+                site.as_ref().map(|site| serde_json::json!({
+                    "object": site.objects[index].id, "result": feedback.text(false),
+                }))
+            }),
             "trace_metres": traces[0],
             "squad": squad.actors().zip(&traces).map(|(actor, trace)| serde_json::json!({
                 "name": actor.display_name,
