@@ -6,7 +6,7 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use shadow_formats::{MtfMap, TerrainConfig, TerrainGrid};
-use std::{collections::HashSet, fs::File, io::Read, path::Path};
+use std::{collections::HashSet, fs::File, io::Read};
 
 mod blockout;
 mod interaction;
@@ -21,9 +21,12 @@ const MAGIC: &[u8] = b"OpenSC heightfield 1\n";
 const HEADER_BYTES: usize = 20;
 const MAX_SAMPLES: usize = 1_048_576;
 const MAX_FILE_BYTES: usize = MAGIC.len() + HEADER_BYTES + MAX_SAMPLES * 4;
+const BUNDLED_TERRAIN: &[u8] = include_bytes!("../../../../assets/m01/first-area.heightfield");
+const BUNDLED_LAYOUT: &str = include_str!("../../../../assets/m01/blockout.json");
 
 pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Result<(), String> {
     let supported = [
+        "--new-game",
         "--m01-terrain",
         "--m01-layout",
         "--m01-order",
@@ -52,6 +55,9 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
     if !matches!(config.player_action.as_str(), "idle" | "walk" | "run") {
         return Err("M01 locomotion diagnostics support idle, walk or run".into());
     }
+    if config.new_game && (config.m01_terrain.is_some() || config.m01_layout.is_some()) {
+        return Err("--new-game uses the bundled terrain and layout".into());
+    }
     if config.player_seconds.is_some() && config.player_json.is_none() {
         return Err("M01 simulated movement requires --player-json".into());
     }
@@ -60,7 +66,7 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
     }
     if config.m01_inspect.is_some()
         && (config.m01_order.is_some()
-            || config.m01_layout.is_none()
+            || (!config.new_game && config.m01_layout.is_none())
             || config.player_json.is_none()
             || config.player_seconds.is_none())
     {
@@ -124,18 +130,27 @@ fn decode(bytes: &[u8]) -> Result<(TerrainGrid, Vec2), &'static str> {
 }
 
 fn prepare(
-    path: &Path,
-    layout: Option<&Path>,
+    config: &Config,
 ) -> Result<(map_scene::MapScene, Vec2, Option<Blockout>), Box<dyn Error>> {
-    let mut bytes = Vec::new();
-    File::open(path)?
-        .take((MAX_FILE_BYTES + 1) as u64)
-        .read_to_end(&mut bytes)?;
-    let (mut grid, fallback) =
-        decode(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
-    let site = layout
-        .map(|path| Blockout::load(path, &mut grid))
-        .transpose()?;
+    let (mut grid, fallback) = if config.new_game {
+        decode(BUNDLED_TERRAIN)?
+    } else {
+        let path = config.m01_terrain.as_deref().ok_or("missing M01 terrain")?;
+        let mut bytes = Vec::new();
+        File::open(path)?
+            .take((MAX_FILE_BYTES + 1) as u64)
+            .read_to_end(&mut bytes)?;
+        decode(&bytes).map_err(|error| format!("{}: {error}", path.display()))?
+    };
+    let site = if config.new_game {
+        Some(Blockout::parse(BUNDLED_LAYOUT.as_bytes(), &mut grid)?)
+    } else {
+        config
+            .m01_layout
+            .as_deref()
+            .map(|path| Blockout::load(path, &mut grid))
+            .transpose()?
+    };
     let spawn = site.as_ref().map_or(fallback, |site| site.arrival);
     let min = grid.heights.iter().copied().reduce(f32::min).unwrap();
     let max = grid.heights.iter().copied().reduce(f32::max).unwrap();
@@ -215,12 +230,8 @@ fn prepare(
     ))
 }
 
-pub(super) fn run(
-    config: &Config,
-    catalog: &AssetCatalog,
-    path: &Path,
-) -> Result<(), Box<dyn Error>> {
-    let (scene, spawn, site) = prepare(path, config.m01_layout.as_deref())?;
+pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn Error>> {
+    let (scene, spawn, site) = prepare(config)?;
     if let Some(output) = &config.scene_json {
         std::fs::write(output, serde_json::to_string_pretty(&scene.report)? + "\n")?;
         return Ok(());
@@ -478,6 +489,17 @@ fn camera(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bundled_new_game_contains_the_playable_chapter() {
+        let (mut grid, _) = decode(BUNDLED_TERRAIN).unwrap();
+        let site = Blockout::parse(BUNDLED_LAYOUT.as_bytes(), &mut grid).unwrap();
+        assert!(site.has_chapter());
+        assert!(site.climate.is_some());
+        let start = Vec3::new(site.arrival.x, 0., -site.arrival.y);
+        let height = player::surface(&grid, start).unwrap();
+        assert!(site.free(start.with_y(height), 1.8));
+    }
 
     fn fixture() -> Vec<u8> {
         let mut bytes = MAGIC.to_vec();

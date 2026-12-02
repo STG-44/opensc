@@ -16,8 +16,8 @@ def promote(root, manifest, channel, expected=None, legacy_expected=None):
     root = Path(root).resolve(strict=True)
     data = Path(manifest).read_bytes()
     release = json.loads(data)['release']
-    if channel not in ('stable', 'test') or not release or not release['files']:
-        raise ValueError('Select an existing engine release and stable or test channel')
+    if channel not in ('stable', 'test', 'new-game') or not release or not release['files']:
+        raise ValueError('Select an existing engine release and stable, test or new-game channel')
     seen = set()
     for item in release['files']:
         url = item['url']
@@ -60,7 +60,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--updates-root', type=Path, required=True)
     parser.add_argument('--manifest', type=Path, required=True)
-    parser.add_argument('--channel', choices=['stable', 'test'], required=True)
+    parser.add_argument('--channel', choices=['stable', 'test', 'new-game'], required=True)
     parser.add_argument('--expected-sha256', help='Required when the channel already exists')
     parser.add_argument('--legacy-expected-sha256', help='Required for the existing stable legacy alias')
     args = parser.parse_args()

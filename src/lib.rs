@@ -11,6 +11,8 @@ pub const LEGACY_MANIFEST: &str = "https://shadow-test.zaikinagroup.ru/updates/m
 pub const DEFAULT_MANIFEST: &str =
     "https://shadow-test.zaikinagroup.ru/updates/manifest-stable-v1.json";
 pub const TEST_MANIFEST: &str = "https://shadow-test.zaikinagroup.ru/updates/manifest-test-v1.json";
+pub const NEW_GAME_MANIFEST: &str =
+    "https://shadow-test.zaikinagroup.ru/updates/manifest-new-game-v1.json";
 
 pub fn platform() -> String {
     format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)

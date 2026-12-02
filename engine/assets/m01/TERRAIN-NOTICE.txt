@@ -1,0 +1,11 @@
+Still Water (M01) terrain
+
+Contains modified DGM1 elevation data from the Landesamt für Vermessung und
+Geoinformation Sachsen-Anhalt, © GeoBasis-DE / LVermGeo ST.
+Licence: Datenlizenz Deutschland – Namensnennung – Version 2.0
+https://www.govdata.de/dl-de/by-2-0
+Source: https://www.lvermgeo.sachsen-anhalt.de/de/gdp-open-data.html
+
+The OpenSC heightfield is a 1 km cut, resampled to 4 m in local coordinates
+with a 420 m NHN height offset. The fictional layout modifies the imported
+terrain locally to place the headquarters.

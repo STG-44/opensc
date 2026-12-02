@@ -30,6 +30,9 @@ the sample count times the spacing. The outermost cell repeats the last sample.
 
 ## Run the playtest
 
+The launcher's **New game** channel starts the bundled first mission.
+The direct equivalent is `shadow-game --game-dir /path/to/local/game --new-game on`.
+
 ```sh
 shadow-game --game-dir /path/to/local/game --m01-terrain /path/to/m01.heightfield \
   --m01-layout engine/assets/m01/blockout.json

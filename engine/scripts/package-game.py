@@ -63,6 +63,8 @@ def source_hashes():
     paths += list((PROJECT / "crates/opensc-localization/assets/fonts").glob("*.ttf.gz"))
     paths += list((PROJECT / "crates/shadow-model-viewer/assets/locales").glob("*.json"))
     paths += list((PROJECT / "crates/opensc-localization/assets/locales").glob("*.json"))
+    paths += [PROJECT / "assets/m01" / name for name in
+              ("first-area.heightfield", "blockout.json", "TERRAIN-NOTICE.txt")]
     return {p.relative_to(PROJECT).as_posix(): digest(p) for p in sorted(paths)}
 
 
@@ -73,6 +75,7 @@ def notices(metadata, destination):
             (PROJECT / "LICENSE").read_text(encoding="utf-8"),
             "\nDependency metadata for the selected native target.\n"]
     text += ["\nBundled modified Noto Sans regional UI fonts — SIL Open Font License 1.1\n", (PROJECT/"crates/opensc-localization/assets/fonts/OFL.txt").read_text(encoding="utf-8")]
+    text += ["\n", (PROJECT / "assets/m01/TERRAIN-NOTICE.txt").read_text(encoding="utf-8")]
     for package in sorted(metadata["packages"], key=lambda p: (p["name"], p["version"])):
         if package["source"] is None:
             continue

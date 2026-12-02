@@ -141,17 +141,22 @@ impl Installed {
             .append(true)
             .open(log_path)?;
         // A fixed argument contract; no shell and no remote commands from a manifest.
-        Command::new(executable)
+        let mut command = Command::new(executable);
+        command
+            .arg("--game-dir")
+            .arg(data_path.canonicalize()?)
+            .arg("--language")
+            .arg(config.language.code());
+        if self.source.path().ends_with("/manifest-new-game-v1.json") {
+            command.args(["--new-game", "on"]);
+        } else {
+            command.arg("--settings").arg(game_settings);
+        }
+        command
             .env(
                 "RUST_LOG",
                 std::env::var("OPENSC_ENGINE_LOG").unwrap_or_else(|_| "info".into()),
             )
-            .arg("--game-dir")
-            .arg(data_path.canonicalize()?)
-            .arg("--language")
-            .arg(config.language.code())
-            .arg("--settings")
-            .arg(game_settings)
             .arg("--overrides")
             .arg(overrides.canonicalize()?)
             .current_dir(directory)

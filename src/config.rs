@@ -13,13 +13,17 @@ pub enum UpdateChannel {
     #[default]
     Stable,
     Test,
+    NewGame,
 }
 
 impl UpdateChannel {
+    pub const ALL: [Self; 3] = [Self::Stable, Self::Test, Self::NewGame];
+
     pub fn manifest(self) -> &'static str {
         match self {
             Self::Stable => crate::DEFAULT_MANIFEST,
             Self::Test => crate::TEST_MANIFEST,
+            Self::NewGame => crate::NEW_GAME_MANIFEST,
         }
     }
 
@@ -27,6 +31,7 @@ impl UpdateChannel {
         match self {
             Self::Stable => "Стабильный",
             Self::Test => "Тестовый",
+            Self::NewGame => "New game",
         }
     }
 }
@@ -91,8 +96,12 @@ impl Config {
         let mut config: Self = serde_json::from_value(value.clone())
             .with_context(|| format!("Не удалось прочитать {}", path.display()))?;
         // Older launchers retained the URL but removed the newer channel field.
-        if value.get("channel").is_none() && config.manifest_url == crate::TEST_MANIFEST {
-            config.channel = UpdateChannel::Test;
+        if value.get("channel").is_none()
+            && let Some(channel) = UpdateChannel::ALL
+                .into_iter()
+                .find(|c| c.manifest() == config.manifest_url)
+        {
+            config.channel = channel;
         }
         if value.get("language").is_none()
             && let Ok(bytes) = fs::read(root.join("game/settings.json"))
@@ -103,12 +112,10 @@ impl Config {
             config.language = language;
         }
         // Migrate the old public channel, but retain explicitly configured local/custom servers.
-        if [
-            crate::LEGACY_MANIFEST,
-            crate::DEFAULT_MANIFEST,
-            crate::TEST_MANIFEST,
-        ]
-        .contains(&config.manifest_url.as_str())
+        if config.manifest_url == crate::LEGACY_MANIFEST
+            || UpdateChannel::ALL
+                .into_iter()
+                .any(|channel| channel.manifest() == config.manifest_url)
         {
             config.manifest_url = config.channel.manifest().into();
         }
@@ -138,6 +145,26 @@ pub fn atomic_json(path: &Path, value: &impl Serialize) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_game_channel_roundtrips_and_recovers_from_its_url() {
+        let root = tempfile::tempdir().unwrap();
+        let mut config = Config::default();
+        config.set_channel(UpdateChannel::NewGame);
+        config.save(root.path()).unwrap();
+        let loaded = Config::load(root.path()).unwrap();
+        assert_eq!(loaded.channel, UpdateChannel::NewGame);
+        assert_eq!(loaded.manifest_url, crate::NEW_GAME_MANIFEST);
+        atomic_json(
+            &root.path().join("config.json"),
+            &serde_json::json!({"manifest_url": crate::NEW_GAME_MANIFEST}),
+        )
+        .unwrap();
+        assert_eq!(
+            Config::load(root.path()).unwrap().channel,
+            UpdateChannel::NewGame
+        );
+    }
 
     #[test]
     fn legacy_game_language_is_adopted_even_without_a_launcher_config() {

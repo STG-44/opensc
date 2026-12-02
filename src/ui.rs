@@ -1085,8 +1085,9 @@ impl eframe::App for Launcher {
                     let mut channel = self.config.channel;
                     ui.add_enabled_ui(!self.busy() && self.child.is_none(), |ui| {
                         ui.horizontal(|ui| {
-                            ui.selectable_value(&mut channel, UpdateChannel::Stable, tr("Стабильный"));
-                            ui.selectable_value(&mut channel, UpdateChannel::Test, tr("Тестовый"));
+                            for choice in UpdateChannel::ALL {
+                                ui.selectable_value(&mut channel, choice, tr(choice.label()));
+                            }
                         });
                     });
                     if channel != self.config.channel {
@@ -1095,6 +1096,7 @@ impl eframe::App for Launcher {
                     ui.label(RichText::new(tr(match self.config.channel {
                         UpdateChannel::Stable => "Проверенные сборки. Рекомендуется для обычной игры.",
                         UpdateChannel::Test => "Новые возможности для тестирования. Возможны ошибки.",
+                        UpdateChannel::NewGame => "Кампания OpenSC. Первая миссия «Тихая вода».",
                     })).small().color(MUTED));
                     ui.label(RichText::new(tr("Выбор сохраняется автоматически. Обновления проверяются при открытии, каждые 5 минут и перед игрой. Фоновая проверка проходит незаметно.")).small().color(MUTED));
                     ui.separator();

@@ -94,7 +94,11 @@ impl Blockout {
         if bytes.len() > 16_384 {
             return Err("M01 layout exceeds 16 KiB".into());
         }
-        Self::prepare(serde_json::from_slice(&bytes)?, grid)
+        Self::parse(&bytes, grid)
+    }
+
+    pub(super) fn parse(data: &[u8], grid: &mut TerrainGrid) -> Result<Self, Box<dyn Error>> {
+        Self::prepare(serde_json::from_slice(data)?, grid)
     }
 
     fn prepare(layout: Layout, grid: &mut TerrainGrid) -> Result<Self, Box<dyn Error>> {

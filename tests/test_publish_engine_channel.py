@@ -11,6 +11,17 @@ spec.loader.exec_module(channels)
 
 
 class Channels(unittest.TestCase):
+    def test_new_game_publication_has_its_own_pointer(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ('manifest-stable-v1.json', 'manifest-test-v1.json', 'manifest-v1.json'):
+                (root / name).write_text(name)
+            source = self.release(root)
+            channels.promote(root, source, 'new-game')
+            self.assertEqual((root / 'manifest-new-game-v1.json').read_bytes(), source.read_bytes())
+            for name in ('manifest-stable-v1.json', 'manifest-test-v1.json', 'manifest-v1.json'):
+                self.assertEqual((root / name).read_text(), name)
+
     def test_test_publication_cannot_move_stable_or_legacy(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

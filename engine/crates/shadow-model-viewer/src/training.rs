@@ -19,6 +19,7 @@ struct Config {
     overrides: Option<PathBuf>,
     map: String,
     terrain: String,
+    new_game: bool,
     m01_terrain: Option<PathBuf>,
     m01_layout: Option<PathBuf>,
     m01_order: Option<Vec2>,
@@ -85,8 +86,8 @@ pub(crate) fn run() -> Result<(), Box<dyn Error>> {
         return Ok(());
     };
     let catalog = crate::scene::open_game_catalog(&config.game, config.overrides.as_deref())?;
-    if let Some(path) = config.m01_terrain.as_deref() {
-        return m01::run(&config, &catalog, path);
+    if config.new_game || config.m01_terrain.is_some() {
+        return m01::run(&config, &catalog);
     }
     let mut scene = map_scene::prepare(&catalog, &config.map, &config.terrain)?;
     if let Some(mode) = &config.environment_preview {
@@ -765,7 +766,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             "shadow-map-viewer --tutorial-smoke-json FILE.json | --combat-smoke-json FILE.json | --bda-smoke-json FILE.json | --grenade-smoke-json FILE.json | --fence-smoke-json FILE.json | --smg-smoke-json FILE.json | --medical-smoke-json FILE.json | --armor-smoke-json FILE.json | --vehicle-smoke-json FILE.json | --gate-smoke-json FILE.json | --jack-smoke-json FILE.json | --evacuation-smoke-json FILE.json | --selection-smoke-json FILE.json [--window 1280x720] [--language ru|en] --game-dir PATH [--overrides PATH] [--map NAME.mtf] [--terrain NAME] [--camera overview|camp] [--player on|off] [--player-action idle|walk|run|wave|pickup|stab|shoot|grenade|fence|smg|medical|armor|vehicle --player-seconds SECONDS] [--player-json FILE.json] [--scene-json FILE.json] [--screenshot FILE.png]\nБоец: ЛКМ — выбор/идти; двойной ЛКМ — бег; ПКМ — снять выбор, удержание — камера; H — остановить; T — слежение; Numpad — камера; Ctrl+P — пауза; Esc — учебная пауза; Ctrl+X — выход. Учебные: Home — начало, [ / ] — кадр. Просмотр карты: WASD — камера, ЛКМ/стрелки — вращение, C — площадка, Esc — выход."
         );
         println!(
-            "M01 terrain prototype: --game-dir PATH --m01-terrain FILE [--m01-layout FILE.json] [--scene-json FILE.json].\nRender diagnostics: --camera-orbit X,Y,Z,YAW,PITCH,DISTANCE reproduces a fixed camera pose; combine with --screenshot FILE.png."
+            "OpenSC campaign: --game-dir PATH --new-game on.\nM01 terrain playtest: --game-dir PATH --m01-terrain FILE [--m01-layout FILE.json] [--scene-json FILE.json].\nRender diagnostics: --camera-orbit X,Y,Z,YAW,PITCH,DISTANCE reproduces a fixed camera pose; combine with --screenshot FILE.png."
         );
         return Ok(None);
     }
@@ -774,6 +775,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
         overrides: None,
         map: "maps/training_final.mtf".into(),
         terrain: "training".into(),
+        new_game: false,
         m01_terrain: None,
         m01_layout: None,
         m01_order: None,
@@ -827,6 +829,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             "--overrides" => config.overrides = Some(value.into()),
             "--map" => config.map = shadow_formats::normalize_path(value)?,
             "--terrain" => config.terrain = value.to_lowercase(),
+            "--new-game" if value == "on" => config.new_game = true,
             "--m01-terrain" => config.m01_terrain = Some(value.into()),
             "--m01-layout" => config.m01_layout = Some(value.into()),
             "--m01-inspect" => config.m01_inspect = Some(value.clone()),
@@ -1003,7 +1006,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
     if config.smoke.is_some() {
         config.player = true;
     }
-    if config.m01_terrain.is_some() {
+    if config.new_game || config.m01_terrain.is_some() {
         m01::validate_arguments(&seen, &config)?;
         config.player = true;
     } else if config.m01_layout.is_some()
