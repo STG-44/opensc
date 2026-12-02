@@ -69,14 +69,30 @@ headquarters interior before selecting a document from outside.
 
 - The desk holds the lease agreement (`CH01.item.01`).
 - The cabinet holds the property inventory (`CH01.item.03`).
+- The archive box holds the manifest copy (`CH01.item.04`).
 - Clicking the roadside crate sends the character to its cover point and
   crouches there.
+- The briefing table accepts a report once the lease is accepted, the
+  property registered and the two archive records compared.
 
 Furniture blocks movement, and walls and visible roofs hide objects from
 picking. Reading records each document once per playtest. Use
 `--m01-inspect lease-desk --player-json /tmp/m01-lease.json --player-seconds 25`
 to inspect the same approach and completion through the playtest executable.
 The layout defines each object's public ID, footprint, approach and action.
+
+## CH01 arrival
+
+The layout's `chapter` activates the briefing and objectives. The journal
+tracks the four tasks and records the outcome when the squad reports. The
+cabinet and archive box can be inspected in either order. An early report
+leaves the chapter active and a second report leaves the completed result
+in place. Home restarts this playtest.
+
+To verify the route through the same movement and interaction code, pass
+`--m01-inspect lease-desk,inventory-cabinet,archive-box,briefing-table`
+with `--player-json /tmp/m01-arrival.json --player-seconds 60`. The JSON includes
+each objective's status and the final chapter outcome.
 
 The movement and direct-control conventions draw on the
 [Faces of War manual](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/289300/manuals/manual%20ENG.pdf?t=1759490193).

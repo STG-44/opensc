@@ -10,6 +10,7 @@ use std::{collections::HashSet, fs::File, io::Read, path::Path};
 
 mod blockout;
 mod interaction;
+mod mission;
 mod squad;
 mod tactics;
 pub(crate) use blockout::Blockout;
@@ -157,7 +158,7 @@ fn prepare(
         },
         "spawn_east_north_metres": spawn.to_array(),
         "daylight": daylight.source,
-        "mission_logic": false,
+        "mission_logic": site.as_ref().is_some_and(Blockout::has_chapter),
     });
     if let Some(site) = &site {
         report["blockout"] = site.report();
@@ -269,14 +270,20 @@ pub(super) fn run(
     }
     let mut squad = Squad::new(members);
     if let Some(output) = &config.player_json {
+        let mut interactions = std::collections::VecDeque::new();
         if let Some(id) = &config.m01_inspect {
             let site = site.as_ref().ok_or("M01 inspection requires a layout")?;
-            let index = site
-                .objects
-                .iter()
-                .position(|object| &object.id == id)
-                .ok_or_else(|| format!("unknown M01 object: {id}"))?;
-            squad.use_object(index, &scene.grid, site);
+            for id in id.split(',') {
+                let index = site
+                    .objects
+                    .iter()
+                    .position(|object| object.id == id)
+                    .ok_or_else(|| format!("unknown M01 object: {id}"))?;
+                interactions.push_back(index);
+            }
+            if let Some(index) = interactions.pop_front() {
+                squad.use_object(index, &scene.grid, site);
+            }
         } else if let Some(point) = config.m01_order {
             let goal = Vec3::new(point.x, 0., -point.y);
             if player::surface(&scene.grid, goal).is_none() {
@@ -293,6 +300,14 @@ pub(super) fn run(
             .map(|actor| vec![actor.position.to_array()])
             .collect::<Vec<_>>();
         for _ in 0..(config.player_seconds.unwrap_or(0.) * 60.).round() as usize {
+            if squad
+                .members
+                .iter()
+                .all(|member| member.interaction.is_none())
+                && let (Some(site), Some(index)) = (&site, interactions.pop_front())
+            {
+                squad.use_object(index, &scene.grid, site);
+            }
             squad.step(&scene.grid, site.as_ref(), None, 1.0 / 60.0);
             for (trace, actor) in traces.iter_mut().zip(squad.actors()) {
                 trace.push(actor.position.to_array());
@@ -304,7 +319,8 @@ pub(super) fn run(
             "player": actor.report(),
             "route_failed": actor.route.failed,
             "commander": squad.commander + 1,
-            "documents_read": squad.documents.iter().filter_map(|action| action.document_id()).collect::<Vec<_>>(),
+            "documents_read": squad.mission.documents.iter().filter_map(|action| action.document_id()).collect::<Vec<_>>(),
+            "mission": site.as_ref().filter(|site| site.has_chapter()).map(|_| squad.mission.report()),
             "last_context": squad.feedback.and_then(|(index, feedback)| {
                 site.as_ref().map(|site| serde_json::json!({
                     "object": site.objects[index].id, "result": feedback.text(false),

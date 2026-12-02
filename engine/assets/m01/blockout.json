@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "chapter": "CH01",
   "arrival": [289.0, 880.0],
   "water_height": 4.35,
   "road_width": 3.8,
@@ -39,6 +40,20 @@
       "size": [1.65, 0.96, 1.1],
       "approach": [284.1, 885.0],
       "action": "cover"
+    },
+    {
+      "id": "archive-box",
+      "position": [274.9, 883.0],
+      "size": [0.83, 0.72, 0.65],
+      "approach": [274.9, 881.8],
+      "action": "CH01.item.04"
+    },
+    {
+      "id": "briefing-table",
+      "position": [273.8, 877.5],
+      "size": [1.4, 0.78, 0.81],
+      "approach": [273.8, 878.8],
+      "action": "CH01.main.04"
     }
   ]
 }

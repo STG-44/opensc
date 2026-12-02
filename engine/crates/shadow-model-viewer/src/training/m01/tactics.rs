@@ -399,6 +399,10 @@ pub(super) fn status(
         text.push('\n');
         text.push_str(message);
     }
+    if site.as_ref().is_some_and(|site| site.has_chapter()) {
+        text.push_str("\n\n");
+        text.push_str(&squad.mission.journal(russian));
+    }
     for mut label in &mut labels {
         label.set_if_neq(Text::new(text.clone()));
     }

@@ -1,5 +1,6 @@
 //! Authored waterfront and headquarters for the M01 playtest.
 use super::interaction::{self, Object, ObjectData};
+use super::mission::{ARRIVAL_ACTIONS, Chapter};
 use crate::{environment, obstacles, player, training::Preview};
 use bevy::{
     asset::RenderAssetUsages, mesh::Indices, prelude::*, render::render_resource::PrimitiveTopology,
@@ -14,6 +15,7 @@ use crate::map_scene::WORLD_SCALE;
 #[serde(deny_unknown_fields)]
 struct Layout {
     version: u8,
+    chapter: Option<Chapter>,
     arrival: [f32; 2],
     water_height: f32,
     road_width: f32,
@@ -35,6 +37,7 @@ struct Headquarters {
 #[derive(Resource)]
 pub(crate) struct Blockout {
     pub arrival: Vec2,
+    chapter: Option<Chapter>,
     pub(super) objects: Vec<Object>,
     centre: Vec3,
     size: Vec2,
@@ -213,6 +216,7 @@ impl Blockout {
         let triangles = walls.iter().flat_map(Wall::vertical_faces).collect();
         let mut site = Self {
             arrival,
+            chapter: layout.chapter,
             objects: Vec::new(),
             centre: floor,
             size,
@@ -272,7 +276,24 @@ impl Blockout {
                 return Err(format!("blocked M01 object approach: {}", object.id).into());
             }
         }
+        if site.has_chapter()
+            && ARRIVAL_ACTIONS.iter().any(|&action| {
+                site.objects
+                    .iter()
+                    .filter(|object| object.action == action)
+                    .count()
+                    != 1
+            })
+        {
+            return Err(
+                "CH01 requires exactly one lease, inventory, manifest and report point".into(),
+            );
+        }
         Ok(site)
+    }
+
+    pub(crate) fn has_chapter(&self) -> bool {
+        self.chapter.is_some()
     }
 
     pub(super) fn occluded(&self, ray: Ray3d, distance: f32, roof_visible: bool) -> bool {
@@ -584,7 +605,7 @@ mod tests {
         let mut squad = Squad::new([actor]);
         squad.use_object(0, &grid, &site);
         squad.step(&grid, Some(&site), None, 0.025);
-        assert!(squad.documents.is_empty());
+        assert!(squad.mission.documents.is_empty());
         squad.halt(None);
         assert!(squad.members[0].interaction.is_none());
 
@@ -599,8 +620,60 @@ mod tests {
         ));
         squad.use_object(0, &grid, &site);
         squad.step(&grid, Some(&site), None, 0.025);
-        assert_eq!(squad.documents.len(), 1);
+        assert_eq!(squad.mission.documents.len(), 1);
         assert!(matches!(squad.feedback, Some((0, Feedback::AlreadyRead))));
+    }
+
+    #[test]
+    fn ch01_can_report_only_after_collecting_both_archive_sources_and_accepting_the_lease() {
+        use super::super::{Squad, interaction::Feedback};
+        let (site, grid) = site();
+        let mut actor = player::tests::player();
+        actor.position = ground(&grid, site.arrival).unwrap();
+        let mut squad = Squad::new([actor]);
+        let interact = |squad: &mut Squad, id| {
+            let index = site
+                .objects
+                .iter()
+                .position(|object| object.id == id)
+                .unwrap();
+            squad.use_object(index, &grid, &site);
+            for _ in 0..1_400 {
+                squad.step(&grid, Some(&site), None, 0.025);
+                if let Some((_, feedback)) = squad.feedback {
+                    return feedback;
+                }
+            }
+            panic!("interaction did not finish: {id}");
+        };
+
+        assert!(matches!(
+            interact(&mut squad, "briefing-table"),
+            Feedback::MissingObjectives
+        ));
+        interact(&mut squad, "archive-box");
+        interact(&mut squad, "inventory-cabinet");
+        let progress = squad.mission.report();
+        assert_eq!(progress["status"], "active");
+        assert_eq!(progress["manifest_mismatch"], false);
+        assert!(matches!(
+            interact(&mut squad, "briefing-table"),
+            Feedback::MissingObjectives
+        ));
+        interact(&mut squad, "lease-desk");
+        assert_eq!(squad.mission.report()["manifest_mismatch"], true);
+        assert!(matches!(
+            interact(&mut squad, "briefing-table"),
+            Feedback::Reported
+        ));
+        assert_eq!(squad.mission.report()["status"], "completed");
+        assert!(matches!(
+            interact(&mut squad, "briefing-table"),
+            Feedback::AlreadyReported
+        ));
+        squad.reset(&mut crate::training::player_view(Vec3::ZERO));
+        assert_eq!(squad.mission.report()["objectives"][0]["status"], "active");
+        assert!(squad.mission.documents.is_empty());
     }
 
     #[test]

@@ -11,6 +11,10 @@ pub(super) enum Action {
     Lease,
     #[serde(rename = "CH01.item.03")]
     Inventory,
+    #[serde(rename = "CH01.item.04")]
+    Manifest,
+    #[serde(rename = "CH01.main.04")]
+    Report,
     #[serde(rename = "cover")]
     Cover,
 }
@@ -20,7 +24,8 @@ impl Action {
         match self {
             Self::Lease => Some("CH01.item.01"),
             Self::Inventory => Some("CH01.item.03"),
-            Self::Cover => None,
+            Self::Manifest => Some("CH01.item.04"),
+            Self::Cover | Self::Report => None,
         }
     }
 
@@ -28,9 +33,13 @@ impl Action {
         match (self, russian) {
             (Self::Lease, true) => "ЛКМ — прочитать договор аренды",
             (Self::Inventory, true) => "ЛКМ — прочитать опись имущества",
+            (Self::Manifest, true) => "ЛКМ — прочитать архивную накладную",
+            (Self::Report, true) => "ЛКМ — доложить команде",
             (Self::Cover, true) => "ЛКМ — занять укрытие",
             (Self::Lease, false) => "Click to read the lease",
             (Self::Inventory, false) => "Click to read the inventory list",
+            (Self::Manifest, false) => "Click to read the archive manifest",
+            (Self::Report, false) => "Click to report to the team",
             (Self::Cover, false) => "Click to take cover",
         }
     }
@@ -40,6 +49,9 @@ impl Action {
 pub(super) enum Feedback {
     Read(Action),
     AlreadyRead,
+    MissingObjectives,
+    Reported,
+    AlreadyReported,
     InCover,
     Unreachable,
 }
@@ -48,17 +60,33 @@ impl Feedback {
     pub(super) fn text(self, russian: bool) -> &'static str {
         match (self, russian) {
             (Self::Read(Action::Lease), true) => "Договор: помещение предоставлено под штаб.",
-            (Self::Read(Action::Inventory), true) => "Опись: имущество базы внесено в ведомость.",
+            (Self::Read(Action::Inventory), true) => {
+                "В описи перечислено имущество базы и указана дата передачи архива."
+            }
+            (Self::Read(Action::Manifest), true) => "В накладной указана дата передачи архива.",
             (Self::Read(Action::Lease), false) => {
                 "Lease: the premises are available for headquarters."
             }
-            (Self::Read(Action::Inventory), false) => "Inventory: the base equipment is listed.",
+            (Self::Read(Action::Inventory), false) => {
+                "The inventory lists the property and gives the archive transfer date."
+            }
+            (Self::Read(Action::Manifest), false) => {
+                "The manifest gives the archive transfer date."
+            }
             (Self::AlreadyRead, true) => "Документ уже прочитан.",
             (Self::AlreadyRead, false) => "Document already read.",
-            (Self::InCover | Self::Read(Action::Cover), true) => "Боец укрылся за ящиком.",
-            (Self::InCover | Self::Read(Action::Cover), false) => {
-                "The soldier took cover behind the crate."
+            (Self::MissingObjectives, true) => "Сначала выполните задачи из журнала.",
+            (Self::MissingObjectives, false) => {
+                "Finish the objectives in the journal before reporting."
             }
+            (Self::Reported, true) => "Доклад принят. Следующая зацепка — архивариус.",
+            (Self::Reported, false) => "Report accepted. The next lead is the archivist.",
+            (Self::AlreadyReported, true) => "Команда уже получила доклад.",
+            (Self::AlreadyReported, false) => "The team already received the report.",
+            (Self::InCover, true) => "Боец укрылся за ящиком.",
+            (Self::InCover, false) => "The soldier took cover behind the crate.",
+            (Self::Read(Action::Cover | Action::Report), true) => "Действие выполнено.",
+            (Self::Read(Action::Cover | Action::Report), false) => "Action complete.",
             (Self::Unreachable, true) => "Нет подхода к объекту.",
             (Self::Unreachable, false) => "No path to the object.",
         }
@@ -182,14 +210,14 @@ pub(super) fn spawn_objects(
             ));
         };
         let base = match object.action {
-            Action::Lease => Color::srgb(0.35, 0.23, 0.15),
+            Action::Lease | Action::Report => Color::srgb(0.35, 0.23, 0.15),
             Action::Inventory => Color::srgb(0.26, 0.31, 0.33),
-            Action::Cover => Color::srgb(0.43, 0.33, 0.21),
+            Action::Cover | Action::Manifest => Color::srgb(0.43, 0.33, 0.21),
         };
         part(object.id.clone(), object.centre, object.size, base);
         let half = object.size / 2.;
         let (centre, size, color) = match object.action {
-            Action::Lease => (
+            Action::Lease | Action::Report => (
                 object.centre + Vec3::new(0., half.y + 0.014, 0.),
                 Vec3::new(0.34, 0.028, 0.27),
                 Color::srgb(0.84, 0.78, 0.63),
@@ -199,7 +227,7 @@ pub(super) fn spawn_objects(
                 Vec3::new(0.032, 0.19, 0.044),
                 Color::srgb(0.76, 0.72, 0.55),
             ),
-            Action::Cover => (
+            Action::Cover | Action::Manifest => (
                 object.centre + Vec3::new(0., half.y + 0.012, 0.),
                 Vec3::new(0.23, 0.024, object.size.z),
                 Color::srgb(0.25, 0.22, 0.16),

@@ -2,6 +2,7 @@
 use super::{
     Blockout,
     interaction::{Action, Feedback},
+    mission::Progress,
     prepare_order,
 };
 use crate::{
@@ -11,7 +12,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use shadow_formats::TerrainGrid;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::VecDeque;
 
 pub(super) struct Member {
     pub actor: Player,
@@ -37,7 +38,7 @@ pub(crate) struct Squad {
     trail: VecDeque<Vec3>,
     pub(super) following: Option<usize>,
     pub(crate) paused: bool,
-    pub(super) documents: BTreeSet<Action>,
+    pub(super) mission: Progress,
     pub(super) feedback: Option<(usize, Feedback)>,
 }
 
@@ -60,7 +61,7 @@ impl Squad {
             trail: VecDeque::new(),
             following: None,
             paused: false,
-            documents: BTreeSet::new(),
+            mission: Progress::default(),
             feedback: None,
         }
     }
@@ -146,7 +147,7 @@ impl Squad {
             member.in_formation = index != 0;
         }
         self.trail.clear();
-        self.documents.clear();
+        self.mission = Progress::default();
         self.feedback = None;
         self.following = None;
         self.commander = 0;
@@ -254,8 +255,7 @@ impl Squad {
         if let Some(site) = site {
             for member in &mut self.members {
                 if let Some(index) = member.interaction
-                    && let Some(feedback) =
-                        member.finish_interaction(site, grid, &mut self.documents)
+                    && let Some(feedback) = member.finish_interaction(site, grid, &mut self.mission)
                 {
                     self.feedback = Some((index, feedback));
                 }
@@ -281,7 +281,7 @@ impl Member {
         &mut self,
         site: &Blockout,
         grid: &TerrainGrid,
-        documents: &mut BTreeSet<Action>,
+        mission: &mut Progress,
     ) -> Option<Feedback> {
         let object = &site.objects[self.interaction?];
         let actor = &mut self.actor;
@@ -307,10 +307,8 @@ impl Member {
             } else {
                 Feedback::Unreachable
             }
-        } else if documents.insert(object.action) {
-            Feedback::Read(object.action)
         } else {
-            Feedback::AlreadyRead
+            mission.use_action(object.action)
         };
         self.interaction = None;
         Some(feedback)

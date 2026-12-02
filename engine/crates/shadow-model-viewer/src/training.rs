@@ -1328,7 +1328,17 @@ pub(crate) fn setup(
             BackgroundColor(Color::srgba(0.015, 0.03, 0.025, 0.94)),
         ));
     }
-    let mut label = if preview.first_area {
+    let mut label = if site.as_ref().is_some_and(|site| site.has_chapter()) {
+        match *language {
+            crate::localization::Language::Russian => {
+                "M01 · ТИХАЯ ВОДА\n\nКоманда прибыла в Вальдбрюк.\nПримите арендованный штаб, проверьте имущество и доложите о находках.\n\nЛКМ — выбрать, идти или осмотреть\nK — назначить командира · G — строй\nEnd / Ctrl — прямое управление\nWASD / ПКМ — камера · Home — рестарт"
+            }
+            _ => {
+                "M01 · STILL WATER\n\nThe team has arrived in Waldbrück.\nTake over the rented headquarters, check the property and report your findings.\n\nClick to select, move or inspect\nK to appoint commander · G to regroup\nEnd / Ctrl for direct control\nWASD / right drag to pan · Home to reset"
+            }
+        }
+        .into()
+    } else if preview.first_area {
         match *language {
             crate::localization::Language::Russian => {
                 "M01 · ТИХАЯ ВОДА\nТест отряда\n\nЛКМ по бойцу / рамка — выбрать\nShift — добавить к выбору\n1 / 2 — боец · 3 — отряд\nK — назначить командиром\nG — собрать отряд\n\nЛКМ по земле — идти\nЛКМ по объекту — действие\nДвойной ЛКМ — бег\nShift + ЛКМ — в очередь\nH — остановить · T — слежение\n\nEnd / удержание Ctrl — напрямую\nWASD / стрелки — движение\nShift — бег\nPgUp / PgDn / пробел — стойки\n\nWASD / удержание ПКМ — камера\nСтрелки — поворот и наклон\nКолесо — приближение\nHome — к старту\nEsc — пауза · Ctrl+X — выход"
