@@ -47,6 +47,7 @@ impl Plugin for SurfacePlugin {
 pub(super) struct Surfaces {
     materials: HashMap<(AssetId<StandardMaterial>, ExposedSurface), Handle<WeatherMaterial>>,
     last: f64,
+    restore_revision: u64,
 }
 #[allow(clippy::too_many_arguments)]
 pub(super) fn update(
@@ -102,7 +103,7 @@ pub(super) fn update(
             .remove::<ExposedSurface>()
             .insert(MeshMaterial3d(coated));
     }
-    if w.elapsed - state.last >= 0.2 {
+    if w.restore_revision != state.restore_revision || w.elapsed - state.last >= 0.2 {
         for ((_, surface), handle) in &state.materials {
             let response = response(*surface);
             if let Some(mut m) = materials.get_mut(handle)
@@ -112,5 +113,6 @@ pub(super) fn update(
             }
         }
         state.last = w.elapsed;
+        state.restore_revision = w.restore_revision;
     }
 }

@@ -1,0 +1,470 @@
+//! A local checkpoint for the current M01 scene.
+use super::{Blockout, Squad, TacticalInput, mission::Progress};
+use crate::{
+    environment::{Options, Weather, WeatherCheckpoint},
+    map_scene::WORLD_SCALE,
+    player,
+    stance::Posture,
+    training::{Orbit, Preview},
+};
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
+use shadow_formats::TerrainGrid;
+use std::{
+    error::Error,
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+const FORMAT: &str = "opensc-m01-checkpoint";
+const VERSION: u32 = 1;
+const MAX_BYTES: u64 = 65_536;
+static TEMP_NUMBER: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Checkpoint {
+    format: String,
+    version: u32,
+    mission: Progress,
+    members: Vec<MemberState>,
+    commander: usize,
+    selection: u8,
+    following: Option<usize>,
+    trail: Vec<[f32; 3]>,
+    paused: bool,
+    camera: CameraState,
+    pub weather: WeatherCheckpoint,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct MemberState {
+    name: String,
+    position: [f32; 3],
+    heading: f32,
+    posture: Posture,
+    destination: Option<[f32; 3]>,
+    running: bool,
+    queued: Vec<[f32; 3]>,
+    interaction: Option<String>,
+    in_formation: bool,
+    follow_target: Option<[f32; 3]>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct CameraState {
+    target: [f32; 3],
+    yaw: f32,
+    pitch: f32,
+    distance: f32,
+}
+
+type SaveResult<T> = Result<T, Box<dyn Error>>;
+
+impl Checkpoint {
+    pub fn capture(
+        squad: &Squad,
+        orbit: &Orbit,
+        site: &Blockout,
+        weather: WeatherCheckpoint,
+        direct: Option<usize>,
+    ) -> Self {
+        Self {
+            format: FORMAT.into(),
+            version: VERSION,
+            mission: squad.mission.clone(),
+            members: squad
+                .members
+                .iter()
+                .enumerate()
+                .map(|(index, member)| {
+                    let actor = &member.actor;
+                    let destination = if direct == Some(index) {
+                        None
+                    } else {
+                        actor.destination
+                    };
+                    MemberState {
+                        name: actor.name.clone(),
+                        position: actor.position.to_array(),
+                        heading: actor.heading,
+                        posture: actor.posture,
+                        destination: destination.map(|p| p.to_array()),
+                        running: actor.running,
+                        queued: member.queued.iter().map(|p| p.to_array()).collect(),
+                        interaction: member.interaction.map(|i| site.objects[i].id.clone()),
+                        in_formation: member.in_formation,
+                        follow_target: member.follow_target.map(|p| p.to_array()),
+                    }
+                })
+                .collect(),
+            commander: squad.commander,
+            selection: squad.mask(),
+            following: squad.following,
+            trail: squad.trail.iter().map(|p| p.to_array()).collect(),
+            paused: squad.paused,
+            camera: CameraState {
+                target: orbit.target.to_array(),
+                yaw: orbit.yaw,
+                pitch: orbit.pitch,
+                distance: orbit.distance,
+            },
+            weather,
+        }
+    }
+
+    pub fn read(path: &Path) -> SaveResult<Self> {
+        let mut bytes = Vec::new();
+        File::open(path)?
+            .take(MAX_BYTES + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > MAX_BYTES {
+            return Err("M01 checkpoint is too large".into());
+        }
+        let checkpoint: Self = serde_json::from_slice(&bytes)?;
+        if checkpoint.format != FORMAT || checkpoint.version != VERSION {
+            return Err("unsupported M01 checkpoint format or version".into());
+        }
+        Ok(checkpoint)
+    }
+
+    pub fn write(&self, path: &Path) -> SaveResult<()> {
+        match Self::read(path) {
+            Ok(_) => {}
+            Err(error) if missing(error.as_ref()) => {}
+            Err(error) => return Err(format!("cannot replace the existing file: {error}").into()),
+        }
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        fs::create_dir_all(parent)?;
+        let mut name = path
+            .file_name()
+            .ok_or("invalid M01 checkpoint path")?
+            .to_os_string();
+        name.push(format!(
+            ".{}.{}.tmp",
+            std::process::id(),
+            TEMP_NUMBER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let temporary = parent.join(name);
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)?;
+        let result = (|| -> SaveResult<()> {
+            serde_json::to_writer_pretty(&mut file, self)?;
+            file.write_all(b"\n")?;
+            file.sync_all()?;
+            drop(file);
+            fs::rename(&temporary, path)?;
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(temporary);
+        }
+        result
+    }
+
+    pub fn store(
+        &self,
+        path: &Path,
+        squad: &Squad,
+        site: &Blockout,
+        grid: &TerrainGrid,
+    ) -> SaveResult<()> {
+        self.validate(squad, site, grid)?;
+        self.write(path)
+    }
+
+    pub fn restore(
+        &self,
+        squad: &mut Squad,
+        orbit: &mut Orbit,
+        site: &Blockout,
+        grid: &TerrainGrid,
+    ) -> SaveResult<()> {
+        let points = self.validate(squad, site, grid)?;
+        for ((member, saved), (position, interaction)) in
+            squad.members.iter_mut().zip(&self.members).zip(points)
+        {
+            member.clear_orders();
+            let actor = &mut member.actor;
+            actor.reset_spawn();
+            actor.position = position;
+            actor.heading = saved.heading;
+            actor.posture = saved.posture;
+            actor.running = saved.running;
+            actor.playback.select(&actor.clips, actor.idle_clip());
+            actor.playback.reset(&actor.clips);
+            if let Some(destination) = saved.destination {
+                actor.order(grid, Vec3::from_array(destination), saved.running);
+            }
+            member.queued = saved.queued.iter().copied().map(Vec3::from_array).collect();
+            member.interaction = interaction;
+            member.in_formation = saved.in_formation;
+            member.follow_target = saved.follow_target.map(Vec3::from_array);
+        }
+        squad.commander = self.commander;
+        squad.select(self.selection);
+        squad.following = self.following;
+        squad.trail = self.trail.iter().copied().map(Vec3::from_array).collect();
+        squad.mission = self.mission.clone();
+        squad.paused = self.paused;
+        squad.feedback = None;
+        *orbit = Orbit {
+            target: Vec3::from_array(self.camera.target),
+            yaw: self.camera.yaw,
+            pitch: self.camera.pitch,
+            distance: self.camera.distance,
+        };
+        Ok(())
+    }
+
+    fn validate(
+        &self,
+        squad: &Squad,
+        site: &Blockout,
+        grid: &TerrainGrid,
+    ) -> SaveResult<Vec<(Vec3, Option<usize>)>> {
+        let count = squad.members.len();
+        let in_map = |point| {
+            let point = Vec3::from_array(point);
+            point.is_finite() && player::surface(grid, point).is_some()
+        };
+        let max_distance = grid.extent().into_iter().fold(0., f32::max) * WORLD_SCALE * 3.;
+        if !site.has_chapter()
+            || self.members.len() != count
+            || self.commander >= count
+            || (self.selection as usize) >= 1 << count
+            || self.following.is_some_and(|index| index >= count)
+            || self.trail.len() > 96
+            || !self.trail.iter().copied().all(in_map)
+            || !Vec3::from_array(self.camera.target).is_finite()
+            || !self.camera.yaw.is_finite()
+            || !(0.08..=1.5).contains(&self.camera.pitch)
+            || !(0.1..=max_distance.max(10_000.)).contains(&self.camera.distance)
+            || !self.mission.is_valid()
+            || !self.weather.is_valid()
+        {
+            return Err("invalid M01 checkpoint".into());
+        }
+        self.members
+            .iter()
+            .zip(&squad.members)
+            .enumerate()
+            .map(|(index, (saved, member))| {
+                let position = Vec3::from_array(saved.position);
+                let ground =
+                    player::surface(grid, position).ok_or("checkpoint soldier is outside M01")?;
+                let position = position.with_y(ground);
+                let height = member.actor.body_height() * [1.0, 0.65, 0.25][saved.posture.index()];
+                if saved.name != member.actor.name
+                    || !saved.heading.is_finite()
+                    || !(0. ..=0.5).contains(&(saved.position[1] - ground).abs())
+                    || !site.free(position, height)
+                    || saved.queued.len() > 16
+                    || !saved.queued.iter().copied().all(in_map)
+                    || saved.destination.is_some_and(|point| !in_map(point))
+                    || saved.follow_target.is_some_and(|point| !in_map(point))
+                    || index == self.commander && saved.in_formation
+                {
+                    return Err("invalid soldier or order in the M01 checkpoint".into());
+                }
+                let interaction = saved
+                    .interaction
+                    .as_ref()
+                    .map(|id| {
+                        site.objects
+                            .iter()
+                            .position(|object| &object.id == id)
+                            .ok_or("checkpoint interaction object no longer exists")
+                    })
+                    .transpose()?;
+                Ok((position, interaction))
+            })
+            .collect()
+    }
+}
+
+fn missing(error: &(dyn Error + 'static)) -> bool {
+    error
+        .downcast_ref::<io::Error>()
+        .is_some_and(|error| error.kind() == io::ErrorKind::NotFound)
+}
+
+pub(super) fn default_path() -> PathBuf {
+    let root = std::env::var_os("OPENSC_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("."));
+            if cfg!(target_os = "macos") {
+                home.join("Library/Application Support/OpenSC")
+            } else if cfg!(windows) {
+                std::env::var_os("LOCALAPPDATA")
+                    .map(PathBuf::from)
+                    .unwrap_or(home)
+                    .join("OpenSC")
+            } else {
+                std::env::var_os("XDG_DATA_HOME")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| home.join(".local/share"))
+                    .join("opensc")
+            }
+        });
+    root.join("game/m01-checkpoint.json")
+}
+
+#[derive(Resource)]
+pub(super) struct Slot {
+    pub path: PathBuf,
+    pub notice: Option<Notice>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Notice {
+    Saved,
+    Loaded,
+    Missing,
+    SaveFailed,
+    LoadFailed,
+}
+
+impl Notice {
+    pub fn text(self, russian: bool) -> &'static str {
+        match (self, russian) {
+            (Self::Saved, true) => "Глава сохранена.",
+            (Self::Loaded, true) => "Глава загружена.",
+            (Self::Missing, true) => "Сохранение пока отсутствует.",
+            (Self::SaveFailed, true) => "Не удалось сохранить главу.",
+            (Self::LoadFailed, true) => "Не удалось загрузить сохранение.",
+            (Self::Saved, false) => "Chapter saved.",
+            (Self::Loaded, false) => "Chapter loaded.",
+            (Self::Missing, false) => "No checkpoint yet.",
+            (Self::SaveFailed, false) => "Could not save the chapter.",
+            (Self::LoadFailed, false) => "Could not load the checkpoint.",
+        }
+    }
+}
+
+#[derive(Resource)]
+pub(super) struct StartupWeather(pub WeatherCheckpoint);
+
+pub(super) fn restore_startup_weather(
+    mut commands: Commands,
+    saved: Res<StartupWeather>,
+    mut weather: ResMut<Weather>,
+    mut options: ResMut<Options>,
+) {
+    weather.restore_checkpoint(saved.0, &mut options);
+    commands.remove_resource::<StartupWeather>();
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn shortcuts(
+    keys: Res<ButtonInput<KeyCode>>,
+    window: Single<&Window>,
+    preview: Res<Preview>,
+    site: Res<Blockout>,
+    mut slot: ResMut<Slot>,
+    mut squad: ResMut<Squad>,
+    mut orbit: ResMut<Orbit>,
+    mut input: ResMut<TacticalInput>,
+    mut weather: ResMut<Weather>,
+    mut options: ResMut<Options>,
+) {
+    if !window.focused || preview.screenshot.is_some() {
+        return;
+    }
+    let load = keys.just_pressed(KeyCode::F9);
+    if !load && !keys.just_pressed(KeyCode::F5) {
+        return;
+    }
+    let Some(grid) = &preview.grid else { return };
+    let result = if load {
+        Checkpoint::read(&slot.path).and_then(|saved| {
+            saved.restore(&mut squad, &mut orbit, &site, grid)?;
+            weather.restore_checkpoint(saved.weather, &mut options);
+            *input = TacticalInput::default();
+            Ok(Notice::Loaded)
+        })
+    } else {
+        let saved = Checkpoint::capture(
+            &squad,
+            &orbit,
+            &site,
+            weather.checkpoint(&options),
+            input.direct_actor(),
+        );
+        saved
+            .store(&slot.path, &squad, &site, grid)
+            .map(|_| Notice::Saved)
+    };
+    slot.notice = Some(result.unwrap_or_else(|error| {
+        if load && missing(error.as_ref()) {
+            return Notice::Missing;
+        }
+        warn!("M01 checkpoint {}: {error}", slot.path.display());
+        if load {
+            Notice::LoadFailed
+        } else {
+            Notice::SaveFailed
+        }
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{BUNDLED_LAYOUT, BUNDLED_TERRAIN, decode, interaction::Action};
+    use super::*;
+
+    #[test]
+    fn checkpoint_restores_facts_and_pending_orders_transactionally() {
+        let (mut grid, _) = decode(BUNDLED_TERRAIN).unwrap();
+        let site = Blockout::parse(BUNDLED_LAYOUT.as_bytes(), &mut grid).unwrap();
+        let mut actor = player::tests::player();
+        let start = Vec3::new(site.arrival.x, 0., -site.arrival.y);
+        actor.position = start.with_y(player::surface(&grid, start).unwrap());
+        let mut squad = Squad::new([actor]);
+        let mut orbit = crate::training::player_view(start);
+        let target = orbit.target;
+        let options = Options::default();
+        let daylight = crate::daylight::Daylight {
+            rotation: Quat::IDENTITY,
+            color: Color::WHITE,
+            source: serde_json::json!({}),
+            tables: None,
+        };
+        let mut weather = Weather::new(&daylight, &options, site.climate);
+        weather.advance(180., &options, start);
+        squad.mission.use_action(Action::Lease);
+        squad.use_object(1, &grid, &site);
+        let destination = squad.members[0].actor.destination;
+        let saved = Checkpoint::capture(&squad, &orbit, &site, weather.checkpoint(&options), None);
+        let encoded = serde_json::to_vec(&saved).unwrap();
+        let mut decoded: Checkpoint = serde_json::from_slice(&encoded).unwrap();
+        squad.reset(&mut orbit);
+        decoded
+            .restore(&mut squad, &mut orbit, &site, &grid)
+            .unwrap();
+        assert_eq!(squad.members[0].actor.destination, destination);
+        assert_eq!(squad.members[0].interaction, Some(1));
+        assert!(squad.mission.documents.contains(&Action::Lease));
+        assert_eq!(orbit.target, target);
+        decoded.members[0].position[0] = -50.;
+        assert!(
+            decoded
+                .restore(&mut squad, &mut orbit, &site, &grid)
+                .is_err()
+        );
+        assert_eq!(squad.members[0].actor.destination, destination);
+        assert!(squad.mission.documents.contains(&Action::Lease));
+    }
+}

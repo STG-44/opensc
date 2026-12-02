@@ -67,6 +67,8 @@ fn main() {
                 | "--m01-layout"
                 | "--m01-order"
                 | "--m01-inspect"
+                | "--m01-save"
+                | "--m01-load"
                 | "--camera-orbit"
         )
     });

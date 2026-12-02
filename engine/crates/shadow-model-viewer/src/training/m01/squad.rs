@@ -19,7 +19,7 @@ pub(super) struct Member {
     pub queued: VecDeque<Vec3>,
     pub render: Option<MemberRig>,
     pub(super) in_formation: bool,
-    follow_target: Option<Vec3>,
+    pub(super) follow_target: Option<Vec3>,
     pub(super) interaction: Option<usize>,
 }
 
@@ -35,7 +35,7 @@ pub(super) struct MemberRig {
 pub(crate) struct Squad {
     pub(super) members: Vec<Member>,
     pub(super) commander: usize,
-    trail: VecDeque<Vec3>,
+    pub(super) trail: VecDeque<Vec3>,
     pub(super) following: Option<usize>,
     pub(crate) paused: bool,
     pub(super) mission: Progress,

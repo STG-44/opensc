@@ -2,10 +2,10 @@
 use super::Blockout;
 use crate::{pickup::ray_triangle, player};
 use bevy::prelude::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use shadow_formats::TerrainGrid;
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub(super) enum Action {
     #[serde(rename = "CH01.item.01")]
     Lease,

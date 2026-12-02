@@ -1,6 +1,6 @@
 //! Progress for the peaceful arrival route in CH01.
 use super::interaction::{Action, Feedback};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Deserialize)]
@@ -35,13 +35,21 @@ const OBJECTIVES: [(&str, &str, &str); 4] = [
     ("CH01.main.04", "Доложить команде", "Report to the team"),
 ];
 
-#[derive(Default)]
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Progress {
     pub documents: BTreeSet<Action>,
     reported: bool,
 }
 
 impl Progress {
+    pub fn is_valid(&self) -> bool {
+        self.documents
+            .iter()
+            .all(|action| action.document_id().is_some())
+            && (!self.reported || self.completed() == OBJECTIVES.len())
+    }
+
     fn completed(&self) -> usize {
         ARRIVAL_ACTIONS[..3]
             .iter()

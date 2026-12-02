@@ -4,7 +4,8 @@ use bevy::prelude::*;
 use shadow_formats::{AssetCatalog, BmfMotion, config_lines};
 use std::error::Error;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Posture {
     #[default]
     Stand,

@@ -11,6 +11,7 @@ use std::{collections::HashSet, fs::File, io::Read};
 mod blockout;
 mod interaction;
 mod mission;
+mod save;
 mod squad;
 mod tactics;
 pub(crate) use blockout::Blockout;
@@ -31,6 +32,8 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
         "--m01-layout",
         "--m01-order",
         "--m01-inspect",
+        "--m01-save",
+        "--m01-load",
         "--game-dir",
         "--overrides",
         "--window",
@@ -57,6 +60,28 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
     }
     if config.new_game && (config.m01_terrain.is_some() || config.m01_layout.is_some()) {
         return Err("--new-game uses the bundled terrain and layout".into());
+    }
+    if (config.m01_save.is_some() || config.m01_load.is_some())
+        && (config.scene_json.is_some()
+            || config.environment_time.is_some()
+            || config.m01_save.is_some() && config.screenshot.is_some())
+    {
+        return Err("M01 checkpoints require a gameplay or player diagnostic session".into());
+    }
+    if let Some(report) = &config.player_json
+        && [config.m01_save.as_ref(), config.m01_load.as_ref()]
+            .into_iter()
+            .flatten()
+            .any(|save| {
+                save == report
+                    || save
+                        .canonicalize()
+                        .ok()
+                        .zip(report.canonicalize().ok())
+                        .is_some_and(|(a, b)| a == b)
+            })
+    {
+        return Err("Use different paths for the checkpoint and player report".into());
     }
     if config.player_seconds.is_some() && config.player_json.is_none() {
         return Err("M01 simulated movement requires --player-json".into());
@@ -284,7 +309,45 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
         )?);
     }
     let mut squad = Squad::new(members);
+    let mut orbit = config.camera_orbit.clone().unwrap_or_else(|| {
+        let mut orbit = player_view(squad.members[0].actor.camera_target());
+        if site.is_some() {
+            orbit.yaw = 1.7;
+            orbit.pitch = 0.73;
+            orbit.distance = 31.;
+            orbit.target.x -= 8.;
+        }
+        orbit
+    });
+    let chapter = site.as_ref().filter(|site| site.has_chapter());
+    if (config.m01_load.is_some() || config.m01_save.is_some()) && chapter.is_none() {
+        return Err("M01 checkpoints require a playable chapter layout".into());
+    }
+    let saved_weather = if let Some(path) = &config.m01_load {
+        let saved = save::Checkpoint::read(path)?;
+        saved.restore(&mut squad, &mut orbit, chapter.unwrap(), &scene.grid)?;
+        Some(saved.weather)
+    } else {
+        None
+    };
+    let mut options = config.environment.clone();
+    if let Some(state) = saved_weather {
+        state.set_options(&mut options);
+    }
     if let Some(output) = &config.player_json {
+        let mut weather = if config.m01_save.is_some() || saved_weather.is_some() {
+            let mut weather = crate::environment::Weather::new(
+                &scene.daylight,
+                &options,
+                chapter.and_then(|site| site.climate),
+            );
+            if let Some(state) = saved_weather {
+                weather.restore_checkpoint(state, &mut options);
+            }
+            Some(weather)
+        } else {
+            None
+        };
         let mut interactions = std::collections::VecDeque::new();
         if let Some(id) = &config.m01_inspect {
             let site = site.as_ref().ok_or("M01 inspection requires a layout")?;
@@ -324,12 +387,21 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
                 squad.use_object(index, &scene.grid, site);
             }
             squad.step(&scene.grid, site.as_ref(), None, 1.0 / 60.0);
+            if let Some(weather) = weather.as_mut()
+                && !squad.paused
+            {
+                weather.advance(1. / 60., &options, orbit.target);
+            }
             for (trace, actor) in traces.iter_mut().zip(squad.actors()) {
                 trace.push(actor.position.to_array());
             }
         }
+        if let (Some(path), Some(site), Some(weather)) = (&config.m01_save, chapter, &weather) {
+            save::Checkpoint::capture(&squad, &orbit, site, weather.checkpoint(&options), None)
+                .store(path, &squad, site, &scene.grid)?;
+        }
         let actor = &squad.members[0].actor;
-        let report = serde_json::json!({
+        let mut report = serde_json::json!({
             "map": "M01",
             "player": actor.report(),
             "route_failed": actor.route.failed,
@@ -348,19 +420,12 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
                 "trace_metres": trace
             })).collect::<Vec<_>>()
         });
+        if let Some(weather) = &weather {
+            report["clock"] = serde_json::json!(weather.sample().clock_label());
+        }
         std::fs::write(output, serde_json::to_string_pretty(&report)? + "\n")?;
         return Ok(());
     }
-    let orbit = config.camera_orbit.clone().unwrap_or_else(|| {
-        let mut orbit = player_view(squad.members[0].actor.camera_target());
-        if site.is_some() {
-            orbit.yaw = 1.7;
-            orbit.pitch = 0.73;
-            orbit.distance = 31.;
-            orbit.target.x -= 8.;
-        }
-        orbit
-    });
     let title = if config.language == crate::localization::Language::Russian {
         "OpenSC · M01 Тихая вода"
     } else {
@@ -377,7 +442,7 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
     }))
     .insert_resource(config.language)
     .add_plugins(crate::localization::LocalizationPlugin)
-    .insert_resource(config.environment.clone())
+    .insert_resource(options)
     .add_plugins(crate::environment::EnvironmentPlugin)
     .insert_resource(Preview {
         focus: scene.focus,
@@ -400,6 +465,7 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
         (
             tactics::input,
             controls,
+            save::shortcuts.run_if(resource_exists::<save::Slot>),
             squad::tick,
             tactics::status,
             squad::visuals,
@@ -408,6 +474,27 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
         )
             .chain(),
     );
+    if let Some(state) = saved_weather {
+        app.insert_resource(save::StartupWeather(state))
+            .add_systems(Startup, save::restore_startup_weather.after(setup));
+    }
+    if chapter.is_some() {
+        let path = config
+            .m01_save
+            .clone()
+            .or_else(|| config.m01_load.clone())
+            .or_else(|| {
+                config
+                    .m01_terrain
+                    .as_ref()
+                    .map(|path| path.with_extension("checkpoint.json"))
+            })
+            .unwrap_or_else(save::default_path);
+        app.insert_resource(save::Slot {
+            path,
+            notice: saved_weather.map(|_| save::Notice::Loaded),
+        });
+    }
     if let Some(site) = site {
         app.insert_resource(site)
             .add_systems(Startup, blockout::spawn.after(setup))

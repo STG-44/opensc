@@ -2,6 +2,7 @@
 use crate::{daylight, inventory::Inventory, player, training, tutorial::Tutorial};
 use bevy::prelude::*;
 mod audio;
+mod checkpoint;
 mod debug;
 mod diagnostics;
 mod particles;
@@ -9,6 +10,7 @@ pub(crate) mod profile;
 mod sky;
 mod surfaces;
 pub(crate) use audio::Gain;
+pub(crate) use checkpoint::WeatherCheckpoint;
 pub(crate) use diagnostics::Probe;
 pub(crate) use profile::{MissionClimate, Options, Preset, Quality, Sample};
 pub(crate) use surfaces::ExposedSurface;
@@ -101,6 +103,7 @@ pub(crate) struct Weather {
     mission_hours: f64,
     pub quality: Quality,
     pub elapsed: f64,
+    restore_revision: u64,
     clock_hours: f64,
     clock_options: (Option<f32>, f32),
     initial_hour: f32,
@@ -156,6 +159,7 @@ impl Weather {
             mission_hours: 0.,
             quality: options.quality,
             elapsed: 0.,
+            restore_revision: 0,
             clock_hours: 0.,
             clock_options: (options.hour, options.day_minutes),
             initial_hour,
@@ -258,7 +262,16 @@ impl Weather {
         self.from = self.environment.profile;
         self.transition = 1.;
     }
-    fn advance(&mut self, dt: f32, options: &Options, focus: Vec3) {
+    fn current_profile(&self) -> Sample {
+        let target = self.preset_sample(self.selected);
+        if self.transition == 1. {
+            target
+        } else {
+            self.from.blend(target, smooth(0., 1., self.transition))
+        }
+    }
+
+    pub(crate) fn advance(&mut self, dt: f32, options: &Options, focus: Vec3) {
         self.mission_hours += elapsed_game_hours(options, dt);
         if self.selected != options.preset {
             self.from = self.environment.profile;
@@ -266,12 +279,7 @@ impl Weather {
             self.selected = options.preset;
         }
         self.transition = (self.transition + dt / 12.).min(1.);
-        let target = self.preset_sample(self.selected);
-        let profile = if self.transition == 1. {
-            target
-        } else {
-            self.from.blend(target, smooth(0., 1., self.transition))
-        };
+        let profile = self.current_profile();
         self.environment.profile = profile;
         self.elapsed += f64::from(dt);
         self.environment.wetness = (self.environment.wetness

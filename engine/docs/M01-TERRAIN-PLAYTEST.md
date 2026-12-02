@@ -104,6 +104,14 @@ hour. Shift+F6 restores the original settings and resumes the authored
 conditions when the original preset was `mission`. F4 pauses or resumes
 the game clock. Relaunch the playtest to start the scenario weather over.
 
+### Checkpoint
+
+F5 saves the chapter to a local slot. F9 resumes it with the current orders,
+commander, camera, objectives, clock and weather. The bundled campaign
+keeps the slot in the OpenSC user profile. The standalone terrain playtest
+keeps it beside the heightfield. Use `--m01-save FILE.json` for a custom slot
+or `--m01-load FILE.json` to resume directly on startup.
+
 To verify the route through the same movement and interaction code, pass
 `--m01-inspect lease-desk,inventory-cabinet,archive-box,briefing-table`
 with `--player-json /tmp/m01-arrival.json --player-seconds 60`. The JSON includes

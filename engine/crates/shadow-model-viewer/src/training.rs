@@ -24,6 +24,8 @@ struct Config {
     m01_layout: Option<PathBuf>,
     m01_order: Option<Vec2>,
     m01_inspect: Option<String>,
+    m01_save: Option<PathBuf>,
+    m01_load: Option<PathBuf>,
     screenshot: Option<PathBuf>,
     scene_json: Option<PathBuf>,
     cpu_profile: Option<PathBuf>,
@@ -780,6 +782,8 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
         m01_layout: None,
         m01_order: None,
         m01_inspect: None,
+        m01_save: None,
+        m01_load: None,
         screenshot: None,
         scene_json: None,
         cpu_profile: None,
@@ -833,6 +837,8 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             "--m01-terrain" => config.m01_terrain = Some(value.into()),
             "--m01-layout" => config.m01_layout = Some(value.into()),
             "--m01-inspect" => config.m01_inspect = Some(value.clone()),
+            "--m01-save" => config.m01_save = Some(value.into()),
+            "--m01-load" => config.m01_load = Some(value.into()),
             "--m01-order" => {
                 let (east, north) = value
                     .split_once(',')
@@ -1012,8 +1018,13 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
     } else if config.m01_layout.is_some()
         || config.m01_order.is_some()
         || config.m01_inspect.is_some()
+        || config.m01_save.is_some()
+        || config.m01_load.is_some()
     {
-        return Err("M01 layout, order and inspection options require --m01-terrain".into());
+        return Err(
+            "M01 layout, order, inspection and checkpoints require --m01-terrain or --new-game on"
+                .into(),
+        );
     }
     config.game = game.ok_or("укажи --game-dir или SHADOW_GAME_DIR")?;
     if config.terrain.is_empty()
@@ -1361,10 +1372,10 @@ pub(crate) fn setup(
     let mut label = if has_chapter {
         match *language {
             crate::localization::Language::Russian => {
-                "M01 · ТИХАЯ ВОДА\n\nКоманда прибыла в Вальдбрюк.\nПримите арендованный штаб, проверьте имущество и доложите о находках.\n\nЛКМ — выбрать, идти или осмотреть\nK — назначить командира · G — строй\nEnd / Ctrl — прямое управление\nWASD / ПКМ — камера · Home — к старту"
+                "M01 · ТИХАЯ ВОДА\n\nКоманда прибыла в Вальдбрюк.\nПримите арендованный штаб, проверьте имущество и доложите о находках.\n\nЛКМ — выбрать, идти или осмотреть\nK — назначить командира · G — строй\nEnd / Ctrl — прямое управление\nWASD / ПКМ — камера · Home — к старту\nF5 — сохранить · F9 — загрузить"
             }
             _ => {
-                "M01 · STILL WATER\n\nThe team has arrived in Waldbrück.\nTake over the rented headquarters, check the property and report your findings.\n\nClick to select, move or inspect\nK to appoint commander · G to regroup\nEnd / Ctrl for direct control\nWASD / right drag to pan · Home to reset"
+                "M01 · STILL WATER\n\nThe team has arrived in Waldbrück.\nTake over the rented headquarters, check the property and report your findings.\n\nClick to select, move or inspect\nK to appoint commander · G to regroup\nEnd / Ctrl for direct control\nWASD / right drag to pan · Home to reset\nF5 to save · F9 to load"
             }
         }
         .into()

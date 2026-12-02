@@ -316,6 +316,7 @@ pub(super) fn status(
     squad: Res<Squad>,
     language: Res<Language>,
     site: Option<Res<Blockout>>,
+    slot: Option<Res<super::save::Slot>>,
     mut labels: Query<&mut Text, With<crate::player::Status>>,
 ) {
     let russian = *language == Language::Russian;
@@ -402,6 +403,10 @@ pub(super) fn status(
     if site.as_ref().is_some_and(|site| site.has_chapter()) {
         text.push_str("\n\n");
         text.push_str(&squad.mission.journal(russian));
+    }
+    if let Some(notice) = slot.as_ref().and_then(|slot| slot.notice) {
+        text.push('\n');
+        text.push_str(notice.text(russian));
     }
     for mut label in &mut labels {
         label.set_if_neq(Text::new(text.clone()));

@@ -1,8 +1,8 @@
 //! Bounded weather presets, independent of renderer and map dimensions.
 use bevy::prelude::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Preset {
     #[default]
@@ -332,6 +332,11 @@ impl Default for Options {
     }
 }
 impl Options {
+    pub(super) fn valid_clock(hour: Option<f32>, day_minutes: f32) -> bool {
+        hour.is_none_or(|h| (0.0..24.).contains(&h))
+            && (day_minutes == 0. || (15.0..=1440.).contains(&day_minutes))
+    }
+
     pub fn json(&self) -> serde_json::Value {
         serde_json::json!({"preset":self.preset.key(),"quality":self.quality.key(),"hour":self.hour,"day_minutes":self.day_minutes})
     }
@@ -347,10 +352,7 @@ impl Options {
             Some(v["hour"].as_f64().ok_or("invalid weather hour")? as f32)
         };
         let day_minutes = v["day_minutes"].as_f64().ok_or("invalid weather clock")? as f32;
-        if hour.is_some_and(|h| !h.is_finite() || !(0.0..24.).contains(&h))
-            || !day_minutes.is_finite()
-            || !(day_minutes == 0. || (15.0..=1440.).contains(&day_minutes))
-        {
+        if !Self::valid_clock(hour, day_minutes) {
             return Err("weather clock outside bounds".into());
         }
         Ok(Self {
@@ -362,7 +364,8 @@ impl Options {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Sample {
     pub cloud: f32,
     pub rain: f32,
@@ -372,8 +375,26 @@ pub(crate) struct Sample {
     pub sun: f32,
     pub visibility: f32,
     pub temperature: f32,
+    #[serde(with = "wind_serde")]
     pub wind: Vec2,
     pub thunder: f32,
+}
+
+mod wind_serde {
+    use super::*;
+
+    pub(super) fn serialize<S: serde::Serializer>(
+        wind: &Vec2,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        wind.to_array().serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec2, D::Error> {
+        <[f32; 2]>::deserialize(deserializer).map(Vec2::from_array)
+    }
 }
 impl Default for Sample {
     fn default() -> Self {
@@ -392,6 +413,23 @@ impl Default for Sample {
     }
 }
 impl Sample {
+    pub(super) fn is_valid(self) -> bool {
+        [
+            self.cloud,
+            self.rain,
+            self.snow,
+            self.hail,
+            self.dust,
+            self.sun,
+            self.thunder,
+        ]
+        .into_iter()
+        .all(|value| (0. ..=1.).contains(&value))
+            && (20. ..=10_000.).contains(&self.visibility)
+            && (-100. ..=100.).contains(&self.temperature)
+            && self.wind.length() <= 30.
+    }
+
     pub fn blend(self, b: Self, t: f32) -> Self {
         let t = t.clamp(0., 1.);
         let f = |a: f32, b: f32| a + (b - a) * t;
