@@ -166,7 +166,7 @@ mod tests {
             source: serde_json::json!({}),
             tables: None,
         };
-        let mut weather = Weather::new(&daylight, &options);
+        let mut weather = Weather::new(&daylight, &options, None);
         let mut controls = Controls::new(&options);
         let mut keys = ButtonInput::default();
         keys.press(KeyCode::F6);

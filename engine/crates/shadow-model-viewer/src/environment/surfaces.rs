@@ -8,8 +8,11 @@ use bevy::{
 };
 use std::collections::HashMap;
 const SURFACE_SHADER: Handle<Shader> = uuid_handle!("cd45ed39-55bb-4724-883e-17215dafc6c0");
-#[derive(Component)]
-pub(crate) struct ExposedSurface;
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum ExposedSurface {
+    Puddles,
+    Draining,
+}
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub(super) struct Response {
     #[uniform(100)]
@@ -42,7 +45,7 @@ impl Plugin for SurfacePlugin {
 }
 #[derive(Resource, Default)]
 pub(super) struct Surfaces {
-    materials: HashMap<AssetId<StandardMaterial>, Handle<WeatherMaterial>>,
+    materials: HashMap<(AssetId<StandardMaterial>, ExposedSurface), Handle<WeatherMaterial>>,
     last: f64,
 }
 #[allow(clippy::too_many_arguments)]
@@ -50,7 +53,7 @@ pub(super) fn update(
     mut commands: Commands,
     weather: Option<Res<Weather>>,
     state: Option<ResMut<Surfaces>>,
-    targets: Query<(Entity, &MeshMaterial3d<StandardMaterial>), With<ExposedSurface>>,
+    targets: Query<(Entity, &MeshMaterial3d<StandardMaterial>, &ExposedSurface)>,
     standard: Res<Assets<StandardMaterial>>,
     mut materials: ResMut<Assets<WeatherMaterial>>,
 ) {
@@ -65,13 +68,15 @@ pub(super) fn update(
         return;
     };
     let sample = w.sample();
-    let response = Vec4::new(
-        sample.wetness,
-        sample.snow_cover,
-        sample.profile.temperature,
-        0.,
-    );
-    for (entity, handle) in &targets {
+    let response = |surface| {
+        Vec4::new(
+            sample.wetness,
+            sample.snow_cover,
+            sample.profile.temperature,
+            f32::from(surface == ExposedSurface::Puddles),
+        )
+    };
+    for (entity, handle, &surface) in &targets {
         let Some(base) = standard.get(handle) else {
             continue;
         };
@@ -81,11 +86,13 @@ pub(super) fn update(
         }
         let coated = state
             .materials
-            .entry(handle.id())
+            .entry((handle.id(), surface))
             .or_insert_with(|| {
                 materials.add(WeatherMaterial {
                     base: base.clone(),
-                    extension: Response { state: response },
+                    extension: Response {
+                        state: response(surface),
+                    },
                 })
             })
             .clone();
@@ -96,7 +103,8 @@ pub(super) fn update(
             .insert(MeshMaterial3d(coated));
     }
     if w.elapsed - state.last >= 0.2 {
-        for handle in state.materials.values() {
+        for ((_, surface), handle) in &state.materials {
+            let response = response(*surface);
             if let Some(mut m) = materials.get_mut(handle)
                 && m.extension.state != response
             {

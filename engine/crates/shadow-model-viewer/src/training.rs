@@ -1126,7 +1126,8 @@ pub(crate) fn setup(
     let (vehicle, gate) = dynamic;
     let scene = preview.scene.take().expect("startup runs once");
     let options = environment.map_or_else(crate::environment::Options::default, |o| o.clone());
-    let mut weather = crate::environment::Weather::new(&scene.daylight, &options);
+    let climate = site.as_ref().and_then(|site| site.climate);
+    let mut weather = crate::environment::Weather::new(&scene.daylight, &options, climate);
     if let Some(probe) = environment_probe {
         weather.prepare_snapshot(&probe, &options, scene.focus);
     }
@@ -1186,7 +1187,11 @@ pub(crate) fn setup(
         } else {
             "Training terrain"
         }),
-        crate::environment::ExposedSurface,
+        if preview.first_area {
+            crate::environment::ExposedSurface::Draining
+        } else {
+            crate::environment::ExposedSurface::Puddles
+        },
         Mesh3d(meshes.add(scene.terrain)),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color_texture: Some(terrain_texture),
@@ -1271,7 +1276,7 @@ pub(crate) fn setup(
                 part.insert(crate::vehicle::weather::Lamp(*role));
             }
             if *exposed {
-                part.insert(crate::environment::ExposedSurface);
+                part.insert(crate::environment::ExposedSurface::Puddles);
             }
             if let Some(binding) = wiper {
                 part.insert(crate::vehicle::weather::Wiper(binding.clone()));
@@ -1328,10 +1333,32 @@ pub(crate) fn setup(
             BackgroundColor(Color::srgba(0.015, 0.03, 0.025, 0.94)),
         ));
     }
-    let mut label = if site.as_ref().is_some_and(|site| site.has_chapter()) {
+    let has_chapter = site.as_ref().is_some_and(|site| site.has_chapter());
+    if has_chapter {
+        commands.spawn((
+            player::SceneEntity,
+            UiTargetCamera(camera),
+            crate::hud::ClockText,
+            GlobalZIndex(10),
+            Text::default(),
+            TextFont {
+                font: font.clone().into(),
+                font_size: FontSize::Px(15.0),
+                ..default()
+            },
+            TextColor(Color::srgb(0.86, 0.91, 0.78)),
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(DIAGNOSTIC_PANEL_WIDTH - 75.),
+                top: px(25),
+                ..default()
+            },
+        ));
+    }
+    let mut label = if has_chapter {
         match *language {
             crate::localization::Language::Russian => {
-                "M01 · ТИХАЯ ВОДА\n\nКоманда прибыла в Вальдбрюк.\nПримите арендованный штаб, проверьте имущество и доложите о находках.\n\nЛКМ — выбрать, идти или осмотреть\nK — назначить командира · G — строй\nEnd / Ctrl — прямое управление\nWASD / ПКМ — камера · Home — рестарт"
+                "M01 · ТИХАЯ ВОДА\n\nКоманда прибыла в Вальдбрюк.\nПримите арендованный штаб, проверьте имущество и доложите о находках.\n\nЛКМ — выбрать, идти или осмотреть\nK — назначить командира · G — строй\nEnd / Ctrl — прямое управление\nWASD / ПКМ — камера · Home — к старту"
             }
             _ => {
                 "M01 · STILL WATER\n\nThe team has arrived in Waldbrück.\nTake over the rented headquarters, check the property and report your findings.\n\nClick to select, move or inspect\nK to appoint commander · G to regroup\nEnd / Ctrl for direct control\nWASD / right drag to pan · Home to reset"

@@ -10,7 +10,7 @@ mod sky;
 mod surfaces;
 pub(crate) use audio::Gain;
 pub(crate) use diagnostics::Probe;
-pub(crate) use profile::{Options, Preset, Quality, Sample};
+pub(crate) use profile::{MissionClimate, Options, Preset, Quality, Sample};
 pub(crate) use surfaces::ExposedSurface;
 pub(crate) fn prepare_shelter(
     commands: &mut Commands,
@@ -95,9 +95,10 @@ impl EnvironmentSample {
 pub(crate) struct Weather {
     environment: EnvironmentSample,
     from: Sample,
-    target: Sample,
     transition: f32,
     selected: Preset,
+    mission_climate: Option<MissionClimate>,
+    mission_hours: f64,
     pub quality: Quality,
     pub elapsed: f64,
     clock_hours: f64,
@@ -118,22 +119,25 @@ pub(crate) struct Weather {
     legacy_preview: Option<String>,
 }
 impl Weather {
-    pub fn new(daylight: &daylight::Daylight, options: &Options) -> Self {
+    pub fn new(
+        daylight: &daylight::Daylight,
+        options: &Options,
+        mission_climate: Option<MissionClimate>,
+    ) -> Self {
         let preview = daylight.source["environment_preview"]
             .as_str()
             .map(str::to_string);
-        let initial_hour = daylight.source["sample_hour"]
-            .as_f64()
-            .or_else(|| daylight.source["initial_hour"].as_f64())
-            .unwrap_or(12.) as f32;
-        let preset = if options.preset == Preset::Mission
-            && preview.as_deref().is_some_and(|s| s.ends_with("-rain"))
-        {
-            Preset::Rain
-        } else {
-            options.preset
-        };
-        let sample = preset.sample();
+        let initial_hour = mission_climate.map_or_else(
+            || {
+                daylight.source["sample_hour"]
+                    .as_f64()
+                    .or_else(|| daylight.source["initial_hour"].as_f64())
+                    .unwrap_or(12.) as f32
+            },
+            |climate| climate.start_hour,
+        );
+        let sample = Sample::default();
+        let start_wetness = mission_climate.map_or(0., |climate| climate.start_wetness);
         let mut result = Self {
             environment: EnvironmentSample {
                 profile: sample,
@@ -142,13 +146,14 @@ impl Weather {
                 sun_color: Vec3::ONE,
                 daylight: 1.,
                 illumination: 1.,
-                wetness: 0.,
+                wetness: start_wetness,
                 snow_cover: 0.,
             },
             from: sample,
-            target: sample,
             transition: 1.,
             selected: options.preset,
+            mission_climate,
+            mission_hours: 0.,
             quality: options.quality,
             elapsed: 0.,
             clock_hours: 0.,
@@ -168,6 +173,9 @@ impl Weather {
             paused: false,
             legacy_preview: preview,
         };
+        let sample = result.preset_sample(options.preset);
+        result.environment.profile = sample;
+        result.from = sample;
         result.light(options, 0.);
         result
     }
@@ -197,16 +205,19 @@ impl Weather {
             self.clock_options = (options.hour, options.day_minutes);
             self.clock_hours = 0.;
         }
-        if options.day_minutes > 0. {
-            self.clock_hours += f64::from(dt) * 24. / (f64::from(options.day_minutes) * 60.);
-        }
+        self.clock_hours += elapsed_game_hours(options, dt);
         let legacy_hour = self
             .legacy_preview
             .as_deref()
             .map(|p| if p.starts_with("night-") { 0. } else { 12. });
         let start = options.hour.or(legacy_hour).unwrap_or(self.initial_hour);
+        let hours = if self.mission_climate.is_some() && options.hour.is_none() {
+            self.mission_hours
+        } else {
+            self.clock_hours
+        };
         let environment = &mut self.environment;
-        environment.hour = (start + self.clock_hours as f32).rem_euclid(24.);
+        environment.hour = (start + hours as f32).rem_euclid(24.);
         // Source lighting tables may direct light downward even at midnight.
         // The same solar path drives both the mission clock and manual previews.
         let angle = (environment.hour - 6.) * std::f32::consts::PI / 12.;
@@ -227,24 +238,40 @@ impl Weather {
         self.rng ^= self.rng << 5;
         self.rng as f32 / u32::MAX as f32
     }
+    fn preset_sample(&self, preset: Preset) -> Sample {
+        match (preset, self.mission_climate) {
+            (Preset::Mission, Some(climate)) => climate.sample(self.mission_hours as f32),
+            (Preset::Mission, None)
+                if self
+                    .legacy_preview
+                    .as_deref()
+                    .is_some_and(|s| s.ends_with("-rain")) =>
+            {
+                Preset::Rain.sample()
+            }
+            _ => preset.sample(),
+        }
+    }
     fn set_debug_preset(&mut self, preset: Preset) {
         self.selected = preset;
-        self.environment.profile = preset.sample();
+        self.environment.profile = self.preset_sample(preset);
         self.from = self.environment.profile;
-        self.target = self.environment.profile;
         self.transition = 1.;
     }
     fn advance(&mut self, dt: f32, options: &Options, focus: Vec3) {
+        self.mission_hours += elapsed_game_hours(options, dt);
         if self.selected != options.preset {
             self.from = self.environment.profile;
-            self.target = options.preset.sample();
             self.transition = 0.;
             self.selected = options.preset;
         }
         self.transition = (self.transition + dt / 12.).min(1.);
-        let profile = self
-            .from
-            .blend(self.target, smooth(0., 1., self.transition));
+        let target = self.preset_sample(self.selected);
+        let profile = if self.transition == 1. {
+            target
+        } else {
+            self.from.blend(target, smooth(0., 1., self.transition))
+        };
         self.environment.profile = profile;
         self.elapsed += f64::from(dt);
         self.environment.wetness = (self.environment.wetness
@@ -281,6 +308,15 @@ impl Weather {
         }
     }
 }
+
+fn elapsed_game_hours(options: &Options, dt: f32) -> f64 {
+    if options.day_minutes > 0. {
+        f64::from(dt) * 24. / (f64::from(options.day_minutes) * 60.)
+    } else {
+        0.
+    }
+}
+
 pub(crate) fn smooth(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0., 1.);
     t * t * (3. - 2. * t)
@@ -359,7 +395,7 @@ mod tests {
             tables: None,
         };
         let options = Options::default();
-        let mut weather = Weather::new(&daylight, &options);
+        let mut weather = Weather::new(&daylight, &options, None);
         assert_eq!(weather.sample().clock_label(), "12:04");
         assert_eq!(weather.sample().daylight, 1.);
         weather.advance(4. * 300., &options, Vec3::ZERO);
@@ -372,6 +408,60 @@ mod tests {
         assert_eq!(weather.sample().clock_label(), "06:00");
         assert!(weather.sample().sun_to.y.abs() < 0.0001);
         assert!(weather.sample().daylight > 0. && weather.sample().daylight < 1.);
+    }
+
+    #[test]
+    fn arrival_weather_follows_game_time_and_survives_preview_overrides() {
+        let layout: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../assets/m01/blockout.json")).unwrap();
+        let climate = serde_json::from_value::<MissionClimate>(layout["climate"].clone())
+            .unwrap()
+            .validate()
+            .unwrap();
+        let daylight = daylight::Daylight {
+            rotation: Quat::IDENTITY,
+            color: Color::WHITE,
+            source: serde_json::json!({}),
+            tables: None,
+        };
+        let mut options = Options::default();
+        let mut weather = Weather::new(&daylight, &options, Some(climate));
+        assert_eq!(weather.sample().clock_label(), "05:36");
+        assert_eq!(weather.sample().illumination, 0.);
+        assert_eq!(weather.sample().profile.rain, 0.18);
+        assert_eq!(weather.sample().profile.visibility, 95.);
+        assert_eq!(weather.sample().wetness, 0.5);
+
+        weather.advance(195., &options, Vec3::ZERO);
+        let middle_rain = weather.sample().profile.rain;
+        let middle_visibility = weather.sample().profile.visibility;
+        assert_eq!(weather.sample().clock_label(), "06:15");
+        assert!((0. ..0.18).contains(&middle_rain));
+        assert!((95. ..1800.).contains(&middle_visibility));
+        assert!(weather.sample().illumination > 0.);
+
+        options.day_minutes = 0.;
+        options.hour = Some(23.);
+        options.preset = Preset::Clear;
+        weather.advance(0., &options, Vec3::ZERO);
+        assert_eq!(weather.sample().profile.rain, middle_rain);
+        weather.advance(12., &options, Vec3::ZERO);
+        assert_eq!(weather.sample().clock_label(), "23:00");
+        assert_eq!(weather.sample().profile.rain, 0.);
+        options.hour = None;
+        options.preset = Preset::Mission;
+        weather.advance(0., &options, Vec3::ZERO);
+        assert_eq!(weather.sample().clock_label(), "06:15");
+        assert_eq!(weather.sample().profile.rain, 0.);
+        weather.advance(12., &options, Vec3::ZERO);
+        assert_eq!(weather.sample().profile.rain, middle_rain);
+        assert_eq!(weather.sample().profile.visibility, middle_visibility);
+
+        options.day_minutes = 120.;
+        weather.advance(150., &options, Vec3::ZERO);
+        assert_eq!(weather.sample().clock_label(), "06:45");
+        assert_eq!(weather.sample().profile.rain, 0.);
+        assert_eq!(weather.sample().profile.visibility, 1800.);
     }
 
     #[test]

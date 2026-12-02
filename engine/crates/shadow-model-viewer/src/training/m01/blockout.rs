@@ -16,6 +16,7 @@ use crate::map_scene::WORLD_SCALE;
 struct Layout {
     version: u8,
     chapter: Option<Chapter>,
+    climate: Option<environment::MissionClimate>,
     arrival: [f32; 2],
     water_height: f32,
     road_width: f32,
@@ -38,6 +39,7 @@ struct Headquarters {
 pub(crate) struct Blockout {
     pub arrival: Vec2,
     chapter: Option<Chapter>,
+    pub(crate) climate: Option<environment::MissionClimate>,
     pub(super) objects: Vec<Object>,
     centre: Vec3,
     size: Vec2,
@@ -96,6 +98,10 @@ impl Blockout {
     }
 
     fn prepare(layout: Layout, grid: &mut TerrainGrid) -> Result<Self, Box<dyn Error>> {
+        let climate = layout
+            .climate
+            .map(environment::MissionClimate::validate)
+            .transpose()?;
         let Headquarters {
             centre,
             size,
@@ -217,6 +223,7 @@ impl Blockout {
         let mut site = Self {
             arrival,
             chapter: layout.chapter,
+            climate,
             objects: Vec::new(),
             centre: floor,
             size,
@@ -451,6 +458,11 @@ fn make_mesh(points: Vec<[f32; 3]>, indices: Vec<u32>) -> Mesh {
 #[derive(Component)]
 pub(super) struct Roof;
 
+#[derive(Component)]
+pub(super) struct HeadquartersLights;
+
+const HEADQUARTERS_LIGHT_INTENSITY: f32 = 18_000.;
+
 pub(super) fn spawn(
     mut commands: Commands,
     site: Res<Blockout>,
@@ -485,7 +497,7 @@ pub(super) fn spawn(
     };
     commands.spawn((
         Name::new("Waldbrück approach"),
-        environment::ExposedSurface,
+        environment::ExposedSurface::Puddles,
         Mesh3d(meshes.add(site.road_mesh(grid))),
         MeshMaterial3d(material(Color::srgb(0.29, 0.26, 0.208))),
     ));
@@ -493,7 +505,7 @@ pub(super) fn spawn(
     for wall in &site.walls {
         commands.spawn((
             Name::new("Headquarters wall"),
-            environment::ExposedSurface,
+            environment::ExposedSurface::Draining,
             Mesh3d(meshes.add(Cuboid::from_size(wall.size))),
             MeshMaterial3d(plaster.clone()),
             Transform::from_translation(wall.centre),
@@ -516,7 +528,7 @@ pub(super) fn spawn(
     commands.spawn((
         Name::new("Headquarters roof"),
         Roof,
-        environment::ExposedSurface,
+        environment::ExposedSurface::Draining,
         Mesh3d(meshes.add(make_mesh(roof, indices))),
         MeshMaterial3d(material(Color::srgb(0.41, 0.16, 0.105))),
     ));
@@ -532,6 +544,103 @@ pub(super) fn spawn(
         ));
     }
     interaction::spawn_objects(&mut commands, &site.objects, &mut meshes, &mut materials);
+    if site.has_chapter() {
+        let door = site.centre + Vec3::new(site.size.x / 2. + 0.32, 2.45, 0.);
+        let approach = ground(grid, site.arrival).expect("validated arrival point");
+        let post = approach + Vec3::new(-2.5, 0., 2.1);
+        let post = post.with_y(player::surface(grid, post).unwrap_or(approach.y));
+        let path_lamp = post + Vec3::Y * 3.1;
+        let metal = materials.add(StandardMaterial::from(Color::srgb(0.2, 0.21, 0.19)));
+        commands.spawn((
+            Name::new("Approach lamp post"),
+            Mesh3d(meshes.add(Cuboid::new(0.12, 3.1, 0.12))),
+            MeshMaterial3d(metal.clone()),
+            Transform::from_translation(post + Vec3::Y * 1.55),
+        ));
+        commands.spawn((
+            Name::new("Entrance lamp bracket"),
+            Mesh3d(meshes.add(Cuboid::new(0.23, 0.08, 0.08))),
+            MeshMaterial3d(metal),
+            Transform::from_translation(door - Vec3::X * 0.13),
+        ));
+        let glow = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.98, 0.73, 0.43),
+            emissive: LinearRgba::rgb(14., 7., 3.),
+            ..default()
+        });
+        for (name, position, intensity, range) in [
+            ("Entrance lamp", door, 32_000., 12.),
+            ("Approach lamp", path_lamp, 27_000., 10.),
+        ] {
+            commands.spawn((
+                Name::new(name),
+                PointLight {
+                    color: Color::srgb(1., 0.78, 0.52),
+                    intensity,
+                    range,
+                    ..default()
+                },
+                Mesh3d(meshes.add(Cuboid::new(0.17, 0.22, 0.17))),
+                MeshMaterial3d(glow.clone()),
+                Transform::from_translation(position),
+            ));
+        }
+        if let Some(lease) = site
+            .objects
+            .iter()
+            .find(|object| object.action == interaction::Action::Lease)
+        {
+            commands.spawn((
+                Name::new("Lease desk lamp"),
+                PointLight {
+                    color: Color::srgb(1., 0.79, 0.54),
+                    intensity: 6_000.,
+                    range: 4.5,
+                    ..default()
+                },
+                Mesh3d(meshes.add(Cuboid::new(0.12, 0.09, 0.12))),
+                MeshMaterial3d(glow),
+                Transform::from_translation(
+                    lease.centre + Vec3::new(0.22, lease.size.y / 2. + 0.32, 0.),
+                ),
+            ));
+        }
+        for x in [-site.size.x * 0.24, site.size.x * 0.24] {
+            commands.spawn((
+                Name::new("Headquarters ceiling light"),
+                HeadquartersLights,
+                PointLight {
+                    color: Color::srgb(1., 0.82, 0.62),
+                    intensity: 0.,
+                    range: 6.5,
+                    ..default()
+                },
+                Transform::from_translation(
+                    site.centre + Vec3::new(x, site.wall_height - 0.27, 0.),
+                ),
+            ));
+        }
+    }
+}
+
+pub(super) fn headquarters_lights(
+    squad: Res<super::Squad>,
+    mut lamps: Query<&mut PointLight, With<HeadquartersLights>>,
+) {
+    let leased = squad
+        .mission
+        .documents
+        .contains(&interaction::Action::Lease);
+    let intensity = if leased {
+        HEADQUARTERS_LIGHT_INTENSITY
+    } else {
+        0.
+    };
+    for mut lamp in &mut lamps {
+        if lamp.intensity != intensity {
+            lamp.intensity = intensity;
+        }
+    }
 }
 
 pub(super) fn cutaway(
@@ -689,6 +798,32 @@ mod tests {
         };
         assert!(traverse(0.).is_none());
         assert!(traverse(2.).is_some_and(|t| (0.4..0.55).contains(&t)));
+    }
+
+    #[test]
+    fn headquarters_lights_follow_lease_acceptance_and_restart() {
+        use super::super::{Squad, interaction::Action};
+        let mut app = App::new();
+        app.insert_resource(Squad::new([player::tests::player()]))
+            .add_systems(Update, headquarters_lights);
+        let light = app
+            .world_mut()
+            .spawn((HeadquartersLights, PointLight::default()))
+            .id();
+        let intensity = |app: &App| app.world().get::<PointLight>(light).unwrap().intensity;
+        app.update();
+        assert_eq!(intensity(&app), 0.);
+        app.world_mut()
+            .resource_mut::<Squad>()
+            .mission
+            .use_action(Action::Lease);
+        app.update();
+        assert_eq!(intensity(&app), HEADQUARTERS_LIGHT_INTENSITY);
+        app.world_mut()
+            .resource_mut::<Squad>()
+            .reset(&mut crate::training::player_view(Vec3::ZERO));
+        app.update();
+        assert_eq!(intensity(&app), 0.);
     }
 
     #[test]

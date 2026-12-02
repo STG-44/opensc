@@ -1,6 +1,16 @@
 {
   "version": 1,
   "chapter": "CH01",
+  "climate": {
+    "start_hour": 5.6,
+    "start_wetness": 0.5,
+    "initial": { "preset": "drizzle", "visibility_metres": 95 },
+    "change": {
+      "starts_after_hours": 0.15,
+      "duration_hours": 1.0,
+      "target": { "preset": "overcast" }
+    }
+  },
   "arrival": [289.0, 880.0],
   "water_height": 4.35,
   "road_width": 3.8,

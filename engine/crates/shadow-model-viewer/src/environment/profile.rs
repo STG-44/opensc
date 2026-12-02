@@ -1,7 +1,9 @@
 //! Bounded weather presets, independent of renderer and map dimensions.
 use bevy::prelude::*;
+use serde::Deserialize;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub(crate) enum Preset {
     #[default]
     Mission,
@@ -175,6 +177,75 @@ impl Preset {
             }
         }
         s
+    }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MissionClimate {
+    pub start_hour: f32,
+    pub start_wetness: f32,
+    initial: ClimateProfile,
+    change: ClimateChange,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClimateProfile {
+    preset: Preset,
+    visibility_metres: Option<f32>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClimateChange {
+    starts_after_hours: f32,
+    duration_hours: f32,
+    target: ClimateProfile,
+}
+
+impl MissionClimate {
+    pub fn validate(self) -> Result<Self, &'static str> {
+        let change = self.change;
+        if !(0. ..24.).contains(&self.start_hour)
+            || !(0. ..=1.).contains(&self.start_wetness)
+            || !(0. ..=24.).contains(&change.starts_after_hours)
+            || !(1. / 60. ..=24.).contains(&change.duration_hours)
+            || [self.initial, change.target].iter().any(|profile| {
+                profile.preset == Preset::Mission
+                    || profile
+                        .visibility_metres
+                        .is_some_and(|v| !(20. ..=10_000.).contains(&v))
+            })
+        {
+            return Err("invalid mission climate parameters");
+        }
+        Ok(self)
+    }
+
+    pub(super) fn sample(self, hours: f32) -> Sample {
+        let change = self.change;
+        let end = change.starts_after_hours + change.duration_hours;
+        if hours <= change.starts_after_hours {
+            return self.initial.sample();
+        }
+        if hours >= end {
+            return change.target.sample();
+        }
+        self.initial.sample().blend(
+            change.target.sample(),
+            super::smooth(change.starts_after_hours, end, hours),
+        )
+    }
+}
+
+impl ClimateProfile {
+    fn sample(self) -> Sample {
+        let mut sample = self.preset.sample();
+        if let Some(visibility) = self.visibility_metres {
+            sample.visibility = visibility;
+        }
+        sample
     }
 }
 

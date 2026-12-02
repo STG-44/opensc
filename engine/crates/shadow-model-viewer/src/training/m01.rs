@@ -140,10 +140,14 @@ fn prepare(
     let min = grid.heights.iter().copied().reduce(f32::min).unwrap();
     let max = grid.heights.iter().copied().reduce(f32::max).unwrap();
     let extent = Vec2::from_array(grid.extent()) * WORLD_SCALE;
+    let initial_hour = site
+        .as_ref()
+        .and_then(|site| site.climate)
+        .map_or(12., |climate| climate.start_hour);
     let daylight = Daylight {
         rotation: Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
         color: Color::WHITE,
-        source: serde_json::json!({"initial_hour": 12.0}),
+        source: serde_json::json!({"initial_hour": initial_hour}),
         tables: None,
     };
     let c = &grid.config;
@@ -396,7 +400,10 @@ pub(super) fn run(
     if let Some(site) = site {
         app.insert_resource(site)
             .add_systems(Startup, blockout::spawn.after(setup))
-            .add_systems(Update, blockout::cutaway.after(squad::tick));
+            .add_systems(
+                Update,
+                (blockout::cutaway, blockout::headquarters_lights).after(squad::tick),
+            );
     }
     if config.environment_json.is_some() || config.environment_time.is_some() {
         app.insert_resource(crate::environment::Probe::new(

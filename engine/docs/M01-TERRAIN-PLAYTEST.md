@@ -87,7 +87,19 @@ The layout's `chapter` activates the briefing and objectives. The journal
 tracks the four tasks and records the outcome when the squad reports. The
 cabinet and archive box can be inspected in either order. An early report
 leaves the chapter active and a second report leaves the completed result
-in place. Home restarts this playtest.
+in place. Home resets the squad and objectives.
+
+The default scenario starts at 05:36 with fog, drizzle and wet ground.
+From 05:45 to 06:45 the fog lifts and drizzle fades into overcast daylight
+as the game clock advances. This is authored in the layout's `climate`
+field. The clock beside the mission title uses the same time as the sky.
+The entrance and desk stay lit at arrival. The headquarters ceiling
+lights switch on when the squad accepts the lease.
+Wet soil and roof tiles darken as they drain. The road can develop puddles.
+F6 opens weather controls, F7 previews another preset and F8 previews an
+hour. Shift+F6 restores the original settings and resumes the authored
+conditions when the original preset was `mission`. F4 pauses or resumes
+the game clock. Relaunch the playtest to start the scenario weather over.
 
 To verify the route through the same movement and interaction code, pass
 `--m01-inspect lease-desk,inventory-cabinet,archive-box,briefing-table`
@@ -106,7 +118,7 @@ interior from the default blockout arrival point. This diagnostic reports the
 traces for both members when the test squad can spawn. The terrain preview uses
 the spawn stored in the heightfield when no layout is supplied.
 Use `--weather fog --time-of-day 5.75 --day-length 0` to inspect the location
-in a pre-dawn setup. The layout marks the fictional village approach and
+in a fixed weather preview. The layout marks the fictional village approach and
 headquarters. Locations are local east and north metres, with elevations
 relative to the heightfield origin. The current building and road are
 prototypes for testing the CH01 arrival route.
