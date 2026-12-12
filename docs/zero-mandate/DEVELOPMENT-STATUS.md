@@ -49,6 +49,10 @@ Owner approved a dedicated world and scenario editor, with eventual player-creat
 
 Owner approved scalable graphics with no ray tracing for current development (including optional quality settings). Added [graphics design](GRAPHICS-SYSTEM.md), linked GDD/TDD and staged ZM-024/025. Reviewed current rendering, map limits, weather, vehicle weather, performance notes, workspace manifest, surface shader integration and relevant MasterPlan v0.9 hardware/graphics excerpts. Proposed raster reflection/fog options and quality levels are not implemented or benchmarked by this change. No code, dependency, assets, build, tests or deployment. ZM-001 remains next.
 
+## 2026-12-13 — AI design update
+
+Owner approved individual and group AI for civilians, company personnel, opponents and independent organizations; fair difficulty based on behavior. Added [AI design](AI-SYSTEM.md), linked GDD/TDD and staged ZM-026/027. Reviewed tactical systems documentation and canonical campaign/MasterPlan relationship excerpts. Proposed layered decisions, player authority, memory, condition and organization policies require implementation and balancing. No executable changes, dependencies, training, tests, benchmarks or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.

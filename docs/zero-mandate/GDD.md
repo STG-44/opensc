@@ -65,6 +65,10 @@ The owner approved a dedicated World Editor for terrain, roads, buildings/interi
 
 The owner approved PBR, dynamic lighting/shadows, fog, reflections, weather-responsive surfaces, water, seasonal vegetation, tracks, LOD/streaming and scalable quality, with an explicit restriction: **no ray tracing at present, including optional High settings**. See [graphics system](GRAPHICS-SYSTEM.md). Use raster shadows, probes/cubemaps and optional screen-space/planar effects with fallbacks. Preserve MasterPlan hardware targets; no RT-capable GPU requirement. Feature fidelity and performance require measured implementation.
 
+## Character and organization AI
+
+The owner approved individual initiative, bounded perception and memory, group coordination, experience, morale, fatigue, fear, withdrawal, surrender and medical assistance for game characters. See [AI system](AI-SYSTEM.md). Difficulty should primarily improve credible behavior rather than inflate health; no omniscience or hidden resource advantages. Preserve player control, voluntary cooperation, civilian routines and canonical directed relationships. The offline baseline does not depend on LLMs. Detailed behavior and balance remain subject to prototyping.
+
 ## Personnel and inventory
 
 Each employee has a stable identity, personal dossier, attributes separate from learned skills, individual equipment and inventory, health, fatigue, morale, experience, availability, employment terms and eventually relationships. No rigid class locks; skills develop through practice and training. A 0–100 skill scale is proposed; numerical effects are not final. Personal/company ownership is distinct from item location. Clothing changes should eventually affect the model. Containers: equipped slots, pockets, webbing, backpack, company storage, external loot and vehicle cargo. Validate capacity, mass, size, condition, proximity and access; transfer atomically, never duplicate an item. Base and field UI share the same model. Briefing shows the selected individual's equipment, not a generic group loadout.

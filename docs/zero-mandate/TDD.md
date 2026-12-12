@@ -48,6 +48,10 @@ See [world editor](WORLD-EDITOR.md). Share versioned map/scenario definitions, s
 
 See [graphics system](GRAPHICS-SYSTEM.md). Current scope is raster-only on all platforms and quality tiers: no hardware/software ray-traced rendering, RT settings or required RT extensions. Existing geometry queries for gameplay and screen-space effects remain valid. Reuse Bevy PBR/weather, shadow maps and environment probes; evaluate raster SSR/planar reflections and fog with fallbacks. Separate visual LOD from simulation, and implement actual sector streaming only after profiling and persistence validation. Preserve pinned dependencies and native platform targets until audited.
 
+## AI integration
+
+See [AI system](AI-SYSTEM.md). Reuse existing perception/hearing/navigation, stable character IDs, authoritative command validation and persistent knowledge/relationship records. Proposed layered role/routine, bounded goal selection and activity execution share a common model; independent decision jobs use immutable snapshots with ordered intent commits. Keep player authority and deterministic consequential state, bounded path/perception budgets and developer-only diagnostics. Exact architecture and difficulty weights require fixture testing.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.
