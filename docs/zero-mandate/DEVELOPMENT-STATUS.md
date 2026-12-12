@@ -13,6 +13,10 @@ Updated 2026-12-12. Inspected remote baseline before documentation: 76b8092243c9
 
 Owner approved the full 83-entry [vehicle catalog](VEHICLE-CATALOG.md), including civilian traffic and regional variation, persistent individual vehicles, market/ownership distinctions and staged asset production. Selected historical era constraints checked against manufacturer and museum sources; local fleet presence, rights, prices and remaining variant research are open. Documentation only; no vehicle assets, code, compilation, server changes or tests. ZM-001 remains the next engineering task; do not expand mass asset production before the vertical slice.
 
+## 2026-12-13 — arsenal design update
+
+Owner requested an extensive period-authentic arsenal. Added [initial arsenal catalog](ARSENAL-CATALOG.md) with 91 named reference families/variants, civilian and noncombat equipment, historical/ownership gates, source anchors and implementation requirements. Individual selections are proposed pending historical verification; no new assets, code, tests or deployments. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.

@@ -43,6 +43,10 @@ Each employee has a stable identity, personal dossier, attributes separate from 
 
 Recruitment begins with a small set of original candidates, dossier, fixed terms and affordability checks. Later: negotiation, pay periods, premiums, compensation, insurance, independent careers, loyalty and contract termination. Avoid excessive micromanagement.
 
+## Arsenal and equipment
+
+An extensive historically credible arsenal and equipment roster is an owner requirement. See [arsenal catalog](ARSENAL-CATALOG.md) for the initial proposed reference families, period gates, civilian and service equipment, ownership restrictions and historical evidence requirements. Weapon availability is date-, region- and scenario-specific; no anachronistic configurations or automatic access to official stock. Preserve peaceful CH01 and noncombat play. Use shared persistent inventory and staged original asset creation; numeric balance and exact variants require validation.
+
 ## Company and headquarters
 
 Initial company screen: personnel, injuries, money, property and next operation. One warehouse, original item catalog, purchases and assignments. Later: suppliers, reputation, availability, repair, delivery schedules and stock. One financial ledger, balance, income, obligations and expenses in German marks (DM), integer pfennigs internally; mockup amounts not approved balance. Headquarters is the same M01 location. Start with lease, cabinet, archive and briefing desk; expand through plausible rented or acquired facilities only later, not endless construction. Calendar advances for travel, work and recovery; reading strategic UI does not silently consume time. Preserve fixed campaign events; optional contacts, evidence and consequences can vary. No repeated contract payout.
