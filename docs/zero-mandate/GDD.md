@@ -49,6 +49,10 @@ The owner approved meaningful interaction with buildings, furniture, doors, wind
 
 The owner approved contextual conversations, negotiation and NPC interaction. See [dialogue system](DIALOGUE-SYSTEM.md) for authored branching topics, knowledge provenance, individual/faction relationships, voluntary assistance, team and service dialogue, and explicit contract terms. NPCs may decline or lack information; personal trust is not organizational authority. Preserve mandatory story alternatives and canonical plot, and prevent repeated choices from duplicating consequences. Exact dialogue, skill effects and presentation details remain subject to scenario review.
 
+## Unified game physics
+
+The owner approved a common physics direction for characters, interactive objects, vehicles, fictional projectile/material effects, weather-dependent surfaces, water and ragdoll. See [physics system](PHYSICS-SYSTEM.md). Use coherent collision, navigation and damage events, staged vehicle dynamics and bounded simulation. Preserve current legacy mechanics, the peaceful first chapter and existing performance targets. Exact tuning and solver selection require prototype testing.
+
 ## Personnel and inventory
 
 Each employee has a stable identity, personal dossier, attributes separate from learned skills, individual equipment and inventory, health, fatigue, morale, experience, availability, employment terms and eventually relationships. No rigid class locks; skills develop through practice and training. A 0–100 skill scale is proposed; numerical effects are not final. Personal/company ownership is distinct from item location. Clothing changes should eventually affect the model. Containers: equipped slots, pockets, webbing, backpack, company storage, external loot and vehicle cargo. Validate capacity, mass, size, condition, proximity and access; transfer atomically, never duplicate an item. Base and field UI share the same model. Briefing shows the selected individual's equipment, not a generic group loadout.

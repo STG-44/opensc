@@ -32,6 +32,10 @@ See [world interaction](WORLD-INTERACTION.md) for proposed stable object/compone
 
 See [dialogue system](DIALOGUE-SYSTEM.md). Use data-driven localized node graphs, side-effect-free conditions and typed validated commands; stable conversation, fact, offer and agreement IDs; meaningful journal history and idempotent effects. Reuse canonical relationship, evidence, campaign, inventory and ledger systems. Validate graph references and required story alternatives. No network or generative AI dependency for dialogue.
 
+## Shared physics integration
+
+See [physics system](PHYSICS-SYSTEM.md). Establish a common scene-query and fixed-step interface before changing existing controllers. Use stable IDs and coherent contact/damage/repair events, bounded runtime bodies, shared material/surface profiles and explicit state authority. Keep simulation separate from rendering and persistent campaign data. Audit dependency compatibility before selecting a solver; do not add one solely for design. Validate legacy regressions and synthetic fixtures, with measured performance.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.

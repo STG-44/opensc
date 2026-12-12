@@ -33,6 +33,10 @@ Owner approved interactive and destructible surroundings. Added [world interacti
 
 Owner approved dialogue and NPC interaction direction. Added [dialogue design](DIALOGUE-SYSTEM.md), linked GDD/TDD and staged ZM-016/017. Cross-checked campaign v0.6 relationship principles, Otto example, mandatory information fallback and canonical VIC break. Proposed graph model, UI, negotiation lifecycle and skills require implementation/scenario review. No new canonical scripts, executable changes, assets, tests or deployment. ZM-001 remains next.
 
+## 2026-12-13 — unified physics design update
+
+Owner approved a shared game physics direction. Added [physics design](PHYSICS-SYSTEM.md), linked GDD/TDD and staged ZM-018/019. Read engine workspace manifest, combat.rs, vehicle.rs, obstacles.rs and tactical systems documentation; existing combat/vehicle behavior is prototype/kinematic and training-scoped. Proposed fixed-step interface, fictional material effects, vehicle/weather interaction, water and pose behavior require tests and solver evaluation. No executable changes, dependencies, benchmarks, builds, tests or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.
