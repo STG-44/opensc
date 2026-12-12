@@ -47,6 +47,10 @@ Recruitment begins with a small set of original candidates, dossier, fixed terms
 
 An extensive historically credible arsenal and equipment roster is an owner requirement. See [arsenal catalog](ARSENAL-CATALOG.md) for the initial proposed reference families, period gates, civilian and service equipment, ownership restrictions and historical evidence requirements. Weapon availability is date-, region- and scenario-specific; no anachronistic configurations or automatic access to official stock. Preserve peaceful CH01 and noncombat play. Use shared persistent inventory and staged original asset creation; numeric balance and exact variants require validation.
 
+## Clothing, uniforms and equipment
+
+The owner requires a wide variety of historically appropriate civilian clothing, uniforms and equipment. See [equipment catalog](EQUIPMENT-CATALOG.md). Layered garments, pockets and carry equipment are persistent individual items; visible character appearance follows equipped state. Named residents have recognizable wardrobes and plausible seasonal/occupational outfit changes. Period uniforms are gated by date and organization, with official identity and authorization separate from appearance. Start with civilian and working clothes in peaceful CH01; use modular original assets and validate fit, inventory and performance.
+
 ## Company and headquarters
 
 Initial company screen: personnel, injuries, money, property and next operation. One warehouse, original item catalog, purchases and assignments. Later: suppliers, reputation, availability, repair, delivery schedules and stock. One financial ledger, balance, income, obligations and expenses in German marks (DM), integer pfennigs internally; mockup amounts not approved balance. Headquarters is the same M01 location. Start with lease, cabinet, archive and briefing desk; expand through plausible rented or acquired facilities only later, not endless construction. Calendar advances for travel, work and recovery; reading strategic UI does not silently consume time. Preserve fixed campaign events; optional contacts, evidence and consequences can vary. No repeated contract payout.
