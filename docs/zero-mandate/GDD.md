@@ -69,6 +69,10 @@ The owner approved PBR, dynamic lighting/shadows, fog, reflections, weather-resp
 
 The owner approved individual initiative, bounded perception and memory, group coordination, experience, morale, fatigue, fear, withdrawal, surrender and medical assistance for game characters. See [AI system](AI-SYSTEM.md). Difficulty should primarily improve credible behavior rather than inflate health; no omniscience or hidden resource advantages. Preserve player control, voluntary cooperation, civilian routines and canonical directed relationships. The offline baseline does not depend on LLMs. Detailed behavior and balance remain subject to prototyping.
 
+## Character animation
+
+The owner approved smooth locomotion blending, inverse kinematics, terrain-adaptive feet, individual/condition-dependent gait, object and vehicle interactions, casualty transport, dialogue gestures and ragdoll transitions. See [animation system](ANIMATION-SYSTEM.md). Original modular skinned characters reflect their actual clothing and equipment. Animation follows authoritative movement, inventory and medical state; it cannot create duplicated effects or bypass collision. Exact assets and algorithms require prototyping.
+
 ## Personnel and inventory
 
 Each employee has a stable identity, personal dossier, attributes separate from learned skills, individual equipment and inventory, health, fatigue, morale, experience, availability, employment terms and eventually relationships. No rigid class locks; skills develop through practice and training. A 0–100 skill scale is proposed; numerical effects are not final. Personal/company ownership is distinct from item location. Clothing changes should eventually affect the model. Containers: equipped slots, pockets, webbing, backpack, company storage, external loot and vehicle cargo. Validate capacity, mass, size, condition, proximity and access; transfer atomically, never duplicate an item. Base and field UI share the same model. Briefing shows the selected individual's equipment, not a generic group loadout.

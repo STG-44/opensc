@@ -52,6 +52,10 @@ See [graphics system](GRAPHICS-SYSTEM.md). Current scope is raster-only on all p
 
 See [AI system](AI-SYSTEM.md). Reuse existing perception/hearing/navigation, stable character IDs, authoritative command validation and persistent knowledge/relationship records. Proposed layered role/routine, bounded goal selection and activity execution share a common model; independent decision jobs use immutable snapshots with ordered intent commits. Keep player authority and deterministic consequential state, bounded path/perception budgets and developer-only diagnostics. Exact architecture and difficulty weights require fixture testing.
 
+## Animation integration
+
+See [animation system](ANIMATION-SYSTEM.md). Keep existing SMF/BMF adapters and introduce a native versioned skeleton/clip contract with validated garment weights and sockets. Separate pose evaluation from movement authority; bounded IK and blend/LOD evaluation are presentation, while interaction markers dispatch validated idempotent commands. Persist meaningful action phase and stable references, not runtime bone handles. Measure skinning and pose cost before expanding the asset library.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.

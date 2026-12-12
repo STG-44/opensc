@@ -53,6 +53,10 @@ Owner approved scalable graphics with no ray tracing for current development (in
 
 Owner approved individual and group AI for civilians, company personnel, opponents and independent organizations; fair difficulty based on behavior. Added [AI design](AI-SYSTEM.md), linked GDD/TDD and staged ZM-026/027. Reviewed tactical systems documentation and canonical campaign/MasterPlan relationship excerpts. Proposed layered decisions, player authority, memory, condition and organization policies require implementation and balancing. No executable changes, dependencies, training, tests, benchmarks or deployment. ZM-001 remains next.
 
+## 2026-12-13 — animation design update
+
+Owner approved unified animation direction, smooth blending, IK, terrain-adaptive movement, condition, interaction, vehicle/casualty transport, dialogue gestures and ragdoll. Added [animation design](ANIMATION-SYSTEM.md), linked GDD/TDD and staged ZM-028/029. Reviewed motion.rs, rig.rs, player.rs and BMF, movement, body-carry and performance documentation. Legacy rigid-part clips/blending are a baseline, not native skinned characters or live casualty transport. Proposed skeleton/clip contract, interaction markers and LOD require testing. No source changes, assets, dependency decisions, builds, tests or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.
