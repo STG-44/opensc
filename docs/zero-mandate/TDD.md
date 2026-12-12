@@ -44,6 +44,10 @@ See [audio system](AUDIO-SYSTEM.md). Build on existing procedural weather audio 
 
 See [world editor](WORLD-EDITOR.md). Share versioned map/scenario definitions, stable IDs and validation between editor, CLI and game runtime. Keep authoring baseline, scenario overrides and persistent district deltas separate. Preserve M01 coordinate conversion and save migration. Use isolated scratch playtests, atomic authoring saves, reversible edits, explicit migrations, reproducible builds and rights-aware asset manifests. Evaluate UI/dependency choices before implementation. Public mod packages are data-only by default and require separate compatibility and security validation.
 
+## Raster graphics integration
+
+See [graphics system](GRAPHICS-SYSTEM.md). Current scope is raster-only on all platforms and quality tiers: no hardware/software ray-traced rendering, RT settings or required RT extensions. Existing geometry queries for gameplay and screen-space effects remain valid. Reuse Bevy PBR/weather, shadow maps and environment probes; evaluate raster SSR/planar reflections and fog with fallbacks. Separate visual LOD from simulation, and implement actual sector streaming only after profiling and persistence validation. Preserve pinned dependencies and native platform targets until audited.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.

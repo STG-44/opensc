@@ -45,6 +45,10 @@ Owner approved spatial audio, headphone/multichannel direction, vehicle and surf
 
 Owner approved a dedicated world and scenario editor, with eventual player-created content support. Added [editor design](WORLD-EDITOR.md), linked GDD/TDD and staged ZM-022/023. Read M01 layout/landscape data, blockout loader, shadow-tools CLI and terrain playtest notes. Existing authoring data and tools are a baseline, not a finished editor. Proposed shared schema, GUI, validation, isolated playtest and data-only mod packaging require implementation and review. No executable changes, dependencies, builds, tests or deployment. ZM-001 remains next.
 
+## 2026-12-13 — raster graphics design update
+
+Owner approved scalable graphics with no ray tracing for current development (including optional quality settings). Added [graphics design](GRAPHICS-SYSTEM.md), linked GDD/TDD and staged ZM-024/025. Reviewed current rendering, map limits, weather, vehicle weather, performance notes, workspace manifest, surface shader integration and relevant MasterPlan v0.9 hardware/graphics excerpts. Proposed raster reflection/fog options and quality levels are not implemented or benchmarked by this change. No code, dependency, assets, build, tests or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.

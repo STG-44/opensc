@@ -61,6 +61,10 @@ The owner approved 3D spatial audio, headphone and multichannel support subject 
 
 The owner approved a dedicated World Editor for terrain, roads, buildings/interiors, vegetation, NPCs, vehicles, weather, interaction, dialogue, objectives and scenario preview/validation. See [world editor](WORLD-EDITOR.md). Reuse a single authored map across multiple scenario visits and preserve campaign deltas separately. Internal production tooling first; eventual public data-only modding is a goal, not a release promise. Begin with existing M01 data and a minimal editor rather than delaying the playable vertical slice for a complete toolset.
 
+## Scalable raster graphics
+
+The owner approved PBR, dynamic lighting/shadows, fog, reflections, weather-responsive surfaces, water, seasonal vegetation, tracks, LOD/streaming and scalable quality, with an explicit restriction: **no ray tracing at present, including optional High settings**. See [graphics system](GRAPHICS-SYSTEM.md). Use raster shadows, probes/cubemaps and optional screen-space/planar effects with fallbacks. Preserve MasterPlan hardware targets; no RT-capable GPU requirement. Feature fidelity and performance require measured implementation.
+
 ## Personnel and inventory
 
 Each employee has a stable identity, personal dossier, attributes separate from learned skills, individual equipment and inventory, health, fatigue, morale, experience, availability, employment terms and eventually relationships. No rigid class locks; skills develop through practice and training. A 0–100 skill scale is proposed; numerical effects are not final. Personal/company ownership is distinct from item location. Clothing changes should eventually affect the model. Containers: equipped slots, pockets, webbing, backpack, company storage, external loot and vehicle cargo. Validate capacity, mass, size, condition, proximity and access; transfer atomically, never duplicate an item. Base and field UI share the same model. Briefing shows the selected individual's equipment, not a generic group loadout.
