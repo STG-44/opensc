@@ -9,6 +9,10 @@ Updated 2026-12-12. Inspected remote baseline before documentation: 76b8092243c9
 - Existing legacy training systems (not all available in M01). Current frontend still depends on original game resources.
 - Design v0.2 and 14 visual directions agreed with qualifications; implementation remains outstanding.
 
+## 2026-12-13 — vehicle catalog design update
+
+Owner approved the full 83-entry [vehicle catalog](VEHICLE-CATALOG.md), including civilian traffic and regional variation, persistent individual vehicles, market/ownership distinctions and staged asset production. Selected historical era constraints checked against manufacturer and museum sources; local fleet presence, rights, prices and remaining variant research are open. Documentation only; no vehicle assets, code, compilation, server changes or tests. ZM-001 remains the next engineering task; do not expand mass asset production before the vertical slice.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.
