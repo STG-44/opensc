@@ -1,0 +1,21 @@
+# Implementation roadmap
+
+This is a proposal for sequencing approved design, not an assertion of completed work or dates. Task IDs follow GDD/TDD v0.2 section 10.1 (the informal chat list used a different numbering; use this list for coordination).
+
+| Task | Scope | Acceptance |
+|---|---|---|
+| ZM-001 | Typed stable IDs, minimal serializable CampaignState, CompanyState, MissionOutcome | Unique IDs, validated references, serialization tests; independent of UI |
+| ZM-002 | CH01 adapter: lease and report | Canonical tasks unchanged; repeat report/revisit cannot duplicate effects |
+| ZM-003 | Separate campaign save/load | Version check, corruption handling, atomic save, round trip; legacy saves untouched |
+| ZM-004 | Stable-ID squad adapter | Existing two-character flow preserved; larger roster selection and commander changes tested |
+| ZM-005 | Minimal HQ/personnel views | Display actual persistent state and availability after reload |
+| ZM-006 | Audit original resource dependencies and native content path | Dependency inventory and replacement tasks; independent launch test when ready |
+| ZM-007 | Shared transport and containers | Seat and item uniqueness, persistent condition, fuel and cargo |
+| ZM-008 | Vehicle modules including medical configuration | Compatibility, capacity, time, cost and visual state match |
+| ZM-009 | Injury, evacuation, treatment and calendar obligations | Persistent availability and costs; comparative risk and no duplicated charges |
+| ZM-010 | Debrief and suitable voluntary HQ roles | Real outcome report; permanent restrictions and role transitions persist |
+| ZM-011 | Adaptive tactical HUD and field inventory | 2/8/12+ roster scenarios, resolution and input checks, no weapon panel outside inventory |
+
+First implement ZM-001, then CH01 and save integration (ZM-002/003), then squad/views (ZM-004/005); audit resources in parallel when practical. Refine with MasterPlan and current code. Full inventory/catalog, simple hiring and ledger are needed for the first complete vertical slice; implement minimal pieces before advanced vehicle/medical features. Prefer small tested commits.
+
+Milestones: A domain baseline; B CH01 persistence; C independent original content; D vertical slice 0.1 (new game -> briefing -> M01 -> debrief -> HQ -> save/load); E two connected original operations with economics, basic medical transport and base management; F full campaign and advanced systems, polish and rights checks. No promise of a release date. Do not expand map production or build an elaborate base before the first vertical slice passes.

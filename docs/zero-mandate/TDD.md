@@ -1,0 +1,37 @@
+# Technical design — integration into OpenSC
+
+Baseline design v0.2. Review actual branch before making changes. Keep Rust/Bevy toolchain pinned as the workspace specifies; do not upgrade merely for UI. Existing docs and code are the source of truth for implemented behavior.
+
+## Current integration points
+
+- [Engine overview](../../engine/README.md), [M01 playtest](../../engine/docs/M01-TERRAIN-PLAYTEST.md), [M01 layout](../../engine/assets/m01/blockout.json), [tactical systems](../../engine/docs/TACTICAL-SYSTEMS.md).
+- In engine/crates/shadow-model-viewer/src/: training/m01/mission.rs holds CH01 progress and report; training/m01/save.rs has local versioned scene checkpoint; training/m01/squad.rs holds Vec members, u8 selection mask and indexed commander. roster.rs fixes portraits to two legacy characters; inventory.rs and inventory_ui.rs cover limited original training items. frontend.rs reads original menu and requires game-dir. Existing training combat, perception, vehicle and inventory functionality is not automatically available in M01.
+- Reuse navigation, rendering, environmental simulation, existing world, localization and release tooling where practical. Keep original format readers isolated from new content. No wholesale file moves or crate renames in first sprint.
+
+## Domain boundary
+
+Start with an isolated Rust domain module or a small crate after examining workspace rules. Proposed names are not fixed API. No Bevy Entity IDs in persistent data. Use stable typed CharacterId, ItemInstanceId and ItemDefinitionId (and later VehicleId), profiles separate from state, CompanyState and CampaignState with schema version, campaign ID, revision, calendar, headquarters, roster, assets, ledger, plot/faction flags. Character state includes availability and personal container references. Money uses integer pfennigs and checked arithmetic. Inventory ownership is distinct from a single valid physical location; no duplicate IDs or invalid references.
+
+Outside an operation, CampaignState is authoritative. Commands validate before mutation; failed commands leave state unchanged. Deployment snapshots selected people, items, mission and base revision; reserve them against simultaneous assignment. Runtime maps stable IDs to scene entities and owns active tactical changes. Checkpoint links to campaign ID/revision and deployment ID. Final MissionOutcome carries a unique ID and applies transactionally once. Re-opening a debrief must never duplicate reward, loot, injury or flags. Reject stale/mismatched outcomes; do not silently lose state on reload.
+
+Separate versioned campaign save from legacy M01 checkpoint. Validate schema and references, reject unsupported versions and corrupt data, write atomically using temporary file and safe replacement, preserve old saves. Plan migration explicitly. Preserve legacy mode and its original-data workflow. Native content path eventually loads original profiles/models/UI/audio/maps without installed Shadow Company, even for menu; do not claim independence before this works.
+
+## Future extensions
+
+VehicleState, compatible VehicleConfiguration, seat assignments and cargo containers use the same stable item/ownership model. Reserve each seat and person only once. MedicalStatus, InjuryRecord, EvacuationJob, TreatmentPlan and LedgerEntry/ObligationId track costs, time and outcomes. Proposed game states Available -> Injured -> Evacuating -> Treatment -> Rehabilitation -> Available / RestrictedDuty / Retired; death separate when allowed. Legal transitions, atomic seat/person reservation, no double charge or deployment while unavailable. Persist random results or their deterministic state; never reroll when reading reports. Compare ordinary vs medical transport with controlled fixtures: medically equipped vehicle cannot worsen modeled complication risk all else equal, medic bonus only if assigned/available. No real clinical doses or probabilities. Test medical events separately from peaceful CH01.
+
+## Presentation
+
+Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.
+
+## Validation and release
+
+Run applicable existing checks:
+```sh
+cargo fmt --manifest-path engine/Cargo.toml --all --check
+cargo test --manifest-path engine/Cargo.toml --workspace --locked
+cargo clippy --manifest-path engine/Cargo.toml --workspace --all-targets --locked -- -D warnings
+```
+Add domain unit tests for ID uniqueness, validation, serialization, money, atomic commands and idempotence. Check scene load/save, objectives, repeat visit, selection/formation, direct control, weather, legacy training and HUD. Use isolated profiles in native integration checks. Preserve CI platform matrix, profile CPU/GPU/memory and frame/input latency; parallelize independent work where measurable. Do not claim tested platforms or frame rates without actual results.
+
+Keep MIT project code and dependency/terrain/font notices; retain M01 terrain attribution from repository. Never distribute original game archives. Track each new asset's provenance, license, version and release status. Concept images are visual references, not production 3D assets. Names/logos and third-party marks need clearance before release. Server channels and binary releases require separate instruction under AGENTS.md.

@@ -1,0 +1,22 @@
+# Development status — shared handoff
+
+Updated 2026-12-12. Inspected remote baseline before documentation: 76b8092243c950861db3139a0635053a7ec66758 (main). This documentation commit does not change executable source.
+
+## Existing verified-by-reading baseline
+
+- OpenSC Rust/Bevy workspace and existing launcher/update infrastructure.
+- M01 Still Water 4 x 4 km terrain and rented HQ, two temporary legacy actors, CH01 document interactions, report, Otto side interaction, revisit and scene checkpoint. See linked code and playtest guide in TDD.
+- Existing legacy training systems (not all available in M01). Current frontend still depends on original game resources.
+- Design v0.2 and 14 visual directions agreed with qualifications; implementation remains outstanding.
+
+## Current next task
+
+ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.
+
+## Checks and blockers
+
+Read remote tree, AGENTS.md, engine manifests and selected source/docs; reviewed owner-held GDD/TDD v0.2. No build, tests or native execution performed for this docs-only handoff. Local worktree/unpushed changes and full MasterPlan/MissionDesign were not inspected. Original resource dependencies, final company name and trademark clearance, gameplay balance and historical details remain open. Full Russian GDD/TDD and all PNG mockups are in the separate owner-held archive, not in this repository. Other sessions should obtain those files when detailed comparison is necessary.
+
+## Update protocol
+
+For each engineering milestone, record date, task ID, commit or branch, implementation summary, actual command/test results and platforms, known limitations, next task. Update this file in the same commit. Distinguish approved design, implemented feature and verified behavior. Do not claim deployment without separate authorization.

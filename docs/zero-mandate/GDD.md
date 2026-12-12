@@ -1,0 +1,60 @@
+# Game design — Zero Mandate
+
+Design baseline v0.2 (2026-12-12). Approved direction, not a list of shipped features.
+
+## Identity and scope
+
+Independent real-time squad tactics with active pause, direct character control, a persistent campaign and a modest private contractor management layer. Inspired by the atmosphere of Shadow Company and the interaction depth of Men of War II-era classic tactics (the owner's reference is the original Men of War / В тылу врага 2), not their assets, stories or UI layouts. Tactical play is primary; avoid turning the game into an army-production or base-building strategy.
+
+October 1990 through March 1991, Germany and Central Europe. Four acts, 30 chapters across 16 reusable districts. No Russia/USSR-centered plot, unrelated real conflicts, or invented geographic expansion. Period-appropriate analog technology, realistic civilian communities, varied weather and daylight; not perpetual gloomy ruins. Preserve residents' agency and memory of decisions. Actual institutions are neutral historical context, not fictional conspirators. The IP Bible should record canon/proposal/rejected status and stable references.
+
+Working player-company label: Falken Security GmbH (used in approved mockups; final legal/name clearance pending). Canonical fictional organizations: Vardenthal Industrial Consortium (VIC), Kranewald Sicherheitsdienst GmbH (KSD), Erlven Handelsgesellschaft mbH, Projekt SCHIEFERGLAS. Older mockup labels Meridian, Nordmark and ECHO are superseded by the campaign document; do not treat illustrated personnel or prices as canon. Preserve the campaign's formal relationships, directed faction trust and individual NPC trust.
+
+## Approved district roster
+
+| ID | Working English label | Geographic reference |
+|---|---|---|
+| M01 | Still Water / Waldbrück | Harz |
+| M02 | Old Mill | Bode valley / Quedlinburg |
+| M03 | Northern Pass | Brocken / Harz |
+| M04 | Green River | Spreewald |
+| M05 | Black Reeds | Havelland |
+| M06 | Last Train | Thuringia |
+| M07 | White Lake | Bavarian Forest / Šumava |
+| M08 | Red Canyon | Saxon Switzerland |
+| M09 | Valley Lights | Saale valley |
+| M10 | Grey Lighthouse | Baltic coast |
+| M11 | Quiet Bay | Rügen |
+| M12 | Forgotten Mine | Ferropolis area |
+| M13 | Forgotten Airfield | Fictional district |
+| M14 | Provincial Town | Fictional district |
+| M15 | Old Sanatorium | Fictional district |
+| M16 | Factory Quarter | Fictional district |
+
+English translations are working labels. Exact chapter names, placement, dates and objectives follow the original campaign and mission documents; geographic references do not establish exact fictional coordinates.
+
+## First playable loop
+
+New campaign -> CH01 briefing -> Waldbrück arrival -> lease, property inventory, archive comparison, report to team -> debrief -> persistent headquarters -> save/reload and return visit. Use existing M01 Still Water (4 x 4 km); preserve Otto's optional lamp repair and subsequent offer of a dry room. The initial headquarters is a modest rented 12 x 8 m interior, not a military compound. Initial scenario is peaceful; no scripted casualties or invented hostile encounters for the sake of illustrating a UI. Weather starts with mist/drizzle at 05:36 and transitions toward overcast; revisit at 08:00 in clear weather according to existing scene data.
+
+## Personnel and inventory
+
+Each employee has a stable identity, personal dossier, attributes separate from learned skills, individual equipment and inventory, health, fatigue, morale, experience, availability, employment terms and eventually relationships. No rigid class locks; skills develop through practice and training. A 0–100 skill scale is proposed; numerical effects are not final. Personal/company ownership is distinct from item location. Clothing changes should eventually affect the model. Containers: equipped slots, pockets, webbing, backpack, company storage, external loot and vehicle cargo. Validate capacity, mass, size, condition, proximity and access; transfer atomically, never duplicate an item. Base and field UI share the same model. Briefing shows the selected individual's equipment, not a generic group loadout.
+
+Recruitment begins with a small set of original candidates, dossier, fixed terms and affordability checks. Later: negotiation, pay periods, premiums, compensation, insurance, independent careers, loyalty and contract termination. Avoid excessive micromanagement.
+
+## Company and headquarters
+
+Initial company screen: personnel, injuries, money, property and next operation. One warehouse, original item catalog, purchases and assignments. Later: suppliers, reputation, availability, repair, delivery schedules and stock. One financial ledger, balance, income, obligations and expenses in German marks (DM), integer pfennigs internally; mockup amounts not approved balance. Headquarters is the same M01 location. Start with lease, cabinet, archive and briefing desk; expand through plausible rented or acquired facilities only later, not endless construction. Calendar advances for travel, work and recovery; reading strategic UI does not silently consume time. Preserve fixed campaign events; optional contacts, evidence and consequences can vary. No repeated contract payout.
+
+## Transport and medical consequences
+
+Each vehicle has its own identity, ownership, seats, cargo, fuel, condition, location and configuration. Support tactical and direct control, civilian and specialist vehicles, repairs, recovery and terrain/weather effects. Later modular upgrades: protection, powertrain, wheels, communications, lighting, cargo and medical equipment, appearance and abstract compatible game combat modules. Changes affect game stats, mass, capacity, price and workshop time and eventually appearance. Do not provide real-world weapon conversion instructions. Civilian setting and scenario permissions constrain access and reactions. Mercedes G-class and VW T3 are examples, not approved starting fleet.
+
+A medical VW T3 conversion is an approved game mechanic: at equal injury and journey conditions, suitable equipment lowers modeled risk of severe complications; a qualified available medic lowers it further. Ordinary ground transport is cheaper but riskier. External specialist transport is possible; aviation is exceptional and expensive, no owned helicopter at startup. Serious treatment happens in external facilities, not an imaginary hospital in the rented HQ. Treatment, rehabilitation and evacuation cost funds and calendar time. Severe injury can make a character unavailable for weeks/months or permanently end field duty. Provisional game ranges: minor 1–3 days, moderate 5–14 days, severe 3–8 weeks, critical months; these are not clinical guidance or approved numeric balance. Persistent limitations can permit voluntary suitable HQ roles (instructor, analyst, mechanic, logistics, communications, operations or administration) or departure. Do not equate disability with uselessness. Keep history and relationships. No guaranteed recovery; no automatic medical outcome rerolls when loading.
+
+## UI and debrief
+
+See [concept index](concepts/README.md). Tactical camera from above at an angle, freely rotatable/tiltable/zoomable. Bottom-left minimap, scalable horizontal roster with groups/scroll, compact contextual commands, collapsible tasks and journal. No permanent weapon/ammo panel: use individual inventory. Do not reveal undiscovered entities. Field inventory overlays scene with one roster, individual containers, nearby accessible person or external storage, weight and condition. Active pause and direct control remain. Test 2, 8 and 12+ characters (not canonical CH01 squad counts).
+
+Debrief is generated from actual mission outcome: objectives, partial success/failure, injuries, recovery, skill changes, assets, vehicle condition, ledger, relations, evidence and next actions. CH01 stays peaceful and canonical; illustrated wounded characters and additional tasks are not approved events.
