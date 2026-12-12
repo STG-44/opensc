@@ -41,6 +41,10 @@ New campaign -> CH01 briefing -> Waldbrück arrival -> lease, property inventory
 
 The owner approved independent civilian routines, professions, personal property, social links, memory, weather reactions, local services and persistent changes across visits. See [living world](LIVING-WORLD.md) for the design and staged simulation. Named residents retain identities, belongings, wardrobes and relationships. Preserve canonical RelationshipSystem distinctions and voluntary assistance; no universal knowledge or mandatory high-trust story gate. The player is not the center of every activity. Use detailed local behavior and event-driven off-screen state, with one calendar and no change to approved plot.
 
+## Interactive and destructible environment
+
+The owner approved meaningful interaction with buildings, furniture, doors, windows, lighting, service infrastructure, vehicles, vegetation and physical objects. See [world interaction](WORLD-INTERACTION.md). Use consistent object affordances, authored damage and repair states, persistent district deltas and ownership/relationship consequences. Not every prop or building requires full physical destruction. Preserve peaceful CH01 and provide scenario fallbacks when meaningful objects become unavailable. Expand physical detail only after a tested vertical slice.
+
 ## Personnel and inventory
 
 Each employee has a stable identity, personal dossier, attributes separate from learned skills, individual equipment and inventory, health, fatigue, morale, experience, availability, employment terms and eventually relationships. No rigid class locks; skills develop through practice and training. A 0–100 skill scale is proposed; numerical effects are not final. Personal/company ownership is distinct from item location. Clothing changes should eventually affect the model. Containers: equipped slots, pockets, webbing, backpack, company storage, external loot and vehicle cargo. Validate capacity, mass, size, condition, proximity and access; transfer atomically, never duplicate an item. Base and field UI share the same model. Briefing shows the selected individual's equipment, not a generic group loadout.

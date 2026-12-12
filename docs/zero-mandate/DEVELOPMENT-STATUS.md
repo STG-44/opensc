@@ -25,6 +25,10 @@ Owner requested clothing, equipment and uniforms. Added [equipment catalog](EQUI
 
 Owner approved independent NPC routines, professions, property, social links, remembered actions, weather reactions, services and persistence. Added [living world design](LIVING-WORLD.md), linked GDD/TDD, and staged ZM-012/013. Cross-checked canonical campaign v0.6 relationship principles and Otto example from the owner-held document; MasterPlan and MissionDesign still require local reconciliation. Proposed simulation types and tuning are not implemented. Docs only; no builds, tests, assets or deployment. ZM-001 remains next.
 
+## 2026-12-13 — interactive environment design update
+
+Owner approved interactive and destructible surroundings. Added [world interaction design](WORLD-INTERACTION.md), updated GDD/TDD and staged ZM-014/015. Reviewed campaign v0.6 persistence and first-demo constraints and current tactical systems notes on scenery/gates/navigation. Detailed damage model, budgets, object coverage and implementation sequence are proposed, not verified code. No build, tests, asset creation or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.

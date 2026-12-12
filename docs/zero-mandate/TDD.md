@@ -24,6 +24,10 @@ VehicleState, compatible VehicleConfiguration, seat assignments and cargo contai
 
 See [living world](LIVING-WORLD.md) for the proposed stable-ID district and NPC state, schedule/activity model, relationship memory, event-driven catch-up and active/nearby/off-screen simulation tiers. Extend canonical RelationshipSystem and CampaignState rather than maintain parallel authoritative stores. Deterministically commit intents and scheduled events once. Use existing weather, time, navigation and interaction systems. Profile before tuning budgets; protect mission-critical interactions and legacy checkpoints.
 
+## Interactive environment integration
+
+See [world interaction](WORLD-INTERACTION.md) for proposed stable object/component IDs, sparse district deltas, event-based damage/repair, synchronized visual/collision/navigation state and bounded physics. Reuse current gate/fence and navigation systems where practical. Integrate object inventory, ownership, service and repair state with the authoritative campaign and district records. No per-fragment persistent physics or uncontrolled full-map rebuilds; measure performance before expansion.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.
