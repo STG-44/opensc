@@ -20,6 +20,10 @@ Separate versioned campaign save from legacy M01 checkpoint. Validate schema and
 
 VehicleState, compatible VehicleConfiguration, seat assignments and cargo containers use the same stable item/ownership model. Reserve each seat and person only once. MedicalStatus, InjuryRecord, EvacuationJob, TreatmentPlan and LedgerEntry/ObligationId track costs, time and outcomes. Proposed game states Available -> Injured -> Evacuating -> Treatment -> Rehabilitation -> Available / RestrictedDuty / Retired; death separate when allowed. Legal transitions, atomic seat/person reservation, no double charge or deployment while unavailable. Persist random results or their deterministic state; never reroll when reading reports. Compare ordinary vs medical transport with controlled fixtures: medically equipped vehicle cannot worsen modeled complication risk all else equal, medic bonus only if assigned/available. No real clinical doses or probabilities. Test medical events separately from peaceful CH01.
 
+## Living-world integration
+
+See [living world](LIVING-WORLD.md) for the proposed stable-ID district and NPC state, schedule/activity model, relationship memory, event-driven catch-up and active/nearby/off-screen simulation tiers. Extend canonical RelationshipSystem and CampaignState rather than maintain parallel authoritative stores. Deterministically commit intents and scheduled events once. Use existing weather, time, navigation and interaction systems. Profile before tuning budgets; protect mission-critical interactions and legacy checkpoints.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.

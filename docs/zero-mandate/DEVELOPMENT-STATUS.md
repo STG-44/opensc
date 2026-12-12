@@ -21,6 +21,10 @@ Owner requested an extensive period-authentic arsenal. Added [initial arsenal ca
 
 Owner requested clothing, equipment and uniforms. Added [equipment catalog](EQUIPMENT-CATALOG.md) with 165 proposed item families/reference variants, layered appearance and persistent pockets, civilian wardrobe variety, historical uniform gates and staged production. Selected official/museum references checked; individual variants, local issue, art rights, and balance remain open. Documentation only; no code, asset creation, tests or deployment. ZM-001 remains next.
 
+## 2026-12-13 — living world design update
+
+Owner approved independent NPC routines, professions, property, social links, remembered actions, weather reactions, services and persistence. Added [living world design](LIVING-WORLD.md), linked GDD/TDD, and staged ZM-012/013. Cross-checked canonical campaign v0.6 relationship principles and Otto example from the owner-held document; MasterPlan and MissionDesign still require local reconciliation. Proposed simulation types and tuning are not implemented. Docs only; no builds, tests, assets or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.
