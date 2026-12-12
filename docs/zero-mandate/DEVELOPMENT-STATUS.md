@@ -61,6 +61,10 @@ Owner approved unified animation direction, smooth blending, IK, terrain-adaptiv
 
 Owner agreed to continue classless skills and individual careers. Added [personnel progression design](CHARACTER-PROGRESSION.md) with 36 proposed competencies, separate attributes/condition/qualifications, verified experience, training reservations and voluntary reassignment; linked GDD/TDD and staged ZM-030/031. Reviewed GDD, MasterPlan v0.9 excerpts, roster.rs and legacy medical documentation. Numeric bands, catalog selection and progression tuning remain proposals. No source changes, biographies, assets, builds, tests or deployment. ZM-001 remains next.
 
+## 2026-12-13 — expanded economy design update
+
+Owner approved company economy direction. Added [economy design](ECONOMY-SYSTEM.md), linked GDD/TDD and staged ZM-032/033. Reviewed existing GDD/TDD and campaign v0.6 §8 excerpts; preserve modest rented HQ, DM ledger, canonical VIC break and optional contracts. Proposed balanced journal, bank/cash, settlement, employment, assets, tax/insurance abstraction and distress model require implementation; historical rates, prices and bankruptcy outcomes remain open. No source changes, numeric balance, builds, tests or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.
