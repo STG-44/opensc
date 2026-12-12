@@ -114,9 +114,40 @@ No fleet selection, full HistoricalProfile validator, performance benchmark,
 new campaign library, server update or public binary release is included.
 ZM-001 remains next. The draft passed `git apply --check` only.
 
+## 2026-12-13 — ZM-001 complete and ZM-006 dependency inventory started (main)
+
+Adapted the reviewed draft as the package's pure Rust campaign library. Typed
+IDs, checked pfennigs and minutes, roster, item owners and locations, one
+reservation and exactly-once settlement are independent of Bevy entities and
+UI. Deserialization replays deployments and settlements in order, rejecting
+unavailable members, invalid reservations, conflicting IDs and stale revisions.
+This avoids trusting derived totals or cloning the complete history per command.
+No dependency or lockfile change. The draft is historical and should not be applied again.
+
+On Intel macOS the baseline passed 766 workspace tests. After the change
+`cargo fmt --all --check`, the locked package library tests (10),
+`cargo clippy -p shadow-model-viewer --lib --all-targets --locked -- -D warnings`,
+`cargo test --workspace --locked` (776) and workspace all-target Clippy
+with warnings denied passed. Other platforms are delegated to CI.
+
+Initial ZM-006 audit of the original resource dependencies
+
+- `game.rs` defaults to the archive-backed `frontend.rs`. Provide a native entry
+  and original localized screens without changing this Legacy entry.
+- `training.rs` opens a catalog before M01. Branch before opening it.
+  The M01 grid, procedural landscape, climate and chapter layout are bundled.
+- `training/m01.rs` derives both temporary players from a legacy mission and
+  MTF. Replace the templates, profiles, textures, rig and clips with original
+  fixtures while retaining the movement, stance and selection adapters.
+- Legacy roster portraits, inventory art and audio must remain isolated.
+  Verify the independent path with no game directory, overrides or legacy
+  environment, including actual rendering and a save/revisit cycle.
+
+No chapter adapter or disk save in this change. No deployment.
+
 ## Current next task
 
-ZM-001: inspect local worktree and canonical documents, review the candidate patch in drafts/ZM-001.patch, apply/adapt it and run the checks in PRODUCTION-PLAN.md before publishing executable source. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.
+ZM-002. Connect the existing CH01 progress and report to the campaign, then implement ZM-003 persistence.
 
 ## Checks and blockers at the original design handoff
 
