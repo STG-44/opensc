@@ -243,6 +243,7 @@ pub(super) fn update(
             &mut Exposure,
             &mut DistanceFog,
             &mut AmbientLight,
+            Option<&NightFill>,
         ),
         With<WeatherCamera>,
     >,
@@ -295,7 +296,8 @@ pub(super) fn update(
     let quality = options.quality.resolve(v.software);
     w.quality = quality;
     let sample = w.sample();
-    for (entity, camera, mut exposure, mut fog, mut ambient) in &mut cameras {
+    let mut moonlight = 0.25;
+    for (entity, camera, mut exposure, mut fog, mut ambient, night) in &mut cameras {
         if v.quality != quality {
             if let Some(planet) = v.planet.take() {
                 commands.entity(planet).despawn();
@@ -340,6 +342,12 @@ pub(super) fn update(
             0.
         };
         ambient.brightness = 15. + sample.daylight * (280. + overcast * 250. + sky_fill);
+        if let Some(fill) = night {
+            let dark = 1. - smooth(0., 0.4, sample.daylight);
+            ambient.brightness += fill.ambient * dark;
+            ambient.color = ambient.color.mix(&Color::linear_rgb(0.36, 0.62, 1.), dark);
+            moonlight += fill.moon * dark;
+        }
         if let Some(mut m) = materials.get_mut(&v.material) {
             m.data = uniform(&w, camera.translation);
         }
@@ -358,7 +366,7 @@ pub(super) fn update(
     }
     for (mut transform, mut light) in &mut moons {
         transform.rotation = Quat::from_rotation_arc(Vec3::NEG_Z, sample.sun_to);
-        light.illuminance = 0.25 * (1. - sample.daylight) * (1. - sample.profile.cloud * 0.85);
+        light.illuminance = moonlight * (1. - sample.daylight) * (1. - sample.profile.cloud * 0.85);
     }
     for mut light in &mut flash {
         light.illuminance = w.flash * 80_000.;

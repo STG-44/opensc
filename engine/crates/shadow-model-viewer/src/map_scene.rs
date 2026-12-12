@@ -15,7 +15,7 @@ pub struct Instance {
 pub struct MapScene {
     pub models: BTreeMap<String, PreparedModel>,
     pub instances: Vec<Instance>,
-    pub terrain: Mesh,
+    pub terrain: Vec<Mesh>,
     pub texture: Image,
     pub grid: TerrainGrid,
     pub daylight: crate::daylight::Daylight,
@@ -154,7 +154,7 @@ pub fn prepare(
     Ok(MapScene {
         models,
         instances,
-        terrain,
+        terrain: vec![terrain],
         texture,
         grid,
         daylight,

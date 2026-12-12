@@ -28,6 +28,8 @@ static TEMP_NUMBER: AtomicU64 = AtomicU64::new(0);
 pub(super) struct Checkpoint {
     format: String,
     version: u32,
+    #[serde(default)]
+    full_map: bool,
     mission: Progress,
     members: Vec<MemberState>,
     commander: usize,
@@ -76,6 +78,7 @@ impl Checkpoint {
         Self {
             format: FORMAT.into(),
             version: VERSION,
+            full_map: site.landscape.is_some(),
             mission: squad.mission.clone(),
             members: squad
                 .members
@@ -182,13 +185,47 @@ impl Checkpoint {
         self.write(path)
     }
 
+    // Version 1 saves used the southwest corner of the 1 km survey. Translate
+    // all spatial state together before validating it against the new terrain.
+    fn align_map(&mut self, full_map: bool) {
+        if self.full_map == full_map {
+            return;
+        }
+        let delta = if full_map {
+            super::landscape::OFFSET
+        } else {
+            -super::landscape::OFFSET
+        };
+        let shift = |point: &mut [f32; 3]| {
+            point[0] += delta;
+            point[2] -= delta;
+        };
+        for member in &mut self.members {
+            shift(&mut member.position);
+            for p in member
+                .queued
+                .iter_mut()
+                .chain(&mut member.destination)
+                .chain(&mut member.follow_target)
+            {
+                shift(p);
+            }
+        }
+        for p in &mut self.trail {
+            shift(p);
+        }
+        shift(&mut self.camera.target);
+        self.full_map = full_map;
+    }
+
     pub fn restore(
-        &self,
+        &mut self,
         squad: &mut Squad,
         orbit: &mut Orbit,
         site: &Blockout,
         grid: &TerrainGrid,
     ) -> SaveResult<()> {
+        self.align_map(site.landscape.is_some());
         let points = self.validate(squad, site, grid)?;
         for ((member, saved), (position, interaction)) in
             squad.members.iter_mut().zip(&self.members).zip(points)
@@ -405,7 +442,7 @@ pub(super) fn shortcuts(
     }
     let Some(grid) = &preview.grid else { return };
     let result = if load {
-        Checkpoint::read(&slot.path).and_then(|saved| {
+        Checkpoint::read(&slot.path).and_then(|mut saved| {
             saved.restore(&mut squad, &mut orbit, &site, grid)?;
             weather.restore_mission_checkpoint(
                 saved.weather,
@@ -589,6 +626,27 @@ mod tests {
         assert_eq!(squad.members[0].interaction, Some(1));
         assert!(squad.mission.documents.contains(&Action::Lease));
         assert_eq!(orbit.target, target);
+        let mut legacy = serde_json::to_value(&saved).unwrap();
+        legacy.as_object_mut().unwrap().remove("full_map");
+        let mut migrated: Checkpoint = serde_json::from_value(legacy).unwrap();
+        migrated.members[0].queued.push([281., 5., -876.]);
+        migrated.members[0].follow_target = Some([289., 5., -884.]);
+        migrated.trail.push([285., 5., -880.]);
+        migrated.align_map(true);
+        migrated.align_map(true);
+        assert_eq!(migrated.members[0].position[0], 1789.);
+        assert_eq!(
+            migrated.members[0].queued.last(),
+            Some(&[1781., 5., -2376.])
+        );
+        assert_eq!(migrated.members[0].follow_target, Some([1789., 5., -2384.]));
+        assert_eq!(migrated.trail.last(), Some(&[1785., 5., -2380.]));
+        assert_eq!(migrated.camera.target[2], target.z - 1500.);
+        migrated.align_map(false);
+        assert_eq!(migrated.members[0].position, saved.members[0].position);
+        let before = Vec3::from_array(saved.members[0].destination.unwrap());
+        let after = Vec3::from_array(migrated.members[0].destination.unwrap());
+        assert!(before.distance(after) < 0.00025);
         decoded.members[0].position[0] = -50.;
         assert!(
             decoded

@@ -27,8 +27,33 @@ pub fn terrain_hit(grid: &TerrainGrid, origin: Vec3, direction: Vec3) -> Option<
         Vec3::new(x as f32 * c.edge, grid.sample(x, y), -(y as f32) * c.edge) * WORLD_SCALE
     };
     let mut nearest = f32::INFINITY;
+    let edge = c.edge * WORLD_SCALE;
     for y in 0..c.height {
-        for x in 0..c.width {
+        // Intersect the horizontal projection with this row before testing
+        // triangles. Include one neighbour at seams to tolerate roundoff.
+        let north = y as f32 * edge;
+        let columns = if direction.z == 0. {
+            if -origin.z < north - 0.001 || -origin.z > north + edge + 0.001 {
+                continue;
+            }
+            if direction.x == 0. {
+                let x = (origin.x / edge).floor() as usize;
+                x.saturating_sub(1)..x.saturating_add(2).min(c.width)
+            } else {
+                0..c.width
+            }
+        } else {
+            let t0 = (-north - origin.z) / direction.z;
+            let t1 = (-north - edge - origin.z) / direction.z;
+            if t0.max(t1) < 0. {
+                continue;
+            }
+            let x0 = (origin.x + direction.x * t0.max(0.)) / edge;
+            let x1 = (origin.x + direction.x * t1.max(0.)) / edge;
+            (x0.min(x1).floor() as usize).saturating_sub(1)
+                ..(x0.max(x1).floor() as usize).saturating_add(2).min(c.width)
+        };
+        for x in columns {
             let a = point(x, y);
             let b = point(x + 1, y);
             let d = point(x + 1, y + 1);

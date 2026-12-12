@@ -64,7 +64,7 @@ def source_hashes():
     paths += list((PROJECT / "crates/shadow-model-viewer/assets/locales").glob("*.json"))
     paths += list((PROJECT / "crates/opensc-localization/assets/locales").glob("*.json"))
     paths += [PROJECT / "assets/m01" / name for name in
-              ("first-area.heightfield", "blockout.json", "TERRAIN-NOTICE.txt")]
+              ("first-area.heightfield", "still-water.heightfield", "blockout.json", "landscape.json", "TERRAIN-NOTICE.txt")]
     return {p.relative_to(PROJECT).as_posix(): digest(p) for p in sorted(paths)}
 
 

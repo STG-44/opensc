@@ -1,12 +1,50 @@
 # M01 Still Water terrain playtest
 
-The first area uses a 1,000 × 1,000 m cut inside the planned 4 × 4 km map.
-The playtest renders its heightfield and uses that same surface for ground
-orders, walking, running and camera clearance. The test squad uses two temporary
-characters from the local game installation when there is room at the spawn.
+The bundled **New game** mission uses the full 4 × 4 km Still Water terrain.
+Ground orders, walking, camera clearance and the rendered terrain share a
+single elevation grid. The squad uses two temporary characters from the
+local game installation when there is room at the spawn.
+
+## Landscape prototype
+
+The headquarters remains the accessible interior. The 51 additional buildings
+include 26 homes, three boathouses, two stops, a church, a clinic, a shop,
+an inn and service buildings. They are exterior studies. The van, landing
+and skiff are set dressing. The waterline still stops movement. Review the
+map layout and reference views with the owner before detailed asset production.
+
+OpenSC generates its village modules, forest silhouettes, shoreline props,
+ground colours and ripple maps at runtime. These shapes and materials
+are original to OpenSC. The terrain comes from the attributed survey.
+`engine/assets/m01/landscape.json` stores the forest seed, roads, building types
+and locations in east/north metres from the southwest corner. The original
+approach road and interactive objects come from `blockout.json`, shifted
+1,500 m east and north. Roof surfaces shield the buildings from precipitation.
+Road strips follow each terrain triangle. See [map limits](MAP-LIMITS.md)
+for details about rendering and streaming.
+
+On load, old checkpoints translate soldiers, orders, formation trails and
+the camera together. The loader validates the result against the current
+map, including obstacles. A save that places a soldier inside a new obstacle
+can fail validation. Keep a copy of the original when testing migration.
 
 ## Prepare the terrain
 
+Both runtime grids are checked in. To reproduce the 4 km grid, place
+`m01-terrain-4km.tif` and `m01-core-1km.tif` in the same directory, then run
+the command below from the repository root.
+
+```sh
+python3 engine/scripts/build_m01_terrain.py /path/to/terrain
+```
+
+The builder checks both source hashes, coordinate systems and bounds. It
+samples the 5 m overview and 1 m central cutout at 4 m spacing. The 48 m
+blend lies inside the central boundary, keeping the original samples around
+the headquarters unchanged. See [the terrain notice](../assets/m01/TERRAIN-NOTICE.txt)
+for attribution and bounds.
+
+To reproduce only the earlier 1 km test grid, use the command below.
 The offline exporter needs Python, Rasterio and NumPy. It accepts an unrotated,
 north-up GeoTIFF with metre coordinates and one elevation band. The input and
 its source manifest stay with the local map assets.
@@ -30,8 +68,10 @@ the sample count times the spacing. The outermost cell repeats the last sample.
 
 ## Run the playtest
 
-The launcher's **New game** channel starts the bundled first mission.
+The **New game** channel starts the mission bundled with the installed engine.
 The direct equivalent is `shadow-game --game-dir /path/to/local/game --new-game on`.
+
+For the original 1 km test area, pass the grid and layout explicitly.
 
 ```sh
 shadow-game --game-dir /path/to/local/game --m01-terrain /path/to/m01.heightfield \
@@ -160,12 +200,29 @@ the corresponding M01 scenario content becomes ready.
 
 Use `--scene-json /tmp/m01-scene.json` for map bounds and sample size, or
 `--player-json /tmp/m01-walk.json --player-action walk --player-seconds 25`
-for a movement trace. Add `--m01-order 272,880` to target the headquarters
-interior from the default blockout arrival point. This diagnostic reports the
+for a movement trace. Use `--m01-order 1772,2380` to target the headquarters
+interior in the bundled map or `--m01-order 272,880` on the 1 km grid. This diagnostic reports the
 traces for both members when the test squad can spawn. The terrain preview uses
 the spawn stored in the heightfield when no layout is supplied.
 Use `--weather fog --time-of-day 5.75 --day-length 0` to inspect the location
 in a fixed weather preview. The layout marks the fictional village approach and
 headquarters. Locations are local east and north metres, with elevations
-relative to the heightfield origin. The current building and road are
-prototypes for testing the CH01 arrival route.
+relative to the heightfield origin.
+
+## Reproduce the art checks
+
+Use this fixed view at Low quality for the shoreline comparison.
+
+```sh
+shadow-game --game-dir /path/to/local/game --new-game on \
+  --camera-orbit 1771,6,-2386,2.49,0.50,55 --weather-time 0 \
+  --weather-quality low --time-of-day 12 --weather clear \
+  --screenshot noon.png --weather-json noon.json
+```
+
+Repeat with distinct output names for clear skies at 18.1 and 22 hours,
+fog at 09, rain at 15 and thunderstorm at 15. Inspect the shoreline, road,
+windows, approach and squad at each setting. Omit the orbit and hour and
+use `--weather mission` to check the arrival in drizzle at 05:36. For
+Waldbrück use `2120,43,-2228,1.18,0.70,174` and for the workshop use
+`1900,25,-2390,2.58,0.58,52` as the camera orbit.

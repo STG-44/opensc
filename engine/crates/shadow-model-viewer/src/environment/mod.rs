@@ -37,6 +37,13 @@ fn shader_source(name: &str, embedded: &'static str) -> std::borrow::Cow<'static
     std::borrow::Cow::Borrowed(embedded)
 }
 
+/// Scene-specific artistic fill at night. This affects presentation only.
+#[derive(Component)]
+pub(crate) struct NightFill {
+    pub ambient: f32,
+    pub moon: f32,
+}
+
 pub(crate) struct EnvironmentPlugin;
 impl Plugin for EnvironmentPlugin {
     fn build(&self, app: &mut App) {

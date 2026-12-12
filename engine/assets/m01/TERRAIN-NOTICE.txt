@@ -5,7 +5,16 @@ Geoinformation Sachsen-Anhalt, © GeoBasis-DE / LVermGeo ST.
 Licence: Datenlizenz Deutschland – Namensnennung – Version 2.0
 https://www.govdata.de/dl-de/by-2-0
 Source: https://www.lvermgeo.sachsen-anhalt.de/de/gdp-open-data.html
+Product: https://lvermgeo.sachsen-anhalt.de/de/gdp-dgm-dom-lsa.html
 
-The OpenSC heightfield is a 1 km cut, resampled to 4 m in local coordinates
-with a 420 m NHN height offset. The fictional layout modifies the imported
-terrain locally to place the headquarters.
+The source cutouts were retrieved on 2026-11-27 from the Sachsen-Anhalt
+WCS_ST_DGM1 service. Both use ETRS89 / UTM zone 32N (EPSG:25832).
+Easting and northing bounds are in metres.
+  Central 1 km, 1 m samples: (624200,5729500) to (625200,5730500).
+  Full 4 km, 5 m samples: (622700,5728000) to (626700,5732000).
+
+OpenSC resamples each cutout bilinearly at 4 m spacing, converts heights to
+metres relative to 420 m NHN and uses local coordinates. first-area.heightfield
+is the central cutout. still-water.heightfield combines both grids with a
+48 m blend inside the perimeter of the central cutout. The fictional layout
+levels ground locally for the headquarters and village at runtime.

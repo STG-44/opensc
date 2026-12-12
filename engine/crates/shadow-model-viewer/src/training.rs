@@ -1150,7 +1150,7 @@ pub(crate) fn setup(
         weather.prepare_snapshot(&probe, &options, scene.focus);
     }
     commands.insert_resource(weather);
-    let roofs = site.as_ref().map(|site| site.roof_triangles());
+    let roofs = site.as_ref().map(|site| site.shelter_triangles());
     crate::environment::prepare_shelter(&mut commands, &scene, roofs.into_iter().flatten());
     let conditions = crate::vehicle::weather::Conditions::from_source(&scene.daylight.source);
     let sun_intensity = conditions.sun();
@@ -1189,6 +1189,14 @@ pub(crate) fn setup(
         Transform::from_rotation(scene.daylight.rotation),
     ));
     commands.insert_resource(DirectionalLightShadowMap { size: 1024 });
+    if site.as_ref().is_some_and(|s| s.has_landscape()) {
+        commands
+            .entity(camera)
+            .insert(crate::environment::NightFill {
+                ambient: 155.,
+                moon: 48.,
+            });
+    }
     preview.grid = Some(scene.grid);
     let root = commands
         .spawn((
@@ -1198,27 +1206,29 @@ pub(crate) fn setup(
             Visibility::default(),
         ))
         .id();
-    let terrain_texture = images.add(scene.texture);
-    commands.spawn((
-        Name::new(if preview.first_area {
-            "M01 terrain"
-        } else {
-            "Training terrain"
-        }),
-        if preview.first_area {
-            crate::environment::ExposedSurface::Draining
-        } else {
-            crate::environment::ExposedSurface::Puddles
-        },
-        Mesh3d(meshes.add(scene.terrain)),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(terrain_texture),
-            perceptual_roughness: 1.0,
-            ..default()
-        })),
-        Transform::default(),
-        ChildOf(root),
-    ));
+    let ground_material = materials.add(StandardMaterial {
+        base_color_texture: Some(images.add(scene.texture)),
+        perceptual_roughness: 1.0,
+        ..default()
+    });
+    for tile in scene.terrain {
+        commands.spawn((
+            Name::new(if preview.first_area {
+                "M01 terrain"
+            } else {
+                "Training terrain"
+            }),
+            if preview.first_area {
+                crate::environment::ExposedSurface::Draining
+            } else {
+                crate::environment::ExposedSurface::Puddles
+            },
+            Mesh3d(meshes.add(tile)),
+            MeshMaterial3d(ground_material.clone()),
+            Transform::default(),
+            ChildOf(root),
+        ));
+    }
     let mut textures = std::collections::BTreeMap::new();
     let mut models = std::collections::BTreeMap::new();
     for (path, model) in scene.models {

@@ -46,13 +46,14 @@ pub(super) struct Revisit {
 #[derive(Resource)]
 pub(crate) struct Blockout {
     pub arrival: Vec2,
+    pub(super) landscape: Option<super::landscape::Landscape>,
     chapter: Option<Chapter>,
     pub(crate) climate: Option<environment::MissionClimate>,
     pub(super) revisit: Option<Revisit>,
     pub(super) objects: Vec<Object>,
-    centre: Vec3,
-    size: Vec2,
-    wall_height: f32,
+    pub(super) centre: Vec3,
+    pub(super) size: Vec2,
+    pub(super) wall_height: f32,
     door_width: f32,
     water: f32,
     road_width: f32,
@@ -61,7 +62,7 @@ pub(crate) struct Blockout {
     triangles: Vec<[Vec3; 3]>,
 }
 
-const WALL_DEPTH: f32 = 0.28;
+pub(super) const WALL_DEPTH: f32 = 0.28;
 const DOOR_HEIGHT: f32 = 2.3;
 
 struct Wall {
@@ -108,6 +109,29 @@ impl Blockout {
 
     pub(super) fn parse(data: &[u8], grid: &mut TerrainGrid) -> Result<Self, Box<dyn Error>> {
         Self::prepare(serde_json::from_slice(data)?, grid)
+    }
+
+    pub(super) fn world(grid: &mut TerrainGrid) -> Result<Self, Box<dyn Error>> {
+        let mut layout: Layout = serde_json::from_str(super::BUNDLED_LAYOUT)?;
+        let shift = |point: &mut [f32; 2]| {
+            for value in point {
+                *value += super::landscape::OFFSET;
+            }
+        };
+        shift(&mut layout.arrival);
+        shift(&mut layout.headquarters.centre);
+        for p in &mut layout.road {
+            shift(p);
+        }
+        for object in &mut layout.objects {
+            shift(&mut object.position);
+            shift(&mut object.approach);
+        }
+        let mut site = Self::prepare(layout, grid)?;
+        site.landscape = Some(super::landscape::Landscape::prepare(
+            grid, site.water, &site.road,
+        )?);
+        Ok(site)
     }
 
     fn prepare(layout: Layout, grid: &mut TerrainGrid) -> Result<Self, Box<dyn Error>> {
@@ -238,6 +262,7 @@ impl Blockout {
         let triangles = walls.iter().flat_map(Wall::vertical_faces).collect();
         let mut site = Self {
             arrival,
+            landscape: None,
             chapter: layout.chapter,
             climate,
             revisit: layout.revisit,
@@ -377,7 +402,12 @@ impl Blockout {
     }
 
     pub(crate) fn free(&self, point: Vec3, height: f32) -> bool {
-        point.y > self.water && !obstacles::occupied(point, height, self.triangles.iter().copied())
+        point.y > self.water
+            && self
+                .landscape
+                .as_ref()
+                .is_none_or(|world| !world.blocked(point, point))
+            && !obstacles::occupied(point, height, self.triangles.iter().copied())
     }
 
     pub(crate) fn blocks_step(
@@ -387,7 +417,10 @@ impl Blockout {
         height: f32,
         grid: &TerrainGrid,
     ) -> bool {
-        obstacles::sweep(from, to, height, self.triangles.iter().copied()).is_some()
+        self.landscape
+            .as_ref()
+            .is_some_and(|world| world.blocked(from, to))
+            || obstacles::sweep(from, to, height, self.triangles.iter().copied()).is_some()
             || self.last_dry(from, to, grid).is_some()
     }
 
@@ -396,7 +429,16 @@ impl Blockout {
             return;
         }
         obstacles::guard(actor, previous, grid, self.triangles.iter().copied());
-        if let Some(dry) = self.last_dry(previous, actor.position, grid) {
+        let stopped = if self
+            .landscape
+            .as_ref()
+            .is_some_and(|world| world.blocked(previous, actor.position))
+        {
+            Some(previous)
+        } else {
+            self.last_dry(previous, actor.position, grid)
+        };
+        if let Some(dry) = stopped {
             actor.position = dry;
             actor.destination = None;
             actor.route.clear();
@@ -418,6 +460,18 @@ impl Blockout {
             dry = point.with_y(height);
         }
         None
+    }
+
+    pub fn has_landscape(&self) -> bool {
+        self.landscape.is_some()
+    }
+
+    pub fn shelter_triangles(&self) -> Vec<[Vec3; 3]> {
+        let mut triangles = self.roof_triangles().to_vec();
+        if let Some(world) = &self.landscape {
+            world.add_roofs(&mut triangles);
+        }
+        triangles
     }
 
     pub fn roof_triangles(&self) -> [[Vec3; 3]; 6] {
@@ -506,6 +560,7 @@ pub(super) fn spawn(
     mut commands: Commands,
     site: Res<Blockout>,
     preview: Res<Preview>,
+    mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -514,18 +569,25 @@ pub(super) fn spawn(
         .as_ref()
         .expect("terrain startup precedes blockout");
     let [x, z] = grid.extent().map(|n| n * WORLD_SCALE);
-    let water = materials.add(StandardMaterial {
+    let mut sheet = Plane3d::default().mesh().size(x, z).build();
+    let mut water = StandardMaterial {
         base_color: Color::srgb(0.052, 0.18, 0.22),
         perceptual_roughness: 0.32,
         reflectance: 0.26,
         ..default()
-    });
-    commands.spawn((
+    };
+    if site.has_landscape() {
+        super::landscape::water::prepare(&mut sheet, &mut water, &mut images, x);
+    }
+    let mut reservoir = commands.spawn((
         Name::new("M01 reservoir"),
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(x, z))),
-        MeshMaterial3d(water),
+        Mesh3d(meshes.add(sheet)),
+        MeshMaterial3d(materials.add(water)),
         Transform::from_xyz(x / 2., site.water, -z / 2.),
     ));
+    if site.has_landscape() {
+        reservoir.insert(super::landscape::water::Reservoir);
+    }
     let mut material = |color| {
         materials.add(StandardMaterial {
             base_color: color,
@@ -534,12 +596,14 @@ pub(super) fn spawn(
             ..default()
         })
     };
-    commands.spawn((
-        Name::new("Waldbrück approach"),
-        environment::ExposedSurface::Puddles,
-        Mesh3d(meshes.add(site.road_mesh(grid))),
-        MeshMaterial3d(material(Color::srgb(0.29, 0.26, 0.208))),
-    ));
+    if !site.has_landscape() {
+        commands.spawn((
+            Name::new("Waldbrück approach"),
+            environment::ExposedSurface::Puddles,
+            Mesh3d(meshes.add(site.road_mesh(grid))),
+            MeshMaterial3d(material(Color::srgb(0.29, 0.26, 0.208))),
+        ));
+    }
     let plaster = material(Color::srgb(0.71, 0.63, 0.47));
     for wall in &site.walls {
         commands.spawn((

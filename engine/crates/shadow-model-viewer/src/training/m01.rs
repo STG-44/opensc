@@ -10,6 +10,7 @@ use std::{collections::HashSet, fs::File, io::Read};
 
 mod blockout;
 mod interaction;
+mod landscape;
 mod mission;
 mod save;
 mod squad;
@@ -25,6 +26,8 @@ const MAGIC: &[u8] = b"OpenSC heightfield 1\n";
 const HEADER_BYTES: usize = 20;
 const MAX_SAMPLES: usize = 1_048_576;
 const MAX_FILE_BYTES: usize = MAGIC.len() + HEADER_BYTES + MAX_SAMPLES * 4;
+const WORLD_TERRAIN: &[u8] = include_bytes!("../../../../assets/m01/still-water.heightfield");
+#[cfg(test)]
 const BUNDLED_TERRAIN: &[u8] = include_bytes!("../../../../assets/m01/first-area.heightfield");
 const BUNDLED_LAYOUT: &str = include_str!("../../../../assets/m01/blockout.json");
 
@@ -165,7 +168,7 @@ fn prepare(
     config: &Config,
 ) -> Result<(map_scene::MapScene, Vec2, Option<Blockout>), Box<dyn Error>> {
     let (mut grid, fallback) = if config.new_game {
-        decode(BUNDLED_TERRAIN)?
+        decode(WORLD_TERRAIN)?
     } else {
         let path = config.m01_terrain.as_deref().ok_or("missing M01 terrain")?;
         let mut bytes = Vec::new();
@@ -175,7 +178,7 @@ fn prepare(
         decode(&bytes).map_err(|error| format!("{}: {error}", path.display()))?
     };
     let site = if config.new_game {
-        Some(Blockout::parse(BUNDLED_LAYOUT.as_bytes(), &mut grid)?)
+        Some(Blockout::world(&mut grid)?)
     } else {
         config
             .m01_layout
@@ -205,7 +208,7 @@ fn prepare(
             "samples": [c.width, c.height],
             "spacing_metres": c.edge * WORLD_SCALE,
             "height_range_metres": [min * WORLD_SCALE, max * WORLD_SCALE],
-            "triangles": (c.width + 2) * (c.height + 2) * 2,
+            "triangles": if config.new_game {c.width * c.height * 2} else {(c.width + 2) * (c.height + 2) * 2},
         },
         "spawn_east_north_metres": spawn.to_array(),
         "daylight": daylight.source,
@@ -214,20 +217,25 @@ fn prepare(
     if let Some(site) = &site {
         report["blockout"] = site.report();
     }
-    // A height tint makes the imported shapes readable during terrain tests.
-    let pixels = grid
-        .heights
-        .iter()
-        .flat_map(|height| {
-            let t = (height - min) / (max - min).max(1.);
-            [
-                36.0f32.lerp(129., t) as u8,
-                65.0f32.lerp(145., t) as u8,
-                70.0f32.lerp(77., t) as u8,
-                255,
-            ]
-        })
-        .collect();
+    let world = site.as_ref().and_then(|site| site.landscape.as_ref());
+    let pixels = if let Some(world) = world {
+        report["landscape"] = world.report();
+        world.ground_colors(&grid)
+    } else {
+        // A height tint makes the imported shapes readable during terrain tests.
+        grid.heights
+            .iter()
+            .flat_map(|height| {
+                let t = (height - min) / (max - min).max(1.);
+                [
+                    36.0f32.lerp(129., t) as u8,
+                    65.0f32.lerp(145., t) as u8,
+                    70.0f32.lerp(77., t) as u8,
+                    255,
+                ]
+            })
+            .collect()
+    };
     let mut texture = Image::new(
         Extent3d {
             width: c.width as u32,
@@ -244,7 +252,13 @@ fn prepare(
         map_scene::MapScene {
             models: default(),
             instances: Vec::new(),
-            terrain: map_scene::terrain_mesh(&grid),
+            terrain: if config.scene_json.is_some() || config.player_json.is_some() {
+                Vec::new()
+            } else if world.is_some() {
+                landscape::terrain_tiles(&grid)
+            } else {
+                vec![map_scene::terrain_mesh(&grid)]
+            },
             texture,
             grid,
             daylight,
@@ -318,7 +332,14 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
     let mut squad = Squad::new(members);
     let mut orbit = config.camera_orbit.clone().unwrap_or_else(|| {
         let target = squad.members[0].actor.camera_target();
-        if site.is_some() {
+        if config.new_game {
+            Orbit {
+                target: target - Vec3::new(11., 0., 4.),
+                yaw: 2.35,
+                pitch: 0.55,
+                distance: 44.,
+            }
+        } else if site.is_some() {
             arrival_view(target)
         } else {
             player_view(target)
@@ -329,7 +350,7 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
         return Err("M01 checkpoints require a playable chapter layout".into());
     }
     let saved_weather = if let Some(path) = &config.m01_load {
-        let saved = save::Checkpoint::read(path)?;
+        let mut saved = save::Checkpoint::read(path)?;
         let site = chapter.unwrap();
         saved.restore(&mut squad, &mut orbit, site, &scene.grid)?;
         Some(if config.m01_revisit {
@@ -511,7 +532,10 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
     }
     if let Some(site) = site {
         app.insert_resource(site)
-            .add_systems(Startup, blockout::spawn.after(setup))
+            .add_systems(
+                Startup,
+                (blockout::spawn, landscape::spawn).chain().after(setup),
+            )
             .add_systems(
                 Update,
                 (
@@ -519,6 +543,8 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
                     blockout::headquarters_lights,
                     interaction::lamp_light,
                     tactics::briefing,
+                    landscape::woodland::detail.after(CameraUpdate),
+                    landscape::water::ripples,
                 )
                     .after(squad::tick),
             );
