@@ -69,6 +69,10 @@ Owner approved company economy direction. Added [economy design](ECONOMY-SYSTEM.
 
 Owner approved food, hydration, sleep, hygiene, rest, thermal comfort, psychological condition and team relationships without excessive micromanagement. Added [character needs design](CHARACTER-NEEDS.md), linked GDD/TDD and staged ZM-034/035. Reviewed MasterPlan v0.9 §20.3, personnel and equipment documents. Proposed autonomous provisioning, bounded readiness, shelter/accommodation, elapsed-time persistence and team cohesion require implementation and balance. No new code, assets, numerical tuning, builds, tests or deployment. ZM-001 remains next.
 
+## 2026-12-13 — strategic logistics design update
+
+Owner approved connecting the 16 districts through persistent strategic travel and logistics. Added [logistics design](LOGISTICS-SYSTEM.md), linked GDD/TDD and staged ZM-036/037. Reviewed current roadmap/economy and campaign/MasterPlan map-scale excerpts. Proposed graph, transit state, reservations, shipments, fuel/time, regional services and recovery share existing domain authorities. Exact geography, era-specific routes/schedules, prices and transport availability remain open; no code, assets, tests or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.

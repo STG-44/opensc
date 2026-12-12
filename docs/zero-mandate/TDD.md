@@ -68,6 +68,10 @@ See [company economy](ECONOMY-SYSTEM.md). Use integer pfennigs, a balanced autho
 
 See [character needs](CHARACTER-NEEDS.md). Use bounded condition records, activity intervals, authoritative weather/exposure and pure readiness queries. Integrate elapsed simulation time, not render frames; persist pending rest/provision jobs and apply validated inventory/ledger/condition events once. Reuse existing condition, relationship and calendar authorities. Schedule off-screen needs coarsely; prevent duplicate consumption and accommodation conflicts. Preserve pause, legacy saves and short-operation usability.
 
+## Strategic logistics integration
+
+See [logistics system](LOGISTICS-SYSTEM.md). Use versioned authored graph definitions, explicit transit locations, stable travel/shipment/reservation IDs and bounded route queries. Revalidate estimates before committing people, vehicles, cargo, funds and service capacity. Calendar events advance journeys and atomically reconcile arrival, costs and resource state once. Reuse inventory, condition, medical and ledger authorities; no duplicate locations or per-frame distant travel. Preserve canonical mission transitions, M01 revisit and legacy checkpoints.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.
