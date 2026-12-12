@@ -90,7 +90,7 @@ The layout's `chapter` activates the briefing and objectives. The journal
 tracks the four tasks and records the outcome when the squad reports. The
 cabinet and archive box can be inspected in either order. An early report
 leaves the chapter active and a second report leaves the completed result
-in place. Home resets the squad and objectives.
+in place. During arrival, Home resets the squad and objectives.
 
 The default scenario starts at 05:36 with fog, drizzle and wet ground.
 From 05:45 to 06:45 the fog lifts and drizzle fades into overcast daylight
@@ -104,6 +104,26 @@ hour. Shift+F6 restores the original settings and resumes the authored
 conditions when the original preset was `mission`. F4 pauses or resumes
 the game clock. Relaunch the playtest to start the scenario weather over.
 
+### Otto and the return visit
+
+Look for Otto carrying a lantern by the road. Talk to him and click the
+unlit lamp or its amber ring. The repair is optional. The lamp turns on and stays lit when
+you come back. You can still finish the repair after giving the report, up
+until you leave. Inspecting the lamp before meeting Otto gives a hint.
+
+After the report, press **V** to return to the same location at 08:00 in
+clear weather. The layout's optional `revisit.climate` sets the new start
+time, weather and surface wetness. The visit preserves the lease, findings,
+commander, selection and formation. It clears movement orders and brings
+the team back to the approach. Home now brings the team to the approach
+without resetting the completed chapter. Save before pressing V to keep a
+way back to the arrival phase.
+
+Speak to Otto again. If you repaired his lamp and `revisit.dry_room_available`
+is true, he offers a dry room. The journal records the offer. The room
+itself is not playable yet. Skipping the repair leaves the main outcome
+unchanged. The return is a free visit on M01 and has no new chapter goals.
+
 ### Checkpoint
 
 F5 saves the chapter to a local slot. F9 resumes it with the current orders,
@@ -116,6 +136,22 @@ To verify the route through the same movement and interaction code, pass
 `--m01-inspect lease-desk,inventory-cabinet,archive-box,briefing-table`
 with `--player-json /tmp/m01-arrival.json --player-seconds 60`. The JSON includes
 each objective's status and the final chapter outcome.
+
+For the return test, run these commands in a scratch directory. To test
+the neutral greeting, omit `otto,otto-lamp,` from the first route.
+
+```sh
+shadow-game --game-dir /path/to/local/game --new-game on \
+  --m01-inspect otto,otto-lamp,lease-desk,inventory-cabinet,archive-box,briefing-table \
+  --player-seconds 85 --player-json arrival.json --m01-save reported.json
+shadow-game --game-dir /path/to/local/game --new-game on \
+  --m01-load reported.json --m01-revisit on --m01-inspect otto \
+  --player-seconds 12 --player-json morning.json --m01-save returned.json
+```
+
+Use `--m01-revisit on` only with a completed arrival save. Loading
+`returned.json` directly resumes the visit. Earlier saves without Otto's
+quest state start with no recorded help.
 
 The movement and direct-control conventions draw on the
 [Faces of War manual](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/289300/manuals/manual%20ENG.pdf?t=1759490193).

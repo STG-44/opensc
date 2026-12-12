@@ -18,6 +18,9 @@ pub(crate) use blockout::Blockout;
 pub(crate) use squad::Squad;
 pub(super) use tactics::TacticalInput;
 
+#[derive(Component)]
+pub(super) struct ChapterBrief;
+
 const MAGIC: &[u8] = b"OpenSC heightfield 1\n";
 const HEADER_BYTES: usize = 20;
 const MAX_SAMPLES: usize = 1_048_576;
@@ -34,6 +37,7 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
         "--m01-inspect",
         "--m01-save",
         "--m01-load",
+        "--m01-revisit",
         "--game-dir",
         "--overrides",
         "--window",
@@ -60,6 +64,9 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
     }
     if config.new_game && (config.m01_terrain.is_some() || config.m01_layout.is_some()) {
         return Err("--new-game uses the bundled terrain and layout".into());
+    }
+    if config.m01_revisit && config.m01_load.is_none() {
+        return Err("--m01-revisit on requires --m01-load FILE.json".into());
     }
     if (config.m01_save.is_some() || config.m01_load.is_some())
         && (config.scene_json.is_some()
@@ -310,14 +317,12 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
     }
     let mut squad = Squad::new(members);
     let mut orbit = config.camera_orbit.clone().unwrap_or_else(|| {
-        let mut orbit = player_view(squad.members[0].actor.camera_target());
+        let target = squad.members[0].actor.camera_target();
         if site.is_some() {
-            orbit.yaw = 1.7;
-            orbit.pitch = 0.73;
-            orbit.distance = 31.;
-            orbit.target.x -= 8.;
+            arrival_view(target)
+        } else {
+            player_view(target)
         }
-        orbit
     });
     let chapter = site.as_ref().filter(|site| site.has_chapter());
     if (config.m01_load.is_some() || config.m01_save.is_some()) && chapter.is_none() {
@@ -325,8 +330,15 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
     }
     let saved_weather = if let Some(path) = &config.m01_load {
         let saved = save::Checkpoint::read(path)?;
-        saved.restore(&mut squad, &mut orbit, chapter.unwrap(), &scene.grid)?;
-        Some(saved.weather)
+        let site = chapter.unwrap();
+        saved.restore(&mut squad, &mut orbit, site, &scene.grid)?;
+        Some(if config.m01_revisit {
+            saved
+                .weather
+                .for_visit(squad.begin_revisit(site, &mut orbit)?)
+        } else {
+            saved.weather
+        })
     } else {
         None
     };
@@ -339,7 +351,7 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
             let mut weather = crate::environment::Weather::new(
                 &scene.daylight,
                 &options,
-                chapter.and_then(|site| site.climate),
+                chapter.and_then(|site| site.climate_for(squad.mission.revisiting())),
             );
             if let Some(state) = saved_weather {
                 weather.restore_checkpoint(state, &mut options);
@@ -492,7 +504,9 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
             .unwrap_or_else(save::default_path);
         app.insert_resource(save::Slot {
             path,
-            notice: saved_weather.map(|_| save::Notice::Loaded),
+            notice: saved_weather
+                .filter(|_| !config.m01_revisit)
+                .map(|_| save::Notice::Loaded),
         });
     }
     if let Some(site) = site {
@@ -500,7 +514,13 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
             .add_systems(Startup, blockout::spawn.after(setup))
             .add_systems(
                 Update,
-                (blockout::cutaway, blockout::headquarters_lights).after(squad::tick),
+                (
+                    blockout::cutaway,
+                    blockout::headquarters_lights,
+                    interaction::lamp_light,
+                    tactics::briefing,
+                )
+                    .after(squad::tick),
             );
     }
     if config.environment_json.is_some() || config.environment_time.is_some() {
@@ -514,6 +534,15 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
         return Err("M01 terrain playtest failed; see the game log".into());
     }
     Ok(())
+}
+
+fn arrival_view(target: Vec3) -> Orbit {
+    Orbit {
+        target: target - Vec3::X * 8.,
+        yaw: 1.7,
+        pitch: 0.73,
+        distance: 31.,
+    }
 }
 
 fn prepare_member(

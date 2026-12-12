@@ -241,7 +241,7 @@ pub(super) fn input(
         && let (Some(site), Ok(ray)) =
             (site.as_deref(), camera.viewport_to_world(transform, cursor))
     {
-        state.hover = site.pick_object(grid, ray, roof_visible);
+        state.hover = site.pick_object(grid, ray, roof_visible, squad.mission.lamp_requested());
     }
     if state.gesture.is_none() && mouse.just_pressed(MouseButton::Left) && in_world(cursor) {
         let add = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
@@ -293,7 +293,8 @@ pub(super) fn input(
         && let Ok(ray) = camera.viewport_to_world(transform, gesture.start)
     {
         if let Some(site) = site.as_deref()
-            && let Some(index) = site.pick_object(grid, ray, roof_visible)
+            && let Some(index) =
+                site.pick_object(grid, ray, roof_visible, squad.mission.lamp_requested())
         {
             state.clicks.0 = None;
             squad.use_object(index, grid, site);
@@ -308,6 +309,18 @@ pub(super) fn input(
             };
             squad.order(grid, point, running, gesture.additive);
         }
+    }
+}
+
+pub(super) fn briefing(
+    squad: Res<Squad>,
+    language: Res<Language>,
+    mut labels: Query<&mut Text, With<super::ChapterBrief>>,
+) {
+    for mut label in &mut labels {
+        label.set_if_neq(Text::new(
+            squad.mission.briefing(*language == Language::Russian),
+        ));
     }
 }
 
@@ -400,9 +413,9 @@ pub(super) fn status(
         text.push('\n');
         text.push_str(message);
     }
-    if site.as_ref().is_some_and(|site| site.has_chapter()) {
+    if let Some(site) = site.as_ref().filter(|site| site.has_chapter()) {
         text.push_str("\n\n");
-        text.push_str(&squad.mission.journal(russian));
+        text.push_str(&squad.mission.journal(russian, site.revisit.is_some()));
     }
     if let Some(notice) = slot.as_ref().and_then(|slot| slot.notice) {
         text.push('\n');

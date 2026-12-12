@@ -380,11 +380,15 @@ impl Player {
     }
 
     pub(crate) fn reset_spawn(&mut self) {
+        self.rifle_equipped = false;
+        self.weapon = None;
+        self.carry_movement = None;
+        self.return_to_spawn();
+    }
+
+    pub(crate) fn return_to_spawn(&mut self) {
         self.posture = crate::stance::Posture::Stand;
         self.posture_transition = None;
-        self.rifle_equipped = false;
-        self.carry_movement = None;
-        self.weapon = None;
         self.pickup_seconds = None;
         self.action = None;
         self.position = self.spawn;
@@ -392,7 +396,7 @@ impl Player {
         self.gesture = false;
         self.destination = None;
         self.route.clear();
-        self.playback.select(&self.clips, 0);
+        self.playback.select(&self.clips, self.idle_clip());
         self.playback.reset(&self.clips);
     }
 

@@ -26,6 +26,7 @@ struct Config {
     m01_inspect: Option<String>,
     m01_save: Option<PathBuf>,
     m01_load: Option<PathBuf>,
+    m01_revisit: bool,
     screenshot: Option<PathBuf>,
     scene_json: Option<PathBuf>,
     cpu_profile: Option<PathBuf>,
@@ -768,7 +769,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             "shadow-map-viewer --tutorial-smoke-json FILE.json | --combat-smoke-json FILE.json | --bda-smoke-json FILE.json | --grenade-smoke-json FILE.json | --fence-smoke-json FILE.json | --smg-smoke-json FILE.json | --medical-smoke-json FILE.json | --armor-smoke-json FILE.json | --vehicle-smoke-json FILE.json | --gate-smoke-json FILE.json | --jack-smoke-json FILE.json | --evacuation-smoke-json FILE.json | --selection-smoke-json FILE.json [--window 1280x720] [--language ru|en] --game-dir PATH [--overrides PATH] [--map NAME.mtf] [--terrain NAME] [--camera overview|camp] [--player on|off] [--player-action idle|walk|run|wave|pickup|stab|shoot|grenade|fence|smg|medical|armor|vehicle --player-seconds SECONDS] [--player-json FILE.json] [--scene-json FILE.json] [--screenshot FILE.png]\nБоец: ЛКМ — выбор/идти; двойной ЛКМ — бег; ПКМ — снять выбор, удержание — камера; H — остановить; T — слежение; Numpad — камера; Ctrl+P — пауза; Esc — учебная пауза; Ctrl+X — выход. Учебные: Home — начало, [ / ] — кадр. Просмотр карты: WASD — камера, ЛКМ/стрелки — вращение, C — площадка, Esc — выход."
         );
         println!(
-            "OpenSC campaign: --game-dir PATH --new-game on.\nM01 terrain playtest: --game-dir PATH --m01-terrain FILE [--m01-layout FILE.json] [--scene-json FILE.json].\nRender diagnostics: --camera-orbit X,Y,Z,YAW,PITCH,DISTANCE reproduces a fixed camera pose; combine with --screenshot FILE.png."
+            "OpenSC campaign: --game-dir PATH --new-game on [--m01-load FILE.json [--m01-revisit on]].\nM01 terrain playtest: --game-dir PATH --m01-terrain FILE [--m01-layout FILE.json] [--scene-json FILE.json].\nRender diagnostics: --camera-orbit X,Y,Z,YAW,PITCH,DISTANCE reproduces a fixed camera pose; combine with --screenshot FILE.png."
         );
         return Ok(None);
     }
@@ -784,6 +785,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
         m01_inspect: None,
         m01_save: None,
         m01_load: None,
+        m01_revisit: false,
         screenshot: None,
         scene_json: None,
         cpu_profile: None,
@@ -839,6 +841,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             "--m01-inspect" => config.m01_inspect = Some(value.clone()),
             "--m01-save" => config.m01_save = Some(value.into()),
             "--m01-load" => config.m01_load = Some(value.into()),
+            "--m01-revisit" if value == "on" => config.m01_revisit = true,
             "--m01-order" => {
                 let (east, north) = value
                     .split_once(',')
@@ -1020,6 +1023,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
         || config.m01_inspect.is_some()
         || config.m01_save.is_some()
         || config.m01_load.is_some()
+        || config.m01_revisit
     {
         return Err(
             "M01 layout, order, inspection and checkpoints require --m01-terrain or --new-game on"
@@ -1370,15 +1374,8 @@ pub(crate) fn setup(
         ));
     }
     let mut label = if has_chapter {
-        match *language {
-            crate::localization::Language::Russian => {
-                "M01 · ТИХАЯ ВОДА\n\nКоманда прибыла в Вальдбрюк.\nПримите арендованный штаб, проверьте имущество и доложите о находках.\n\nЛКМ — выбрать, идти или осмотреть\nK — назначить командира · G — строй\nEnd / Ctrl — прямое управление\nWASD / ПКМ — камера · Home — к старту\nF5 — сохранить · F9 — загрузить"
-            }
-            _ => {
-                "M01 · STILL WATER\n\nThe team has arrived in Waldbrück.\nTake over the rented headquarters, check the property and report your findings.\n\nClick to select, move or inspect\nK to appoint commander · G to regroup\nEnd / Ctrl for direct control\nWASD / right drag to pan · Home to reset\nF5 to save · F9 to load"
-            }
-        }
-        .into()
+        // The chapter briefing changes at debriefing, return and checkpoint load.
+        String::new()
     } else if preview.first_area {
         match *language {
             crate::localization::Language::Russian => {
@@ -1411,19 +1408,21 @@ pub(crate) fn setup(
     if integrated.is_some() {
         label = label.replace("Ctrl+P / Esc — пауза", "Ctrl+P — пауза\nEsc — меню");
     }
-    label.push_str(
-        if preview.first_area && *language != crate::localization::Language::Russian {
-            "\nF6 to open weather controls"
-        } else {
-            "\nF6 — ПОГОДА"
-        },
-    );
-    if site.is_some() {
-        label.push_str(if *language == crate::localization::Language::Russian {
-            "\nR — показать / скрыть крышу"
-        } else {
-            "\nR to toggle the roof"
-        });
+    if !has_chapter {
+        label.push_str(
+            if preview.first_area && *language != crate::localization::Language::Russian {
+                "\nF6 to open weather controls"
+            } else {
+                "\nF6 — ПОГОДА"
+            },
+        );
+        if site.is_some() {
+            label.push_str(if *language == crate::localization::Language::Russian {
+                "\nR — показать / скрыть крышу"
+            } else {
+                "\nR to toggle the roof"
+            });
+        }
     }
     let mut label_entity = commands.spawn((
         player::SceneEntity,
@@ -1445,6 +1444,9 @@ pub(crate) fn setup(
             ..default()
         },
     ));
+    if has_chapter {
+        label_entity.insert(m01::ChapterBrief);
+    }
     if preview.playable {
         label_entity.insert(crate::hud::Diagnostic);
     }

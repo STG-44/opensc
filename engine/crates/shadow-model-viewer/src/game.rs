@@ -69,6 +69,7 @@ fn main() {
                 | "--m01-inspect"
                 | "--m01-save"
                 | "--m01-load"
+                | "--m01-revisit"
                 | "--camera-orbit"
         )
     });

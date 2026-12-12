@@ -186,7 +186,7 @@ pub(crate) struct MissionClimate {
     pub start_hour: f32,
     pub start_wetness: f32,
     initial: ClimateProfile,
-    change: ClimateChange,
+    change: Option<ClimateChange>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -206,16 +206,19 @@ struct ClimateChange {
 
 impl MissionClimate {
     pub fn validate(self) -> Result<Self, &'static str> {
-        let change = self.change;
+        let valid_profile = |profile: ClimateProfile| {
+            profile.preset != Preset::Mission
+                && profile
+                    .visibility_metres
+                    .is_none_or(|v| (20. ..=10_000.).contains(&v))
+        };
         if !(0. ..24.).contains(&self.start_hour)
             || !(0. ..=1.).contains(&self.start_wetness)
-            || !(0. ..=24.).contains(&change.starts_after_hours)
-            || !(1. / 60. ..=24.).contains(&change.duration_hours)
-            || [self.initial, change.target].iter().any(|profile| {
-                profile.preset == Preset::Mission
-                    || profile
-                        .visibility_metres
-                        .is_some_and(|v| !(20. ..=10_000.).contains(&v))
+            || !valid_profile(self.initial)
+            || self.change.is_some_and(|change| {
+                !(0. ..=24.).contains(&change.starts_after_hours)
+                    || !(1. / 60. ..=24.).contains(&change.duration_hours)
+                    || !valid_profile(change.target)
             })
         {
             return Err("invalid mission climate parameters");
@@ -224,7 +227,9 @@ impl MissionClimate {
     }
 
     pub(super) fn sample(self, hours: f32) -> Sample {
-        let change = self.change;
+        let Some(change) = self.change else {
+            return self.initial.sample();
+        };
         let end = change.starts_after_hours + change.duration_hours;
         if hours <= change.starts_after_hours {
             return self.initial.sample();

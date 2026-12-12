@@ -138,7 +138,37 @@ impl Squad {
         }
     }
 
+    pub(super) fn begin_revisit(
+        &mut self,
+        site: &Blockout,
+        orbit: &mut Orbit,
+    ) -> Result<crate::environment::MissionClimate, &'static str> {
+        let visit = site.revisit.ok_or("this M01 layout has no return visit")?;
+        if !self.mission.begin_revisit() {
+            return Err("M01 requires a completed arrival checkpoint for a return visit");
+        }
+        self.paused = false;
+        self.return_to_approach(orbit);
+        Ok(visit.climate)
+    }
+
+    fn return_to_approach(&mut self, orbit: &mut Orbit) {
+        for member in &mut self.members {
+            member.clear_orders();
+            member.actor.return_to_spawn();
+            member.actor.running = false;
+        }
+        self.trail.clear();
+        self.feedback = None;
+        self.following = None;
+        *orbit = super::arrival_view(self.members[self.commander].actor.camera_target());
+    }
+
     pub(super) fn reset(&mut self, orbit: &mut Orbit) {
+        if self.mission.revisiting() {
+            self.return_to_approach(orbit);
+            return;
+        }
         for (index, member) in self.members.iter_mut().enumerate() {
             member.actor.reset_spawn();
             member.queued.clear();
@@ -308,7 +338,7 @@ impl Member {
                 Feedback::Unreachable
             }
         } else {
-            mission.use_action(object.action)
+            mission.use_action(object.action, site.revisit)
         };
         self.interaction = None;
         Some(feedback)

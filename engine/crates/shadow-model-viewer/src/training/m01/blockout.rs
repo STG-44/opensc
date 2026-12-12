@@ -17,6 +17,7 @@ struct Layout {
     version: u8,
     chapter: Option<Chapter>,
     climate: Option<environment::MissionClimate>,
+    revisit: Option<Revisit>,
     arrival: [f32; 2],
     water_height: f32,
     road_width: f32,
@@ -35,11 +36,19 @@ struct Headquarters {
     door_width: f32,
 }
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Revisit {
+    pub climate: environment::MissionClimate,
+    pub dry_room_available: bool,
+}
+
 #[derive(Resource)]
 pub(crate) struct Blockout {
     pub arrival: Vec2,
     chapter: Option<Chapter>,
     pub(crate) climate: Option<environment::MissionClimate>,
+    pub(super) revisit: Option<Revisit>,
     pub(super) objects: Vec<Object>,
     centre: Vec3,
     size: Vec2,
@@ -106,6 +115,9 @@ impl Blockout {
             .climate
             .map(environment::MissionClimate::validate)
             .transpose()?;
+        if let Some(revisit) = layout.revisit {
+            revisit.climate.validate()?;
+        }
         let Headquarters {
             centre,
             size,
@@ -228,6 +240,7 @@ impl Blockout {
             arrival,
             chapter: layout.chapter,
             climate,
+            revisit: layout.revisit,
             objects: Vec::new(),
             centre: floor,
             size,
@@ -282,7 +295,7 @@ impl Blockout {
             let eye = object.approach + Vec3::Y * 1.45;
             let direction = Dir3::new(object.centre - eye)?;
             if !site.free(object.approach, 1.8)
-                || site.pick_object(grid, Ray3d::new(eye, direction), false) != Some(index)
+                || site.pick_object(grid, Ray3d::new(eye, direction), false, false) != Some(index)
             {
                 return Err(format!("blocked M01 object approach: {}", object.id).into());
             }
@@ -300,7 +313,29 @@ impl Blockout {
                 "CH01 requires exactly one lease, inventory, manifest and report point".into(),
             );
         }
+        if site.revisit.is_some()
+            && (!site.has_chapter()
+                || [interaction::Action::Otto, interaction::Action::RepairLamp]
+                    .iter()
+                    .any(|&action| {
+                        site.objects
+                            .iter()
+                            .filter(|object| object.action == action)
+                            .count()
+                            != 1
+                    }))
+        {
+            return Err("M01 revisit requires the chapter, Otto and his lamp".into());
+        }
         Ok(site)
+    }
+
+    pub(super) fn climate_for(&self, revisiting: bool) -> Option<environment::MissionClimate> {
+        if revisiting {
+            self.revisit.map(|visit| visit.climate)
+        } else {
+            self.climate
+        }
     }
 
     pub(crate) fn has_chapter(&self) -> bool {
@@ -699,11 +734,14 @@ mod tests {
         let (site, grid) = site();
         let desk = &site.objects[0];
         let overhead = Ray3d::new(desk.centre + Vec3::Y * 10., Dir3::NEG_Y);
-        assert_eq!(site.pick_object(&grid, overhead, false), Some(0));
-        assert!(site.pick_object(&grid, overhead, true).is_none());
+        assert_eq!(site.pick_object(&grid, overhead, false, false), Some(0));
+        assert!(site.pick_object(&grid, overhead, true, false).is_none());
         let cabinet = &site.objects[1];
         let through_wall = Ray3d::new(cabinet.centre + Vec3::X * 20., Dir3::NEG_X);
-        assert!(site.pick_object(&grid, through_wall, false).is_none());
+        assert!(
+            site.pick_object(&grid, through_wall, false, false)
+                .is_none()
+        );
     }
 
     #[test]
@@ -820,7 +858,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<Squad>()
             .mission
-            .use_action(Action::Lease);
+            .use_action(Action::Lease, None);
         app.update();
         assert_eq!(intensity(&app), HEADQUARTERS_LIGHT_INTENSITY);
         app.world_mut()
@@ -828,6 +866,24 @@ mod tests {
             .reset(&mut crate::training::player_view(Vec3::ZERO));
         app.update();
         assert_eq!(intensity(&app), 0.);
+    }
+
+    #[test]
+    fn a_revisit_needs_its_chapter_actors_and_a_valid_climate() {
+        use super::super::BUNDLED_LAYOUT;
+        let (_, mut grid) = site();
+        for remove in ["otto", "otto-lamp"] {
+            let mut layout: Layout = serde_json::from_str(BUNDLED_LAYOUT).unwrap();
+            layout.objects.retain(|object| object.id != remove);
+            assert!(Blockout::prepare(layout, &mut grid).is_err());
+        }
+        let mut layout: Layout = serde_json::from_str(BUNDLED_LAYOUT).unwrap();
+        layout.revisit.as_mut().unwrap().climate.start_hour = 24.;
+        assert!(Blockout::prepare(layout, &mut grid).is_err());
+        let mut layout: Layout = serde_json::from_str(BUNDLED_LAYOUT).unwrap();
+        layout.revisit = None;
+        layout.objects.truncate(5);
+        assert!(Blockout::prepare(layout, &mut grid).is_ok());
     }
 
     #[test]

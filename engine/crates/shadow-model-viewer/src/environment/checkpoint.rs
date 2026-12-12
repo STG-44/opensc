@@ -40,9 +40,38 @@ impl WeatherCheckpoint {
         options.hour = self.hour_override;
         options.day_minutes = self.day_minutes;
     }
+
+    // The new visit starts at its authored hour. Retain the simulation time,
+    // day length and random stream independently of the local clock.
+    pub(crate) fn for_visit(self, climate: MissionClimate) -> Self {
+        Self {
+            preset: Preset::Mission,
+            selected: Preset::Mission,
+            hour_override: None,
+            mission_hours: 0.,
+            clock_hours: 0.,
+            from: climate.sample(0.),
+            transition: 1.,
+            wetness: climate.start_wetness,
+            snow_cover: 0.,
+            lightning_time: 8.,
+            ..self
+        }
+    }
 }
 
 impl Weather {
+    pub(crate) fn restore_mission_checkpoint(
+        &mut self,
+        state: WeatherCheckpoint,
+        options: &mut Options,
+        climate: Option<MissionClimate>,
+    ) {
+        self.mission_climate = climate;
+        self.initial_hour = climate.map_or(12., |climate| climate.start_hour);
+        self.restore_checkpoint(state, options);
+    }
+
     pub(crate) fn checkpoint(&self, options: &Options) -> WeatherCheckpoint {
         WeatherCheckpoint {
             preset: options.preset,

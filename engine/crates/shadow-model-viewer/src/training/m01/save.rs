@@ -250,6 +250,7 @@ impl Checkpoint {
             || !(0.08..=1.5).contains(&self.camera.pitch)
             || !(0.1..=max_distance.max(10_000.)).contains(&self.camera.distance)
             || !self.mission.is_valid()
+            || self.mission.revisiting() && site.revisit.is_none()
             || !self.weather.is_valid()
         {
             return Err("invalid M01 checkpoint".into());
@@ -360,10 +361,16 @@ pub(super) struct StartupWeather(pub WeatherCheckpoint);
 pub(super) fn restore_startup_weather(
     mut commands: Commands,
     saved: Res<StartupWeather>,
+    squad: Res<Squad>,
+    site: Res<Blockout>,
     mut weather: ResMut<Weather>,
     mut options: ResMut<Options>,
 ) {
-    weather.restore_checkpoint(saved.0, &mut options);
+    weather.restore_mission_checkpoint(
+        saved.0,
+        &mut options,
+        site.climate_for(squad.mission.revisiting()),
+    );
     commands.remove_resource::<StartupWeather>();
 }
 
@@ -384,6 +391,15 @@ pub(super) fn shortcuts(
         return;
     }
     let load = keys.just_pressed(KeyCode::F9);
+    if !load && keys.just_pressed(KeyCode::KeyV) {
+        if let Ok(climate) = squad.begin_revisit(&site, &mut orbit) {
+            let state = weather.checkpoint(&options).for_visit(climate);
+            weather.restore_mission_checkpoint(state, &mut options, Some(climate));
+            *input = TacticalInput::default();
+            slot.notice = None;
+        }
+        return;
+    }
     if !load && !keys.just_pressed(KeyCode::F5) {
         return;
     }
@@ -391,7 +407,11 @@ pub(super) fn shortcuts(
     let result = if load {
         Checkpoint::read(&slot.path).and_then(|saved| {
             saved.restore(&mut squad, &mut orbit, &site, grid)?;
-            weather.restore_checkpoint(saved.weather, &mut options);
+            weather.restore_mission_checkpoint(
+                saved.weather,
+                &mut options,
+                site.climate_for(squad.mission.revisiting()),
+            );
             *input = TacticalInput::default();
             Ok(Notice::Loaded)
         })
@@ -426,6 +446,117 @@ mod tests {
     use super::*;
 
     #[test]
+    fn visit_shortcut_and_quickload_switch_the_scene_and_clock_together() {
+        let (mut grid, _) = decode(BUNDLED_TERRAIN).unwrap();
+        let site = Blockout::parse(BUNDLED_LAYOUT.as_bytes(), &mut grid).unwrap();
+        let start = Vec3::new(site.arrival.x, 0., -site.arrival.y);
+        let start = start.with_y(player::surface(&grid, start).unwrap());
+        let options = Options::default();
+        let daylight = crate::daylight::Daylight {
+            rotation: Quat::IDENTITY,
+            color: Color::WHITE,
+            source: serde_json::json!({}),
+            tables: None,
+        };
+        let weather = Weather::new(&daylight, &options, site.climate);
+        let mut squad = Squad::new([player::tests::player(), player::tests::player()]);
+        for member in &mut squad.members {
+            member.actor.position = start;
+        }
+        squad.select(2);
+        squad.promote();
+        squad.paused = true;
+        squad.use_object(0, &grid, &site);
+        let path = std::env::temp_dir().join(format!(
+            "m01-visit-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let mut app = App::new();
+        app.insert_resource(Slot {
+            path: path.clone(),
+            notice: None,
+        })
+        .insert_resource(Preview {
+            scene: None,
+            screenshot: None,
+            focus: start,
+            span: 30.,
+            grid: Some(grid),
+            playable: true,
+            first_area: true,
+        })
+        .insert_resource(crate::training::player_view(start))
+        .insert_resource(squad)
+        .insert_resource(site)
+        .insert_resource(weather)
+        .insert_resource(options)
+        .init_resource::<TacticalInput>()
+        .add_systems(Update, shortcuts);
+        app.world_mut().spawn(Window {
+            focused: true,
+            ..default()
+        });
+        let press = |app: &mut App, key| {
+            let mut keys = ButtonInput::default();
+            keys.press(key);
+            app.insert_resource(keys);
+            app.update();
+        };
+        press(&mut app, KeyCode::KeyV);
+        assert!(!app.world().resource::<Squad>().mission.revisiting());
+        assert!(app.world().resource::<Squad>().paused);
+        for action in super::super::mission::ARRIVAL_ACTIONS {
+            app.world_mut()
+                .resource_mut::<Squad>()
+                .mission
+                .use_action(action, None);
+        }
+        press(&mut app, KeyCode::F5);
+        assert!(matches!(
+            app.world().resource::<Slot>().notice,
+            Some(Notice::Saved)
+        ));
+        press(&mut app, KeyCode::KeyV);
+        let squad = app.world().resource::<Squad>();
+        assert!(squad.mission.revisiting());
+        assert_eq!(squad.commander, 1);
+        assert_eq!(squad.mask(), 2);
+        assert!(squad.members[0].in_formation);
+        assert!(!squad.paused);
+        assert!(
+            squad
+                .members
+                .iter()
+                .all(|member| member.interaction.is_none() && member.actor.destination.is_none())
+        );
+        assert_eq!(
+            app.world().resource::<Weather>().sample().clock_label(),
+            "08:00"
+        );
+        let mut orbit = app.world().resource::<Orbit>().clone();
+        app.world_mut().resource_mut::<Squad>().reset(&mut orbit);
+        assert!(app.world().resource::<Squad>().mission.revisiting());
+        press(&mut app, KeyCode::F9);
+        assert!(matches!(
+            app.world().resource::<Slot>().notice,
+            Some(Notice::Loaded)
+        ));
+        let squad = app.world().resource::<Squad>();
+        assert!(!squad.mission.revisiting());
+        assert!(squad.paused);
+        assert_eq!(squad.members[1].interaction, Some(0));
+        assert_eq!(
+            app.world().resource::<Weather>().sample().clock_label(),
+            "05:36"
+        );
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn checkpoint_restores_facts_and_pending_orders_transactionally() {
         let (mut grid, _) = decode(BUNDLED_TERRAIN).unwrap();
         let site = Blockout::parse(BUNDLED_LAYOUT.as_bytes(), &mut grid).unwrap();
@@ -444,7 +575,7 @@ mod tests {
         };
         let mut weather = Weather::new(&daylight, &options, site.climate);
         weather.advance(180., &options, start);
-        squad.mission.use_action(Action::Lease);
+        squad.mission.use_action(Action::Lease, site.revisit);
         squad.use_object(1, &grid, &site);
         let destination = squad.members[0].actor.destination;
         let saved = Checkpoint::capture(&squad, &orbit, &site, weather.checkpoint(&options), None);
