@@ -77,6 +77,10 @@ Owner approved connecting the 16 districts through persistent strategic travel a
 
 Owner approved period communications and information management. Added [communications design](COMMUNICATIONS-SYSTEM.md), linked GDD/TDD and staged ZM-038/039. Reviewed dialogue/equipment definitions and MissionDesign v0.3 CH01 document/report excerpts. Proposed abstract channel availability, per-recipient delivery, provenance, correspondence and analysis share existing knowledge/inventory/calendar authorities; historical equipment and services, UI and tuning remain open. No source changes, assets, builds, tests or deployment. ZM-001 remains next.
 
+## 2026-12-13 — historical authenticity standard
+
+Owner approved a unified historical standard. Added [historical standard](HISTORICAL-STANDARD.md), linked GDD/TDD and staged ZM-040/041. Reviewed MasterPlan v0.9 A.9 and Campaign v0.6 §2 excerpts, and checked Bundesbank, Federal Government, LeMO, Deutsche Bahn and Haus der Geschichte institutional references for limited historical anchors and research directions. Proposed HistoricalProfile workflow, M01 reference priorities and release gates require implementation. No individual audit of all 339 catalog candidates, legal clearance, new assets, source changes, builds, tests or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.

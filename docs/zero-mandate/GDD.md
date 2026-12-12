@@ -10,6 +10,10 @@ October 1990 through March 1991, Germany and Central Europe. Four acts, 30 chapt
 
 Working player-company label: Falken Security GmbH (used in approved mockups; final legal/name clearance pending). Canonical fictional organizations: Vardenthal Industrial Consortium (VIC), Kranewald Sicherheitsdienst GmbH (KSD), Erlven Handelsgesellschaft mbH, Projekt SCHIEFERGLAS. Older mockup labels Meridian, Nordmark and ECHO are superseded by the campaign document; do not treat illustrated personnel or prices as canon. Preserve the campaign's formal relationships, directed faction trust and individual NPC trust.
 
+## Historical authenticity
+
+See [historical standard](HISTORICAL-STANDARD.md), extending MasterPlan A.9 and campaign §2. Apply date-, variant- and region-specific historical review to architecture, traffic, clothing, interiors, technology, documents, culture and official institutions. Preserve ordinary life and the transitional post-reunification setting; no new real-world conflict or modern anachronisms. Historical evidence and rights clearance are separate; catalog entries are not individually certified. Start with a focused M01 art/reference register.
+
 ## Approved district roster
 
 | ID | Working English label | Geographic reference |

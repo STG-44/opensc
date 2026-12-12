@@ -76,6 +76,10 @@ See [logistics system](LOGISTICS-SYSTEM.md). Use versioned authored graph defini
 
 See [communications system](COMMUNICATIONS-SYSTEM.md). Use stable message/document/receipt IDs, per-recipient delivery state and knowledge provenance. Reuse existing fact, journal, inventory, calendar, agreement and ledger authorities. Apply validated receipt and analysis effects once; no omniscient state, duplicate items or actual RF/network dependency. Bounded event queues and explicit delivery failure preserve save compatibility, player control and authored alternatives.
 
+## Historical metadata and validation
+
+See [historical standard](HISTORICAL-STANDARD.md). Reuse MasterPlan HistoricalProfile with explicit date precision, variant/region availability, evidence scope, review and separate licensing/naming clearance. Share metadata validation with the World Editor and headless CI; pending placeholders are internal only, rejected/out-of-period placements fail independent release checks. Preserve stable IDs and legacy import. Do not treat a source link as permission to redistribute an asset.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.
