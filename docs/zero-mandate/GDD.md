@@ -81,6 +81,10 @@ See [personnel progression](CHARACTER-PROGRESSION.md) for the proposed 36-skill 
 
 Recruitment begins with a small set of original candidates, dossier, fixed terms and affordability checks. Later: negotiation, pay periods, premiums, compensation, insurance, independent careers, loyalty and contract termination. Avoid excessive micromanagement.
 
+## Character needs and readiness
+
+The owner approved food, hydration, sleep, rest, hygiene, thermal comfort, stress/morale and team relationships with minimal micromanagement. See [character needs](CHARACTER-NEEDS.md). Routine care is autonomous when supplies, schedule and permissions allow; prolonged assignments and weather make preparation meaningful. Use actual inventory, lodging, clothing, calendar and ledger state, distinguish temporary readiness from learned competence, and preserve voluntary support and career options. Short operations and peaceful CH01 remain unobtrusive. No final numeric physiology or balance.
+
 ## Arsenal and equipment
 
 An extensive historically credible arsenal and equipment roster is an owner requirement. See [arsenal catalog](ARSENAL-CATALOG.md) for the initial proposed reference families, period gates, civilian and service equipment, ownership restrictions and historical evidence requirements. Weapon availability is date-, region- and scenario-specific; no anachronistic configurations or automatic access to official stock. Preserve peaceful CH01 and noncombat play. Use shared persistent inventory and staged original asset creation; numeric balance and exact variants require validation.

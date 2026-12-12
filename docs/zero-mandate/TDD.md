@@ -64,6 +64,10 @@ See [personnel progression](CHARACTER-PROGRESSION.md). Use stable skill/qualific
 
 See [company economy](ECONOMY-SYSTEM.md). Use integer pfennigs, a balanced authoritative journal, stable transaction/obligation IDs, explicit cash vs accrual and reservation state, and atomic validated payment/inventory/contract commands. Calendar catch-up applies obligations once; UI reports derive from ledger. Preserve canonical contract transitions and save compatibility. Advanced historical policies and distress outcomes require research and scenario review.
 
+## Character needs integration
+
+See [character needs](CHARACTER-NEEDS.md). Use bounded condition records, activity intervals, authoritative weather/exposure and pure readiness queries. Integrate elapsed simulation time, not render frames; persist pending rest/provision jobs and apply validated inventory/ledger/condition events once. Reuse existing condition, relationship and calendar authorities. Schedule off-screen needs coarsely; prevent duplicate consumption and accommodation conflicts. Preserve pause, legacy saves and short-operation usability.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.

@@ -65,6 +65,10 @@ Owner agreed to continue classless skills and individual careers. Added [personn
 
 Owner approved company economy direction. Added [economy design](ECONOMY-SYSTEM.md), linked GDD/TDD and staged ZM-032/033. Reviewed existing GDD/TDD and campaign v0.6 §8 excerpts; preserve modest rented HQ, DM ledger, canonical VIC break and optional contracts. Proposed balanced journal, bank/cash, settlement, employment, assets, tax/insurance abstraction and distress model require implementation; historical rates, prices and bankruptcy outcomes remain open. No source changes, numeric balance, builds, tests or deployment. ZM-001 remains next.
 
+## 2026-12-13 — character needs design update
+
+Owner approved food, hydration, sleep, hygiene, rest, thermal comfort, psychological condition and team relationships without excessive micromanagement. Added [character needs design](CHARACTER-NEEDS.md), linked GDD/TDD and staged ZM-034/035. Reviewed MasterPlan v0.9 §20.3, personnel and equipment documents. Proposed autonomous provisioning, bounded readiness, shelter/accommodation, elapsed-time persistence and team cohesion require implementation and balance. No new code, assets, numerical tuning, builds, tests or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.
