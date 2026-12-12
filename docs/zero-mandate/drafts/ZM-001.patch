@@ -1,0 +1,464 @@
+diff --git a/engine/crates/shadow-model-viewer/src/lib.rs b/engine/crates/shadow-model-viewer/src/lib.rs
+new file mode 100644
+--- /dev/null
++++ b/engine/crates/shadow-model-viewer/src/lib.rs
+@@ -0,0 +1,2 @@
++//! Shared engine domain modules.
++pub mod campaign;
+diff --git a/engine/crates/shadow-model-viewer/src/campaign.rs b/engine/crates/shadow-model-viewer/src/campaign.rs
+new file mode 100644
+--- /dev/null
++++ b/engine/crates/shadow-model-viewer/src/campaign.rs
+@@ -0,0 +1,452 @@
++//! Initial pure campaign domain. No Bevy runtime entities or asset dependencies.
++use serde::{Deserialize, Serialize};
++use std::{collections::BTreeSet, num::NonZeroU64};
++
++macro_rules! id {
++    ($name:ident) => {
++        #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
++        #[serde(transparent)]
++        pub struct $name(NonZeroU64);
++        impl $name {
++            pub fn new(value: u64) -> Option<Self> {
++                NonZeroU64::new(value).map(Self)
++            }
++        }
++    };
++}
++
++id!(CampaignId);
++id!(CharacterId);
++id!(CharacterProfileId);
++id!(ItemInstanceId);
++id!(ItemDefinitionId);
++id!(DeploymentId);
++id!(MissionId);
++id!(OutcomeId);
++
++pub const SCHEMA_VERSION: u32 = 1;
++
++#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(rename_all = "snake_case")]
++pub enum Availability {
++    Available,
++    Unavailable,
++}
++
++#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub struct CharacterState {
++    pub id: CharacterId,
++    pub profile: CharacterProfileId,
++    pub availability: Availability,
++}
++
++#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(rename_all = "snake_case")]
++pub enum Owner {
++    Company,
++    Character(CharacterId),
++}
++
++#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(rename_all = "snake_case")]
++pub enum ItemLocation {
++    CompanyStorage,
++    Character(CharacterId),
++}
++
++#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub struct ItemState {
++    pub id: ItemInstanceId,
++    pub definition: ItemDefinitionId,
++    pub owner: Owner,
++    pub location: ItemLocation,
++}
++
++#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub struct CompanyState {
++    cash_pfennigs: i64,
++    characters: Vec<CharacterState>,
++    items: Vec<ItemState>,
++}
++
++impl CompanyState {
++    pub fn new(cash_pfennigs: i64, characters: Vec<CharacterState>, items: Vec<ItemState>) -> Self {
++        Self { cash_pfennigs, characters, items }
++    }
++
++    pub fn cash_pfennigs(&self) -> i64 { self.cash_pfennigs }
++    pub fn characters(&self) -> &[CharacterState] { &self.characters }
++    pub fn items(&self) -> &[ItemState] { &self.items }
++
++    fn validate(&self) -> Result<(), DomainError> {
++        if self.cash_pfennigs < 0 {
++            return Err(DomainError::InsufficientFunds);
++        }
++        if !unique(self.characters.iter().map(|c| c.id))
++            || !unique(self.items.iter().map(|i| i.id))
++        {
++            return Err(DomainError::DuplicateId);
++        }
++        let exists = |id| self.characters.iter().any(|c| c.id == id);
++        for item in &self.items {
++            if matches!(item.owner, Owner::Character(id) if !exists(id))
++                || matches!(item.location, ItemLocation::Character(id) if !exists(id))
++            {
++                return Err(DomainError::UnknownReference);
++            }
++        }
++        Ok(())
++    }
++}
++
++fn unique<T: Ord>(values: impl Iterator<Item = T>) -> bool {
++    let mut seen = BTreeSet::new();
++    values.into_iter().all(|value| seen.insert(value))
++}
++
++#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub struct Deployment {
++    pub id: DeploymentId,
++    pub mission: MissionId,
++    pub members: Vec<CharacterId>,
++    pub items: Vec<ItemInstanceId>,
++}
++
++#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub struct MemberOutcome {
++    pub id: CharacterId,
++    pub availability: Availability,
++}
++
++#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub struct MissionOutcome {
++    pub id: OutcomeId,
++    pub campaign: CampaignId,
++    pub deployment: DeploymentId,
++    pub mission: MissionId,
++    pub expected_revision: u64,
++    pub elapsed_minutes: u64,
++    pub cash_delta_pfennigs: i64,
++    pub members: Vec<MemberOutcome>,
++}
++
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub enum ApplyResult {
++    Applied,
++    AlreadyApplied,
++}
++
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub enum DomainError {
++    UnsupportedVersion,
++    DuplicateId,
++    UnknownReference,
++    InsufficientFunds,
++    Overflow,
++    DeploymentConflict,
++    InvalidMembers,
++    InvalidReservation,
++    StaleOutcome,
++    ConflictingOutcome,
++    InvalidHistory,
++}
++
++#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub struct CampaignState {
++    schema_version: u32,
++    id: CampaignId,
++    revision: u64,
++    elapsed_minutes: u64,
++    initial_cash_pfennigs: i64,
++    company: CompanyState,
++    active: Option<Deployment>,
++    applied: Vec<MissionOutcome>,
++}
++
++impl CampaignState {
++    pub fn new(id: CampaignId, company: CompanyState) -> Result<Self, DomainError> {
++        let state = Self {
++            schema_version: SCHEMA_VERSION,
++            id,
++            revision: 0,
++            elapsed_minutes: 0,
++            initial_cash_pfennigs: company.cash_pfennigs,
++            company,
++            active: None,
++            applied: Vec::new(),
++        };
++        state.validate()?;
++        Ok(state)
++    }
++
++    pub fn revision(&self) -> u64 { self.revision }
++    pub fn id(&self) -> CampaignId { self.id }
++    pub fn elapsed_minutes(&self) -> u64 { self.elapsed_minutes }
++    pub fn company(&self) -> &CompanyState { &self.company }
++    pub fn active(&self) -> Option<&Deployment> { self.active.as_ref() }
++
++    fn validate_deployment(&self, deployment: &Deployment) -> Result<(), DomainError> {
++        if deployment.members.is_empty() || !unique(deployment.members.iter().copied()) {
++            return Err(DomainError::InvalidMembers);
++        }
++        if !unique(deployment.items.iter().copied()) {
++            return Err(DomainError::DuplicateId);
++        }
++        if self.applied.iter().any(|o| o.deployment == deployment.id) {
++            return Err(DomainError::DeploymentConflict);
++        }
++        for id in &deployment.members {
++            let member = self.company.characters.iter().find(|c| c.id == *id)
++                .ok_or(DomainError::UnknownReference)?;
++            if member.availability != Availability::Available {
++                return Err(DomainError::InvalidMembers);
++            }
++        }
++        for id in &deployment.items {
++            let item = self.company.items.iter().find(|i| i.id == *id)
++                .ok_or(DomainError::UnknownReference)?;
++            if matches!(item.owner, Owner::Character(c) if !deployment.members.contains(&c))
++                || matches!(item.location, ItemLocation::Character(c) if !deployment.members.contains(&c))
++            {
++                return Err(DomainError::InvalidReservation);
++            }
++        }
++        Ok(())
++    }
++
++    /// Validate decoded data before installing it as authoritative state.
++    /// This initial schema has only deployment and settlement mutations.
++    pub fn validate(&self) -> Result<(), DomainError> {
++        if self.schema_version != SCHEMA_VERSION {
++            return Err(DomainError::UnsupportedVersion);
++        }
++        self.company.validate()?;
++        if !unique(self.applied.iter().map(|o| o.id))
++            || !unique(self.applied.iter().map(|o| o.deployment))
++        {
++            return Err(DomainError::DuplicateId);
++        }
++        let mut cash = self.initial_cash_pfennigs;
++        let mut elapsed = 0_u64;
++        let mut revision = 0_u64;
++        if cash < 0 { return Err(DomainError::InvalidHistory); }
++        for outcome in &self.applied {
++            revision = revision.checked_add(1).ok_or(DomainError::Overflow)?;
++            if outcome.campaign != self.id || outcome.expected_revision != revision
++                || outcome.members.is_empty()
++                || !unique(outcome.members.iter().map(|m| m.id))
++                || outcome.members.iter().any(|m| !self.company.characters.iter().any(|c| c.id == m.id))
++            {
++                return Err(DomainError::InvalidHistory);
++            }
++            cash = cash.checked_add(outcome.cash_delta_pfennigs).ok_or(DomainError::Overflow)?;
++            if cash < 0 { return Err(DomainError::InvalidHistory); }
++            elapsed = elapsed.checked_add(outcome.elapsed_minutes).ok_or(DomainError::Overflow)?;
++            revision = revision.checked_add(1).ok_or(DomainError::Overflow)?;
++        }
++        // Last recorded availability must agree with the roster.
++        for character in &self.company.characters {
++            if let Some(last) = self.applied.iter().rev()
++                .find_map(|o| o.members.iter().find(|m| m.id == character.id))
++                && last.availability != character.availability
++            {
++                return Err(DomainError::InvalidHistory);
++            }
++        }
++        if let Some(active) = &self.active {
++            self.validate_deployment(active)?;
++            revision = revision.checked_add(1).ok_or(DomainError::Overflow)?;
++        }
++        if self.revision != revision || self.elapsed_minutes != elapsed
++            || self.company.cash_pfennigs != cash
++        {
++            return Err(DomainError::InvalidHistory);
++        }
++        Ok(())
++    }
++
++    pub fn begin_deployment(&mut self, deployment: Deployment) -> Result<(), DomainError> {
++        self.validate()?;
++        if self.active.is_some() {
++            return Err(DomainError::DeploymentConflict);
++        }
++        self.validate_deployment(&deployment)?;
++        let next = self.revision.checked_add(1).ok_or(DomainError::Overflow)?;
++        self.active = Some(deployment);
++        self.revision = next;
++        Ok(())
++    }
++
++    pub fn apply_outcome(&mut self, outcome: MissionOutcome) -> Result<ApplyResult, DomainError> {
++        self.validate()?;
++        if let Some(previous) = self.applied.iter().find(|o| o.id == outcome.id) {
++            return if previous == &outcome {
++                Ok(ApplyResult::AlreadyApplied)
++            } else {
++                Err(DomainError::ConflictingOutcome)
++            };
++        }
++        let active = self.active.as_ref().ok_or(DomainError::StaleOutcome)?;
++        if outcome.campaign != self.id || outcome.deployment != active.id
++            || outcome.mission != active.mission || outcome.expected_revision != self.revision
++        {
++            return Err(DomainError::StaleOutcome);
++        }
++        if outcome.members.len() != active.members.len()
++            || !unique(outcome.members.iter().map(|m| m.id))
++            || outcome.members.iter().any(|m| !active.members.contains(&m.id))
++        {
++            return Err(DomainError::InvalidMembers);
++        }
++        // Stage the entire mutation before replacing authoritative state.
++        let mut next = self.clone();
++        next.company.cash_pfennigs = next.company.cash_pfennigs
++            .checked_add(outcome.cash_delta_pfennigs).ok_or(DomainError::Overflow)?;
++        if next.company.cash_pfennigs < 0 {
++            return Err(DomainError::InsufficientFunds);
++        }
++        next.elapsed_minutes = next.elapsed_minutes.checked_add(outcome.elapsed_minutes)
++            .ok_or(DomainError::Overflow)?;
++        next.revision = next.revision.checked_add(1).ok_or(DomainError::Overflow)?;
++        for result in &outcome.members {
++            let member = next.company.characters.iter_mut().find(|m| m.id == result.id)
++                .ok_or(DomainError::UnknownReference)?;
++            member.availability = result.availability;
++        }
++        next.active = None;
++        next.applied.push(outcome);
++        next.validate()?;
++        *self = next;
++        Ok(ApplyResult::Applied)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn character() -> CharacterState {
++        CharacterState {
++            id: CharacterId::new(1).unwrap(),
++            profile: CharacterProfileId::new(1).unwrap(),
++            availability: Availability::Available,
++        }
++    }
++
++    fn fixture() -> CampaignState {
++        CampaignState::new(CampaignId::new(1).unwrap(),
++            CompanyState::new(1000, vec![character()], vec![])).unwrap()
++    }
++
++    fn deployment() -> Deployment {
++        Deployment {
++            id: DeploymentId::new(1).unwrap(),
++            mission: MissionId::new(1).unwrap(),
++            members: vec![character().id],
++            items: vec![],
++        }
++    }
++
++    fn outcome(state: &CampaignState) -> MissionOutcome {
++        MissionOutcome {
++            id: OutcomeId::new(1).unwrap(),
++            campaign: state.id(),
++            deployment: deployment().id,
++            mission: deployment().mission,
++            expected_revision: state.revision(),
++            elapsed_minutes: 15,
++            cash_delta_pfennigs: 250,
++            members: vec![MemberOutcome { id: character().id, availability: Availability::Available }],
++        }
++    }
++
++    #[test]
++    fn rejects_zero_ids_and_duplicate_people() {
++        assert!(CharacterId::new(0).is_none());
++        assert!(serde_json::from_str::<CharacterId>("0").is_err());
++        assert_eq!(CampaignState::new(CampaignId::new(1).unwrap(),
++            CompanyState::new(1000, vec![character(), character()], vec![])),
++            Err(DomainError::DuplicateId));
++    }
++
++    #[test]
++    fn rejects_missing_item_owner() {
++        let item = ItemState {
++            id: ItemInstanceId::new(1).unwrap(),
++            definition: ItemDefinitionId::new(1).unwrap(),
++            owner: Owner::Character(CharacterId::new(2).unwrap()),
++            location: ItemLocation::CompanyStorage,
++        };
++        assert_eq!(CampaignState::new(CampaignId::new(1).unwrap(),
++            CompanyState::new(1000, vec![character()], vec![item])),
++            Err(DomainError::UnknownReference));
++    }
++
++    #[test]
++    fn settlement_roundtrip_and_replay() {
++        let mut state = fixture();
++        state.begin_deployment(deployment()).unwrap();
++        let result = outcome(&state);
++        assert_eq!(state.apply_outcome(result.clone()), Ok(ApplyResult::Applied));
++        assert_eq!(state.company().cash_pfennigs(), 1250);
++        assert_eq!(state.elapsed_minutes(), 15);
++        let encoded = serde_json::to_string(&state).unwrap();
++        let mut restored: CampaignState = serde_json::from_str(&encoded).unwrap();
++        restored.validate().unwrap();
++        assert_eq!(restored, state);
++        assert_eq!(restored.apply_outcome(result.clone()), Ok(ApplyResult::AlreadyApplied));
++        assert_eq!(restored, state);
++        let mut conflict = result;
++        conflict.cash_delta_pfennigs = 251;
++        assert_eq!(restored.apply_outcome(conflict), Err(DomainError::ConflictingOutcome));
++        assert_eq!(restored, state);
++    }
++
++    #[test]
++    fn stale_and_unaffordable_outcomes_are_atomic() {
++        let mut state = fixture();
++        state.begin_deployment(deployment()).unwrap();
++        let before = state.clone();
++        let mut bad = outcome(&state);
++        bad.expected_revision = 0;
++        assert_eq!(state.apply_outcome(bad), Err(DomainError::StaleOutcome));
++        assert_eq!(state, before);
++        let mut bad = outcome(&state);
++        bad.cash_delta_pfennigs = -1001;
++        assert_eq!(state.apply_outcome(bad), Err(DomainError::InsufficientFunds));
++        assert_eq!(state, before);
++    }
++
++    #[test]
++    fn active_deployment_roundtrip_and_version_guard() {
++        let mut state = fixture();
++        state.begin_deployment(deployment()).unwrap();
++        let encoded = serde_json::to_value(&state).unwrap();
++        let restored: CampaignState = serde_json::from_value(encoded.clone()).unwrap();
++        restored.validate().unwrap();
++        assert_eq!(restored, state);
++        let mut wrong = encoded;
++        wrong["schema_version"] = serde_json::json!(2);
++        let decoded: CampaignState = serde_json::from_value(wrong).unwrap();
++        assert_eq!(decoded.validate(), Err(DomainError::UnsupportedVersion));
++    }
++
++    #[test]
++    fn rejects_duplicate_deployment_and_wrong_members() {
++        let mut state = fixture();
++        state.begin_deployment(deployment()).unwrap();
++        let before = state.clone();
++        assert_eq!(state.begin_deployment(deployment()), Err(DomainError::DeploymentConflict));
++        let mut bad = outcome(&state);
++        bad.members[0].id = CharacterId::new(2).unwrap();
++        assert_eq!(state.apply_outcome(bad), Err(DomainError::InvalidMembers));
++        assert_eq!(state, before);
++    }
++}

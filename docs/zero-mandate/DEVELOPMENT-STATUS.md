@@ -81,9 +81,13 @@ Owner approved period communications and information management. Added [communic
 
 Owner approved a unified historical standard. Added [historical standard](HISTORICAL-STANDARD.md), linked GDD/TDD and staged ZM-040/041. Reviewed MasterPlan v0.9 A.9 and Campaign v0.6 §2 excerpts, and checked Bundesbank, Federal Government, LeMO, Deutsche Bahn and Haus der Geschichte institutional references for limited historical anchors and research directions. Proposed HistoricalProfile workflow, M01 reference priorities and release gates require implementation. No individual audit of all 339 catalog candidates, legal clearance, new assets, source changes, builds, tests or deployment. ZM-001 remains next.
 
+## 2026-12-13 — production transition and ZM-001 candidate
+
+Owner approved transition to implementation. Added [production plan](PRODUCTION-PLAN.md) with all 41 task dependencies and 0.1 acceptance gates. Checked graph uniqueness, reference completeness and acyclicity. Read actual workspace/package manifests, game.rs, M01 mission/checkpoint modules and canonical CH01 excerpts. Prepared [ZM-001 candidate patch](drafts/ZM-001.patch) adding a pure campaign library and six unit-test functions, but it is not applied to executable source: this environment has no cargo/rustc or user's local worktree. It has not been compiled, formatted or tested. Review and apply locally only after baseline checks; no claim that ZM-001 is complete. No deployment or server changes.
+
 ## Current next task
 
-ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.
+ZM-001: inspect local worktree and canonical documents, review the candidate patch in drafts/ZM-001.patch, apply/adapt it and run the checks in PRODUCTION-PLAN.md before publishing executable source. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.
 
 ## Checks and blockers
 
