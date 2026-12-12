@@ -77,6 +77,8 @@ The owner approved smooth locomotion blending, inverse kinematics, terrain-adapt
 
 Each employee has a stable identity, personal dossier, attributes separate from learned skills, individual equipment and inventory, health, fatigue, morale, experience, availability, employment terms and eventually relationships. No rigid class locks; skills develop through practice and training. A 0–100 skill scale is proposed; numerical effects are not final. Personal/company ownership is distinct from item location. Clothing changes should eventually affect the model. Containers: equipped slots, pockets, webbing, backpack, company storage, external loot and vehicle cargo. Validate capacity, mass, size, condition, proximity and access; transfer atomically, never duplicate an item. Base and field UI share the same model. Briefing shows the selected individual's equipment, not a generic group loadout.
 
+See [personnel progression](CHARACTER-PROGRESSION.md) for the proposed 36-skill catalog, separate attributes/condition/qualifications, meaningful experience, training assignments and voluntary career changes. No class locks or reward farming; preserve the six-month campaign and career identity after injury. Numerical bands and progression are provisional.
+
 Recruitment begins with a small set of original candidates, dossier, fixed terms and affordability checks. Later: negotiation, pay periods, premiums, compensation, insurance, independent careers, loyalty and contract termination. Avoid excessive micromanagement.
 
 ## Arsenal and equipment

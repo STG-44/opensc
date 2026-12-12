@@ -56,6 +56,10 @@ See [AI system](AI-SYSTEM.md). Reuse existing perception/hearing/navigation, sta
 
 See [animation system](ANIMATION-SYSTEM.md). Keep existing SMF/BMF adapters and introduce a native versioned skeleton/clip contract with validated garment weights and sockets. Separate pose evaluation from movement authority; bounded IK and blend/LOD evaluation are presentation, while interaction markers dispatch validated idempotent commands. Persist meaningful action phase and stable references, not runtime bone handles. Measure skinning and pose cost before expanding the asset library.
 
+## Character progression integration
+
+See [personnel progression](CHARACTER-PROGRESSION.md). Use stable skill/qualification/role definitions and validated experience/training events within existing campaign state. Separate base competence, current condition and effective capability; qualification is not implied by a numeric skill. Reserve participant time and ledger funds atomically; apply completion and career events once. Keep legacy profile/skill behavior isolated and validate schema migrations. Personnel views read the authoritative state.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.
