@@ -57,6 +57,10 @@ The owner approved a common physics direction for characters, interactive object
 
 The owner approved 3D spatial audio, headphone and multichannel support subject to device validation, distinct vehicle/footstep sounds, acoustic environment, weather, civilian soundscape, dynamic original music and NPC hearing integration. See [audio system](AUDIO-SYSTEM.md). Audio presentation and AI hearing are separate consumers of shared abstract sound events; player volume never changes NPC awareness. Preserve peaceful CH01 and existing legacy audio. Exact backend, channel support, assets and budgets require testing.
 
+## World and scenario editor
+
+The owner approved a dedicated World Editor for terrain, roads, buildings/interiors, vegetation, NPCs, vehicles, weather, interaction, dialogue, objectives and scenario preview/validation. See [world editor](WORLD-EDITOR.md). Reuse a single authored map across multiple scenario visits and preserve campaign deltas separately. Internal production tooling first; eventual public data-only modding is a goal, not a release promise. Begin with existing M01 data and a minimal editor rather than delaying the playable vertical slice for a complete toolset.
+
 ## Personnel and inventory
 
 Each employee has a stable identity, personal dossier, attributes separate from learned skills, individual equipment and inventory, health, fatigue, morale, experience, availability, employment terms and eventually relationships. No rigid class locks; skills develop through practice and training. A 0–100 skill scale is proposed; numerical effects are not final. Personal/company ownership is distinct from item location. Clothing changes should eventually affect the model. Containers: equipped slots, pockets, webbing, backpack, company storage, external loot and vehicle cargo. Validate capacity, mass, size, condition, proximity and access; transfer atomically, never duplicate an item. Base and field UI share the same model. Briefing shows the selected individual's equipment, not a generic group loadout.

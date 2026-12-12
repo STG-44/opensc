@@ -40,6 +40,10 @@ See [physics system](PHYSICS-SYSTEM.md). Establish a common scene-query and fixe
 
 See [audio system](AUDIO-SYSTEM.md). Build on existing procedural weather audio and legacy hearing. Use data-driven emitters, listener modes, bus preferences, stable consequential sound events and bounded playback/geometry queries; keep gameplay hearing independent of device/mixer settings. Reconstruct loops from scene state, not audio handles. Audit backend/platform compatibility before promising spatial or multichannel features. Preserve legacy regression tests and measure actual output routing, performance and device fallback.
 
+## World editor integration
+
+See [world editor](WORLD-EDITOR.md). Share versioned map/scenario definitions, stable IDs and validation between editor, CLI and game runtime. Keep authoring baseline, scenario overrides and persistent district deltas separate. Preserve M01 coordinate conversion and save migration. Use isolated scratch playtests, atomic authoring saves, reversible edits, explicit migrations, reproducible builds and rights-aware asset manifests. Evaluate UI/dependency choices before implementation. Public mod packages are data-only by default and require separate compatibility and security validation.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.
