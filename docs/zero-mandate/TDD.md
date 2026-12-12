@@ -28,6 +28,10 @@ See [living world](LIVING-WORLD.md) for the proposed stable-ID district and NPC 
 
 See [world interaction](WORLD-INTERACTION.md) for proposed stable object/component IDs, sparse district deltas, event-based damage/repair, synchronized visual/collision/navigation state and bounded physics. Reuse current gate/fence and navigation systems where practical. Integrate object inventory, ownership, service and repair state with the authoritative campaign and district records. No per-fragment persistent physics or uncontrolled full-map rebuilds; measure performance before expansion.
 
+## Dialogue integration
+
+See [dialogue system](DIALOGUE-SYSTEM.md). Use data-driven localized node graphs, side-effect-free conditions and typed validated commands; stable conversation, fact, offer and agreement IDs; meaningful journal history and idempotent effects. Reuse canonical relationship, evidence, campaign, inventory and ledger systems. Validate graph references and required story alternatives. No network or generative AI dependency for dialogue.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.

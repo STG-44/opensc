@@ -29,6 +29,10 @@ Owner approved independent NPC routines, professions, property, social links, re
 
 Owner approved interactive and destructible surroundings. Added [world interaction design](WORLD-INTERACTION.md), updated GDD/TDD and staged ZM-014/015. Reviewed campaign v0.6 persistence and first-demo constraints and current tactical systems notes on scenery/gates/navigation. Detailed damage model, budgets, object coverage and implementation sequence are proposed, not verified code. No build, tests, asset creation or deployment. ZM-001 remains next.
 
+## 2026-12-13 — dialogue and negotiation design update
+
+Owner approved dialogue and NPC interaction direction. Added [dialogue design](DIALOGUE-SYSTEM.md), linked GDD/TDD and staged ZM-016/017. Cross-checked campaign v0.6 relationship principles, Otto example, mandatory information fallback and canonical VIC break. Proposed graph model, UI, negotiation lifecycle and skills require implementation/scenario review. No new canonical scripts, executable changes, assets, tests or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.

@@ -45,6 +45,10 @@ The owner approved independent civilian routines, professions, personal property
 
 The owner approved meaningful interaction with buildings, furniture, doors, windows, lighting, service infrastructure, vehicles, vegetation and physical objects. See [world interaction](WORLD-INTERACTION.md). Use consistent object affordances, authored damage and repair states, persistent district deltas and ownership/relationship consequences. Not every prop or building requires full physical destruction. Preserve peaceful CH01 and provide scenario fallbacks when meaningful objects become unavailable. Expand physical detail only after a tested vertical slice.
 
+## Dialogue, negotiation and social interaction
+
+The owner approved contextual conversations, negotiation and NPC interaction. See [dialogue system](DIALOGUE-SYSTEM.md) for authored branching topics, knowledge provenance, individual/faction relationships, voluntary assistance, team and service dialogue, and explicit contract terms. NPCs may decline or lack information; personal trust is not organizational authority. Preserve mandatory story alternatives and canonical plot, and prevent repeated choices from duplicating consequences. Exact dialogue, skill effects and presentation details remain subject to scenario review.
+
 ## Personnel and inventory
 
 Each employee has a stable identity, personal dossier, attributes separate from learned skills, individual equipment and inventory, health, fatigue, morale, experience, availability, employment terms and eventually relationships. No rigid class locks; skills develop through practice and training. A 0–100 skill scale is proposed; numerical effects are not final. Personal/company ownership is distinct from item location. Clothing changes should eventually affect the model. Containers: equipped slots, pockets, webbing, backpack, company storage, external loot and vehicle cargo. Validate capacity, mass, size, condition, proximity and access; transfer atomically, never duplicate an item. Base and field UI share the same model. Briefing shows the selected individual's equipment, not a generic group loadout.
