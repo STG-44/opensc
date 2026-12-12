@@ -111,6 +111,10 @@ A medical VW T3 conversion is an approved game mechanic: at equal injury and jou
 
 The owner approved a persistent transport network linking the existing 16 districts. See [logistics system](LOGISTICS-SYSTEM.md). Road journeys, appropriate external rail/sea services, personnel trips, supplier shipments, fuel/time, vehicle recovery and regional markets use the same calendar, ledger and unique asset locations. Preserve canonical dates, local tactical travel and persistent district state; no continuous 3D map of Germany. Exact connections, services and historical schedules need review. Begin with a small M01–M03 graph fixture, not mass map production.
 
+## Communications and information
+
+The owner approved period-appropriate radios, telephone, fax, correspondence, paper maps, document archives, message logs and headquarters analysis. See [communications system](COMMUNICATIONS-SYSTEM.md). Information has provenance, recipients, uncertainty and delivery state; no universal NPC knowledge, modern smartphones, satellite internet or GPS tracking. Use existing dialogue, evidence, inventory and logistics systems, with abstract contact availability and ordinary automated tasks. Preserve CH01 and essential story alternatives. Exact period equipment and services need review.
+
 ## UI and debrief
 
 See [concept index](concepts/README.md). Tactical camera from above at an angle, freely rotatable/tiltable/zoomable. Bottom-left minimap, scalable horizontal roster with groups/scroll, compact contextual commands, collapsible tasks and journal. No permanent weapon/ammo panel: use individual inventory. Do not reveal undiscovered entities. Field inventory overlays scene with one roster, individual containers, nearby accessible person or external storage, weight and condition. Active pause and direct control remain. Test 2, 8 and 12+ characters (not canonical CH01 squad counts).

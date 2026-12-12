@@ -73,6 +73,10 @@ Owner approved food, hydration, sleep, hygiene, rest, thermal comfort, psycholog
 
 Owner approved connecting the 16 districts through persistent strategic travel and logistics. Added [logistics design](LOGISTICS-SYSTEM.md), linked GDD/TDD and staged ZM-036/037. Reviewed current roadmap/economy and campaign/MasterPlan map-scale excerpts. Proposed graph, transit state, reservations, shipments, fuel/time, regional services and recovery share existing domain authorities. Exact geography, era-specific routes/schedules, prices and transport availability remain open; no code, assets, tests or deployment. ZM-001 remains next.
 
+## 2026-12-13 — communications design update
+
+Owner approved period communications and information management. Added [communications design](COMMUNICATIONS-SYSTEM.md), linked GDD/TDD and staged ZM-038/039. Reviewed dialogue/equipment definitions and MissionDesign v0.3 CH01 document/report excerpts. Proposed abstract channel availability, per-recipient delivery, provenance, correspondence and analysis share existing knowledge/inventory/calendar authorities; historical equipment and services, UI and tuning remain open. No source changes, assets, builds, tests or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.

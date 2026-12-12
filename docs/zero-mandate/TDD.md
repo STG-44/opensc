@@ -72,6 +72,10 @@ See [character needs](CHARACTER-NEEDS.md). Use bounded condition records, activi
 
 See [logistics system](LOGISTICS-SYSTEM.md). Use versioned authored graph definitions, explicit transit locations, stable travel/shipment/reservation IDs and bounded route queries. Revalidate estimates before committing people, vehicles, cargo, funds and service capacity. Calendar events advance journeys and atomically reconcile arrival, costs and resource state once. Reuse inventory, condition, medical and ledger authorities; no duplicate locations or per-frame distant travel. Preserve canonical mission transitions, M01 revisit and legacy checkpoints.
 
+## Communications integration
+
+See [communications system](COMMUNICATIONS-SYSTEM.md). Use stable message/document/receipt IDs, per-recipient delivery state and knowledge provenance. Reuse existing fact, journal, inventory, calendar, agreement and ledger authorities. Apply validated receipt and analysis effects once; no omniscient state, duplicate items or actual RF/network dependency. Bounded event queues and explicit delivery failure preserve save compatibility, player control and authored alternatives.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.
