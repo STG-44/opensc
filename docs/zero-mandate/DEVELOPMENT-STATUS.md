@@ -37,6 +37,10 @@ Owner approved dialogue and NPC interaction direction. Added [dialogue design](D
 
 Owner approved a shared game physics direction. Added [physics design](PHYSICS-SYSTEM.md), linked GDD/TDD and staged ZM-018/019. Read engine workspace manifest, combat.rs, vehicle.rs, obstacles.rs and tactical systems documentation; existing combat/vehicle behavior is prototype/kinematic and training-scoped. Proposed fixed-step interface, fictional material effects, vehicle/weather interaction, water and pose behavior require tests and solver evaluation. No executable changes, dependencies, benchmarks, builds, tests or deployment. ZM-001 remains next.
 
+## 2026-12-13 — audio design update
+
+Owner approved spatial audio, headphone/multichannel direction, vehicle and surface sounds, environmental acoustics, weather/civilian ambience, adaptive music and NPC hearing integration. Added [audio design](AUDIO-SYSTEM.md), linked GDD/TDD and staged ZM-020/021. Read environment/audio.rs, hearing.rs, engine crate manifest and weather/tactical documentation; current procedural weather audio and legacy hearing are not a complete spatial sound engine. No source changes, backend selection, recordings, tests, device validation, benchmarks or deployment. ZM-001 remains next.
+
 ## Current next task
 
 ZM-001: read local MasterPlan and current workspace; define minimal stable-ID campaign model with validation and tests. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.

@@ -53,6 +53,10 @@ The owner approved contextual conversations, negotiation and NPC interaction. Se
 
 The owner approved a common physics direction for characters, interactive objects, vehicles, fictional projectile/material effects, weather-dependent surfaces, water and ragdoll. See [physics system](PHYSICS-SYSTEM.md). Use coherent collision, navigation and damage events, staged vehicle dynamics and bounded simulation. Preserve current legacy mechanics, the peaceful first chapter and existing performance targets. Exact tuning and solver selection require prototype testing.
 
+## Spatial audio and soundscape
+
+The owner approved 3D spatial audio, headphone and multichannel support subject to device validation, distinct vehicle/footstep sounds, acoustic environment, weather, civilian soundscape, dynamic original music and NPC hearing integration. See [audio system](AUDIO-SYSTEM.md). Audio presentation and AI hearing are separate consumers of shared abstract sound events; player volume never changes NPC awareness. Preserve peaceful CH01 and existing legacy audio. Exact backend, channel support, assets and budgets require testing.
+
 ## Personnel and inventory
 
 Each employee has a stable identity, personal dossier, attributes separate from learned skills, individual equipment and inventory, health, fatigue, morale, experience, availability, employment terms and eventually relationships. No rigid class locks; skills develop through practice and training. A 0–100 skill scale is proposed; numerical effects are not final. Personal/company ownership is distinct from item location. Clothing changes should eventually affect the model. Containers: equipped slots, pockets, webbing, backpack, company storage, external loot and vehicle cargo. Validate capacity, mass, size, condition, proximity and access; transfer atomically, never duplicate an item. Base and field UI share the same model. Briefing shows the selected individual's equipment, not a generic group loadout.

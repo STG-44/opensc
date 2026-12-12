@@ -36,6 +36,10 @@ See [dialogue system](DIALOGUE-SYSTEM.md). Use data-driven localized node graphs
 
 See [physics system](PHYSICS-SYSTEM.md). Establish a common scene-query and fixed-step interface before changing existing controllers. Use stable IDs and coherent contact/damage/repair events, bounded runtime bodies, shared material/surface profiles and explicit state authority. Keep simulation separate from rendering and persistent campaign data. Audit dependency compatibility before selecting a solver; do not add one solely for design. Validate legacy regressions and synthetic fixtures, with measured performance.
 
+## Audio integration
+
+See [audio system](AUDIO-SYSTEM.md). Build on existing procedural weather audio and legacy hearing. Use data-driven emitters, listener modes, bus preferences, stable consequential sound events and bounded playback/geometry queries; keep gameplay hearing independent of device/mixer settings. Reconstruct loops from scene state, not audio handles. Audit backend/platform compatibility before promising spatial or multichannel features. Preserve legacy regression tests and measure actual output routing, performance and device fallback.
+
 ## Presentation
 
 Use real Bevy UI components, localized text and authored icons; do not use screenshot as interactive background. Default 16:9, test 1280x720, 1920x1080 and 21:9; preserve existing localization and use Russian/English for new content first. Scalable roster selection, no constant weapon panel, one roster in field inventory, no hidden-enemy information. Connect views to validated commands. Start with simple 2D screens; cinematic 3D previews are not a prerequisite for the vertical slice.
