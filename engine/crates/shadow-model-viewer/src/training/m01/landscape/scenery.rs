@@ -5,29 +5,99 @@ const WOOD: u32 = 0x59392b;
 const OAK: u32 = 0x966944;
 const STONE: u32 = 0x787468;
 
-impl Batch {
-    fn gable(&mut self, eaves: Vec3, size: Vec3, rise: f32, plaster: Vec3, tile: Vec3) {
-        let x = Vec3::X * (size.x * 0.5 + 0.48);
-        let z = Vec3::Z * (size.z * 0.5 + 0.52);
-        let ridge = eaves + Vec3::Y * rise;
-        for side in [-1., 1.] {
-            let end = Vec3::X * (side * size.x * 0.5);
-            self.face([eaves + end - z, eaves + end + z, ridge + end], plaster);
-            let low = eaves + z * side;
-            let rows = (size.z * 1.6).ceil() as u32;
-            for i in 0..rows {
-                let a = low.lerp(ridge, i as f32 / rows as f32);
-                let b = low.lerp(ridge, (i + 1) as f32 / rows as f32);
-                self.face(
-                    [a - x * side, a + x * side, b + x * side, b - x * side],
-                    tile * (0.87 + unit(i + 27) * 0.23),
-                );
-            }
-            self.solid(low, Vec3::new(x.x * 2., 0.18, 0.13), rgb(WOOD));
+// Rendering and rain shelter use the same eaves, ridge and hipped ends.
+struct Roof {
+    eaves: Vec3,
+    ridge: Vec3,
+    run: Vec3,
+    span: Vec3,
+    top: Vec3,
+}
+impl Roof {
+    fn new(b: &Building) -> Self {
+        use houses::Facade::*;
+        let (axis, pitch, hip) = match b.facade {
+            Some(StoneAndTimber) => (Vec3::Z, 0.46, 0.),
+            Some(Fieldstone) => (Vec3::X, 0.52, 0.),
+            Some(Brick) => (Vec3::X, 0.41, 2.55),
+            Some(Limewash) => (Vec3::X, 0.34, 3.7),
+            _ => (Vec3::X, 0.39, 0.),
+        };
+        let across = axis.cross(Vec3::Y);
+        let length = axis.dot(b.size) * 0.5 + 0.48;
+        let width = across.abs().dot(b.size);
+        let rise = match b.kind {
+            Kind::Stop => 0.55,
+            Kind::Garage | Kind::Workshop | Kind::Boathouse => 1.2,
+            _ => width * pitch,
+        };
+        let eaves = b.base + Vec3::Y * b.size.y;
+        Self {
+            eaves,
+            ridge: eaves + Vec3::Y * rise,
+            run: axis * length,
+            span: across * (width * 0.5 + 0.52),
+            top: axis * (length - hip),
         }
-        self.solid(ridge, Vec3::new(x.x * 2. + 0.18, 0.19, 0.24), tile * 1.13);
     }
 
+    fn edges(&self, sign: f32) -> [Vec3; 4] {
+        let low = self.eaves + self.span * sign;
+        [
+            low - self.run * sign,
+            low + self.run * sign,
+            self.ridge + self.top * sign,
+            self.ridge - self.top * sign,
+        ]
+    }
+
+    fn end(&self, sign: f32) -> [Vec3; 3] {
+        let foot = self.eaves + self.run * sign;
+        [
+            foot + self.span * sign,
+            foot - self.span * sign,
+            self.ridge + self.top * sign,
+        ]
+    }
+
+    fn draw(&self, batch: &mut Batch, gable: Vec3, tile: Vec3) {
+        let axis = self.run.normalize();
+        let rows = (self.span.length() * 3.).ceil() as u32;
+        for sign in [-1., 1.] {
+            let [a, b, c, d] = self.edges(sign);
+            let mut last = (a, b);
+            for i in 1..=rows {
+                let t = i as f32 / rows as f32;
+                let next = (a.lerp(d, t), b.lerp(c, t));
+                batch.face(
+                    [last.0, last.1, next.1, next.0],
+                    tile * (0.87 + unit(i + 26) * 0.23),
+                );
+                last = next;
+            }
+            let trim = Vec3::new(0.13, 0.18, 0.13);
+            batch.solid((a + b) * 0.5, self.run.abs() * 2. + trim, rgb(WOOD));
+            let end = self.end(sign);
+            if self.run == self.top {
+                batch.face(end.map(|p| p - axis * sign * 0.48), gable);
+            } else {
+                batch.face(end, tile * 0.95);
+                batch.solid(
+                    (end[0] + end[1]) * 0.5,
+                    self.span.abs() * 2. + trim,
+                    rgb(WOOD),
+                );
+            }
+        }
+        batch.solid(
+            self.ridge,
+            self.top.abs() * 2. + Vec3::new(0.21, 0.19, 0.21),
+            tile * 1.13,
+        );
+    }
+}
+
+impl Batch {
     fn window(&mut self, glass: &mut Self, centre: Vec3, across: Vec3, outward: Vec3, lit: bool) {
         let panel = |batch: &mut Self, x: f32, y: f32, depth: f32, w: f32, h: f32, colour: Vec3| {
             batch.solid(
@@ -59,7 +129,14 @@ impl Batch {
             kind,
             base: p,
             size: s,
+            facade,
         } = *b;
+        let cap = Roof::new(b);
+        if let Some(style) = facade {
+            let (gable, tile) = style.draw(b, index, self, glass, cap.ridge);
+            cap.draw(self, gable, tile);
+            return;
+        }
         let utility = matches!(kind, Kind::Garage | Kind::Workshop | Kind::Boathouse);
         let timber = matches!(kind, Kind::Shed | Kind::Boathouse | Kind::Stop);
         let paint = rgb(if timber {
@@ -104,12 +181,11 @@ impl Batch {
                 Vec3::new(0.61, 0.81, 0.08),
                 rgb(0xe8ddba),
             );
-            self.gable(p + s.y * Vec3::Y, s, 0.55, paint, roof);
+            cap.draw(self, paint, roof);
             return;
         }
         self.solid(wall, s, paint);
-        let rise = b.rise();
-        self.gable(p + s.y * Vec3::Y, s, rise, paint, roof);
+        cap.draw(self, paint, roof);
         for sign in [-1., 1.] {
             for end in [-1., 1.] {
                 self.solid(
@@ -188,7 +264,7 @@ impl Batch {
             }
         }
         if !utility && !timber {
-            let chimney = p + Vec3::new(s.x * 0.28, s.y + rise, 0.76);
+            let chimney = cap.ridge + Vec3::new(s.x * 0.28, 0., 0.76);
             self.solid(chimney, Vec3::new(0.83, 2.15, 0.76), rgb(0x895037));
             self.solid(chimney + Vec3::Y, Vec3::new(1., 0.2, 0.9), rgb(STONE));
         }
@@ -314,7 +390,8 @@ pub(super) fn spawn(
     }
     waterfront(&mut village, grid, world.water);
     yard(&mut village, &mut glass, grid, world.water, commands);
-    let roads = super::roads::build(world, grid, &mut village);
+    let mut roads = super::roads::build(world, grid, &mut village);
+    super::yards::draw(world, grid, &mut village, &mut roads, &mut glass, commands);
     let warm = materials.add(warm_glass());
     commands.spawn((
         Name::new("Waldbrück windows"),
@@ -343,29 +420,16 @@ fn warm_glass() -> StandardMaterial {
     }
 }
 
-impl Building {
-    fn rise(&self) -> f32 {
-        if self.kind == Kind::Stop {
-            0.55
-        } else if matches!(self.kind, Kind::Garage | Kind::Workshop | Kind::Boathouse) {
-            1.2
-        } else {
-            self.size.z * 0.39
-        }
-    }
-}
 impl Landscape {
     pub(in crate::training::m01) fn add_roofs(&self, triangles: &mut Vec<[Vec3; 3]>) {
         for b in &self.buildings {
-            let centre = b.base + Vec3::Y * b.size.y;
-            let ridge = centre + Vec3::Y * b.rise();
-            let x = Vec3::X * (b.size.x * 0.5 + 0.48);
+            let roof = Roof::new(b);
             for sign in [-1., 1.] {
-                let edge = centre + Vec3::Z * sign * (b.size.z * 0.5 + 0.52);
-                triangles.extend([
-                    [edge - x, edge + x, ridge + x],
-                    [edge - x, ridge + x, ridge - x],
-                ]);
+                let [a, b, c, d] = roof.edges(sign);
+                triangles.extend([[a, b, c], [a, c, d]]);
+                if roof.top != roof.run {
+                    triangles.push(roof.end(sign));
+                }
             }
             if b.kind == Kind::Church {
                 let tower = b.base + Vec3::X * 4.;
@@ -684,4 +748,59 @@ fn service_van(batch: &mut Batch, p: Vec3) {
         Vec3::new(0.07, 0.29, 0.83),
         trim,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::{WORLD_TERRAIN, decode};
+    use super::*;
+    use houses::Facade::*;
+
+    #[test]
+    fn cottage_roofs_shelter_both_gables_and_hips() {
+        let (mut grid, _) = decode(WORLD_TERRAIN).unwrap();
+        let site = Blockout::world(&mut grid).unwrap();
+        let world = site.landscape.as_ref().unwrap();
+        let mut shelter = Vec::new();
+        world.add_roofs(&mut shelter);
+        for (style, count) in [
+            (Fieldstone, 6),
+            (StoneAndTimber, 6),
+            (Brick, 4),
+            (Limewash, 4),
+            (Fachwerk, 5),
+        ] {
+            let homes: Vec<_> = world
+                .buildings
+                .iter()
+                .filter(|b| b.facade == Some(style))
+                .collect();
+            assert_eq!(homes.len(), count);
+            for home in homes {
+                let roof = Roof::new(home);
+                assert_eq!(roof.top != roof.run, matches!(style, Brick | Limewash));
+                let mut mesh = Batch::default();
+                roof.draw(&mut mesh, Vec3::ONE, Vec3::ONE);
+                let covered = shelter
+                    .iter()
+                    .filter(|tri| {
+                        tri.iter().all(|p| {
+                            let d = (*p - roof.eaves).xz().abs();
+                            d.x < 6. && d.y < 5.
+                        })
+                    })
+                    .map(|tri| {
+                        let [a, b, c] = *tri;
+                        let area = (b - a).cross(c - a).y * 0.5;
+                        assert!(area > 0.);
+                        for p in tri {
+                            assert!(mesh.positions.contains(&p.to_array()));
+                        }
+                        area
+                    })
+                    .sum::<f32>();
+                assert!((covered - 4. * roof.run.length() * roof.span.length()).abs() < 0.02);
+            }
+        }
+    }
 }

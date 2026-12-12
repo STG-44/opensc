@@ -9,9 +9,73 @@ local game installation when there is room at the spawn.
 
 The headquarters remains the accessible interior. The 51 additional buildings
 include 26 homes, three boathouses, two stops, a church, a clinic, a shop,
-an inn and service buildings. They are exterior studies. The van, landing
-and skiff are set dressing. The waterline still stops movement. Review the
-map layout and reference views with the owner before detailed asset production.
+an inn and service buildings. They are exterior studies. The parked cars,
+van, landing and skiff are set dressing. The waterline still stops movement.
+
+### From the headquarters to Waldbrück
+
+Follow the approach east, then turn southeast along the asphalt road.
+The main junction at 2118 east, 2212 north is about 455 m from the
+headquarters by road. The local terrain is based on real elevation surveys.
+The town, buildings, roads, planted forest and shoreline dressing are fictional.
+
+All 26 homes and nine civic or service buildings have a path or driveway
+from the road to the front step. The lake house has open access. The other
+25 homes have a garden fence or hedge with an open entrance. Street lamps,
+produce stands, fences and parked vehicles have collision footprints.
+The clinic has a green canopy and the shop a striped red canopy. Try
+`--camera-orbit 2150,80,-2220,0.57,0.59,60` with `--time-of-day 14` and
+`--time-of-day 21` to compare the high street in daylight and at night.
+
+### Old village and parking
+
+The lake house keeps its original exterior. The other 25 homes include six
+low fieldstone houses, six with masonry below a timber frame, four red brick
+houses, four limewashed houses and five timber-framed houses. The mixed
+construction draws on the [Südharz heritage register, p. 13](https://gemeinde-suedharz.de/wp-content/uploads/2019-07-Gemeinde-S%C3%BCdharz-Fl%C3%A4chennutzungsplan-05-Anlage03-Denkmalverzeichnis.pdf#page=13).
+The mix and locations are art direction for a fictional settlement. Compare
+the fieldstone house at `2158,80,-2223,0.53,0.35,26` with the shop and
+gable-fronted house at `2094,73,-2223,0.38,0.47,40`.
+
+Five static cars occupy parallel bays on the right in their direction of
+travel, following the convention in [section 23(2) of the amended East German traffic rules](https://www.gvoon.de/gesetzblatt-gbl-ddr-teil-1-1986/seite-418-446160.html).
+Three bays have a footway behind them. The other two connect directly to
+the shoulder. The service van in the headquarters yard is separate.
+
+### Prototype reference register
+
+Scope is M01 in the eastern Harz in October 1990. Sources checked on 2026-12-13.
+The [federal transport ministry's account of the transition, p. 73](https://www.bmv.de/SharedDocs/DE/Anlage/Gesetze/Gesetze-19/viertes-gesetz-aenderung-strassenverkehrsgesetz-und-strassenverkehrsrechtliche-vorschriften.pdf?__blob=publicationFile#page=73)
+explains why the amended eastern traffic rule above still matters in October.
+The evidence supports the following limited claims.
+
+| Source module and variant | Review status | Scope and outstanding review |
+| --- | --- | --- |
+| `landscape.json` sites, roads and gardens | Fictional | Original village layout on survey terrain. No historical address or lot boundaries inferred. |
+| `houses.rs` stone-and-timber, fachwerk | Plausible | The Südharz register documents a masonry ground floor under timber framing and [timber houses over stone plinths](https://gemeinde-suedharz.de/wp-content/uploads/2019-07-Gemeinde-S%C3%BCdharz-Fl%C3%A4chennutzungsplan-05-Anlage03-Denkmalverzeichnis.pdf#page=63). Dimensions, windows and finishes remain illustrative. |
+| `houses.rs` fieldstone, brick, limewash | Pending | Original prototypes. Verify complete wall and roof combinations against dated local examples. |
+| `parking.rs` bay orientation | Plausible | Right-hand parallel alignment follows the period rule. Bay construction, dimensions and density are authored. |
+| `parking.rs` saloon and estate, `yards.rs` street furniture | Pending | Unbranded stand-ins. Model years, local availability, trim, lamps, street surfaces and shop details need review. |
+
+All new shapes use original procedural geometry, with no imported photos,
+plates, badges or external meshes. Production dates are unknown. No rights
+or naming clearance is claimed. Keep these variants internal pending review
+under the [historical standard](../../docs/zero-mandate/HISTORICAL-STANDARD.md).
+
+### Authoring the layout
+
+Each `frontages` entry in `landscape.json` references a `site` from the
+building list. Set `street` to a point within 2 m of an existing road.
+The loader projects this point onto the centreline, chooses the facing
+door and reserves the approach before planting trees. Each cottage
+requires a `facade` of `fieldstone`, `stone-and-timber`, `brick`, `limewash`
+or `fachwerk`. The facade determines the wall height, roof geometry and
+window placement without changing the footprint. Rendering and precipitation
+use the same roof geometry. The `style` of the entrance can be
+`open`, `timber`, `garden`, `hedge`, `paved` or `drive`. An optional
+`terrace_height` sets the finished pad elevation in local metres above
+the terrain origin. Three steep sites use this adjustment. After editing,
+run the landscape tests to check door access, fences and road clearance.
 
 OpenSC generates its village modules, forest silhouettes, shoreline props,
 ground colours and ripple maps at runtime. These shapes and materials
@@ -25,8 +89,8 @@ for details about rendering and streaming.
 
 On load, old checkpoints translate soldiers, orders, formation trails and
 the camera together. The loader validates the result against the current
-map, including obstacles. A save that places a soldier inside a new obstacle
-can fail validation. Keep a copy of the original when testing migration.
+map, including changes in elevation and obstacles. A save that places a
+soldier inside a new obstacle can fail validation. Keep a copy of the original when testing migration.
 
 ## Prepare the terrain
 

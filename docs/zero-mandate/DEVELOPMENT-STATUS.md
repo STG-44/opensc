@@ -85,11 +85,40 @@ Owner approved a unified historical standard. Added [historical standard](HISTOR
 
 Owner approved transition to implementation. Added [production plan](PRODUCTION-PLAN.md) with all 41 task dependencies and 0.1 acceptance gates. Checked graph uniqueness, reference completeness and acyclicity. Read actual workspace/package manifests, game.rs, M01 mission/checkpoint modules and canonical CH01 excerpts. Prepared [ZM-001 candidate patch](drafts/ZM-001.patch) adding a pure campaign library and six unit-test functions, but it is not applied to executable source: this environment has no cargo/rustc or user's local worktree. It has not been compiled, formatted or tested. Review and apply locally only after baseline checks; no claim that ZM-001 is complete. No deployment or server changes.
 
+## 2026-12-13 — M01 / ART01 village exterior playtest on main
+
+The owner requested different homes and a review of parked cars. This work
+started on 76b8092 and was reconciled with the documentation at 5a495e1.
+All 51 existing sites and road centrelines are unchanged. The 25 cottages
+now use five facade and roof variants. All 26 homes and nine service or
+civic buildings have an approach from the road. Three building terraces
+and five roadside bays use local grading. The main street has paths behind
+the parking bays, shop and clinic details and lamps. The [playtest guide](../../engine/docs/M01-TERRAIN-PLAYTEST.md)
+records the limited historical evidence and pending variants.
+
+Local checks on macOS using the transfer toolchain from `engine/` passed.
+
+- `cargo fmt --all --check`, `cargo test --workspace --locked` (766 passed),
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` and
+  `cargo build --locked -p shadow-model-viewer --bin shadow-game`.
+- Checked the projected roof area and shelter triangles, travel direction,
+  crossfall, passage on each side of the five cars, garden boundaries and
+  routes through the gates to all 35 front steps.
+- Reviewed Low daytime and evening renders on Mac. Replayed both Otto
+  branches and the revisit, loaded and re-saved five older checkpoints,
+  and compared the unchanged legacy training scene report byte for byte.
+
+Only HQ has an accessible interior. Cars are scenery. Old positions inside
+new obstacles can fail save validation. The historical register is preliminary.
+No fleet selection, full HistoricalProfile validator, performance benchmark,
+new campaign library, server update or public binary release is included.
+ZM-001 remains next. The draft passed `git apply --check` only.
+
 ## Current next task
 
 ZM-001: inspect local worktree and canonical documents, review the candidate patch in drafts/ZM-001.patch, apply/adapt it and run the checks in PRODUCTION-PLAN.md before publishing executable source. Preserve any work already underway; reconcile this status with actual local changes before coding. Do not assume a previous chat completed ZM-001. No domain implementation has been published by this handoff.
 
-## Checks and blockers
+## Checks and blockers at the original design handoff
 
 Read remote tree, AGENTS.md, engine manifests and selected source/docs; reviewed owner-held GDD/TDD v0.2. No build, tests or native execution performed for this docs-only handoff. Local worktree/unpushed changes and full MasterPlan/MissionDesign were not inspected. Original resource dependencies, final company name and trademark clearance, gameplay balance and historical details remain open. Full Russian GDD/TDD and all PNG mockups are in the separate owner-held archive, not in this repository. Other sessions should obtain those files when detailed comparison is necessary.
 

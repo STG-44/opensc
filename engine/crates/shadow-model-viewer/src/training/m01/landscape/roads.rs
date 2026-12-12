@@ -21,7 +21,13 @@ fn clip(input: &[Vec2], normal: Vec2, limit: f32) -> Vec<Vec2> {
     output
 }
 
-fn project(batch: &mut Batch, grid: &TerrainGrid, corners: [Vec2; 4], color: Vec3, lift: f32) {
+pub(super) fn project(
+    batch: &mut Batch,
+    grid: &TerrainGrid,
+    corners: [Vec2; 4],
+    color: Vec3,
+    lift: f32,
+) {
     let low = (corners.into_iter().fold(Vec2::splat(SIZE), Vec2::min) / 4.).as_uvec2();
     let high = (corners.into_iter().fold(Vec2::ZERO, Vec2::max) / 4.).as_uvec2();
     for y in low.y..=high.y {
@@ -86,7 +92,12 @@ pub(super) fn build(world: &Landscape, grid: &TerrainGrid, posts: &mut Batch) ->
                         );
                     }
                 }
-                if matches!(road.surface, Surface::Asphalt) && j % 8 == 3 {
+                if matches!(road.surface, Surface::Asphalt)
+                    && j % 8 == 3
+                    && !(2050. ..2240.).contains(&p.x)
+                    && world.yards.iter().all(|yard| yard.path[2].distance(p) > 5.)
+                    && world.parking.iter().all(|bay| bay.centre.distance(p) > 7.)
+                {
                     for location in [ground(grid, row[0]), ground(grid, row[3])] {
                         posts.solid(
                             location + Vec3::Y * 0.42,

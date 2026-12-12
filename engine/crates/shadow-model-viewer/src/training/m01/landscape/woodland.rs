@@ -28,6 +28,22 @@ impl Landscape {
         for road in &self.roads {
             exclude(&road.points, road.surface.width() / 2. + 2.4);
         }
+        for yard in &self.yards {
+            exclude(&yard.path, yard.half_width() + 1.6);
+            if yard.enclosed() {
+                exclude(
+                    &[
+                        yard.path[0],
+                        yard.path[0] + (yard.path[0] - yard.path[1]).normalize() * 7.,
+                    ],
+                    7.5,
+                );
+            }
+        }
+        for bay in &self.parking {
+            let extent = bay.heading * 4.;
+            exclude(&[bay.centre - extent, bay.centre + extent], 4.);
+        }
         for (index, segments) in lanes.iter().enumerate() {
             let origin = Vec2::new((index % ACROSS) as f32, (index / ACROSS) as f32) * SECTOR;
             for k in 0..400 {

@@ -7,10 +7,13 @@ use bevy::{
 use serde::Deserialize;
 use shadow_formats::TerrainGrid;
 
+mod houses;
+mod parking;
 mod roads;
 mod scenery;
 pub(super) mod water;
 pub(super) mod woodland;
+mod yards;
 
 pub(super) const OFFSET: f32 = 1500.;
 const SIZE: f32 = 4000.;
@@ -26,6 +29,7 @@ struct Plan {
     seed: u32,
     roads: Vec<Road>,
     buildings: Vec<(Kind, f32, f32)>,
+    frontages: Vec<yards::Frontage>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -87,6 +91,7 @@ impl Kind {
 
 struct Building {
     kind: Kind,
+    facade: Option<houses::Facade>,
     base: Vec3,
     size: Vec3,
 }
@@ -100,6 +105,8 @@ pub(super) struct Landscape {
     water: f32,
     roads: Vec<Road>,
     buildings: Vec<Building>,
+    yards: Vec<yards::Yard>,
+    parking: Vec<parking::Bay>,
     woods: Vec<Vec<Tree>>,
     obstacles: Vec<Vec<Rect>>,
 }
@@ -140,6 +147,8 @@ impl Landscape {
             water,
             roads: plan.roads,
             buildings: Vec::new(),
+            yards: Vec::new(),
+            parking: Vec::new(),
             woods: (0..ACROSS * ACROSS).map(|_| Vec::new()).collect(),
             obstacles: vec![Vec::new(); BUCKETS * BUCKETS],
         };
@@ -148,8 +157,26 @@ impl Landscape {
             if point.min_element() < 20. || point.max_element() > SIZE - 20. {
                 return Err("building outside Still Water");
             }
-            let base = ground(grid, point);
-            let size = kind.dimensions();
+            let mut base = ground(grid, point);
+            // On the steep bank, cut or fill the pad to meet the approach.
+            // This changes the shared ground, including collision and picks.
+            let frontage = plan.frontages.iter().find(|f| f.site == point);
+            let facade = frontage.and_then(|f| f.facade);
+            if (kind == Kind::Cottage) != facade.is_some() {
+                return Err("each Waldbrück cottage needs a facade");
+            }
+            let terrace = frontage.and_then(|f| f.terrace_height);
+            if let Some(height) = terrace {
+                if (height - base.y).abs() > 8. {
+                    return Err("excessive Waldbrück terrace height change");
+                }
+                base.y = height;
+            }
+            let shoulder = if terrace.is_some() { 3.5 } else { 2. };
+            let mut size = kind.dimensions();
+            if let Some(facade) = facade {
+                size.y = facade.height();
+            }
             if base.y <= water || result.blocked(base, base) {
                 return Err("invalid Still Water building site");
             }
@@ -165,12 +192,17 @@ impl Landscape {
                     if *z * WORLD_SCALE > water {
                         *z = z.lerp(
                             base.y / WORLD_SCALE,
-                            1. - crate::environment::smooth(2., 9., gap),
+                            1. - crate::environment::smooth(shoulder, shoulder + 7., gap),
                         );
                     }
                 }
             }
-            result.buildings.push(Building { kind, base, size });
+            result.buildings.push(Building {
+                kind,
+                facade,
+                base,
+                size,
+            });
         }
         result.roads.push(Road {
             surface: Surface::Gravel,
@@ -191,6 +223,8 @@ impl Landscape {
             }
         }
         scenery::reserve_yard(&mut result);
+        yards::prepare(&mut result, plan.frontages)?;
+        parking::prepare(&mut result, grid)?;
         result.plant(grid, plan.seed);
         Ok(result)
     }
@@ -252,6 +286,9 @@ impl Landscape {
             "core_offset_metres":[OFFSET,OFFSET],
             "buildings": self.buildings.len(),
             "homes": self.buildings.iter().filter(|b|matches!(b.kind,Kind::Cottage|Kind::LakeHouse)).count(),
+            "street_entrances": self.yards.len(),
+            "parked_cars": self.parking.len(),
+            "residential_yards": self.yards.iter().filter(|y|y.enclosed()).count(),
             "trees": self.woods.iter().map(Vec::len).sum::<usize>(),
             "road_metres": self.roads.iter().flat_map(|r|r.points.windows(2)).map(|p|p[0].distance(p[1])).sum::<f32>()
         })
