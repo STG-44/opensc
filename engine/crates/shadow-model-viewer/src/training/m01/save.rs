@@ -10,6 +10,7 @@ use crate::{
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 use shadow_formats::TerrainGrid;
+use shadow_model_viewer::campaign::CharacterId;
 use std::{
     error::Error,
     fs::{self, File, OpenOptions},
@@ -70,7 +71,9 @@ pub(super) struct Checkpoint {
     mission: Progress,
     members: Vec<MemberState>,
     commander: usize,
-    selection: u8,
+    selection: Selection,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    party: Option<Vec<CharacterId>>,
     following: Option<usize>,
     trail: Vec<[f32; 3]>,
     paused: bool,
@@ -100,6 +103,14 @@ struct CameraState {
     yaw: f32,
     pitch: f32,
     distance: f32,
+}
+
+// Preserve the numeric selection in OpenSC's version 1 scene format.
+#[derive(Deserialize, Serialize)]
+#[serde(untagged)]
+enum Selection {
+    Legacy(u8),
+    Party(Vec<bool>),
 }
 
 type SaveResult<T> = Result<T, Box<dyn Error>>;
@@ -143,7 +154,12 @@ impl Checkpoint {
                 })
                 .collect(),
             commander: squad.commander,
-            selection: squad.mask(),
+            party: squad.members.iter().map(|m| m.character).collect(),
+            selection: if squad.campaign.is_some() {
+                Selection::Party(squad.actors().map(|a| a.selected).collect())
+            } else {
+                Selection::Legacy(squad.mask())
+            },
             following: squad.following,
             trail: squad.trail.iter().map(|p| p.to_array()).collect(),
             paused: squad.paused,
@@ -259,7 +275,10 @@ impl Checkpoint {
             member.follow_target = saved.follow_target.map(Vec3::from_array);
         }
         squad.commander = self.commander;
-        squad.select(self.selection);
+        match &self.selection {
+            Selection::Legacy(mask) => squad.select(*mask),
+            Selection::Party(flags) => squad.select_where(|i, _| flags[i]),
+        }
         squad.following = self.following;
         squad.trail = self.trail.iter().copied().map(Vec3::from_array).collect();
         squad.mission = self.mission.clone();
@@ -289,7 +308,24 @@ impl Checkpoint {
         if !site.has_chapter()
             || self.members.len() != count
             || self.commander >= count
-            || (self.selection as usize) >= 1 << count
+            || !match &self.selection {
+                Selection::Legacy(mask) => {
+                    self.party.is_none()
+                        && squad.campaign.is_none()
+                        && count <= 8
+                        && (*mask as usize) < 1 << count
+                }
+                Selection::Party(flags) => {
+                    flags.len() == count
+                        && squad.campaign.is_some()
+                        && self.party.as_ref().is_some_and(|ids| {
+                            ids.iter()
+                                .copied()
+                                .map(Some)
+                                .eq(squad.members.iter().map(|m| m.character))
+                        })
+                }
+            }
             || self.following.is_some_and(|index| index >= count)
             || self.trail.len() > 96
             || !self.trail.iter().copied().all(in_map)

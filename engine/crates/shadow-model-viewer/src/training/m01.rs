@@ -362,7 +362,7 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
     }
     let mut squad = Squad::new(members);
     if config.campaign {
-        squad.campaign = Some(campaign::Session::new(squad.members.len())?);
+        squad.bind(campaign::Session::new(2)?, &campaign::arrival_party())?;
     }
     let mut orbit = config.camera_orbit.clone().unwrap_or_else(|| {
         let target = squad.members[0].actor.camera_target();
@@ -499,6 +499,16 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
         });
         if let Some(session) = &squad.campaign {
             report["campaign"] = session.report(&squad.mission);
+            report["campaign"]["commander"] =
+                serde_json::json!(squad.members[squad.commander].character);
+            report["campaign"]["selected"] = serde_json::json!(
+                squad
+                    .members
+                    .iter()
+                    .filter(|m| m.actor.selected)
+                    .map(|m| m.character)
+                    .collect::<Vec<_>>()
+            );
         }
         if let Some(weather) = &weather {
             report["clock"] = serde_json::json!(weather.sample().clock_label());

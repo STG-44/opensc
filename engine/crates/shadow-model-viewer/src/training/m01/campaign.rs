@@ -12,6 +12,11 @@ pub(super) struct Session {
     pub mission_minutes: u64,
 }
 
+/// Authored roles in the same order as the two CH01 spawn points.
+pub(super) fn arrival_party() -> [CharacterId; 2] {
+    [1, 2].map(|id| CharacterId::new(id).unwrap())
+}
+
 fn arrival() -> MissionId {
     MissionId::new(1).unwrap()
 }

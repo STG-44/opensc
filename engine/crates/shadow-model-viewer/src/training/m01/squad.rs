@@ -12,10 +12,12 @@ use crate::{
 };
 use bevy::prelude::*;
 use shadow_formats::TerrainGrid;
+use shadow_model_viewer::campaign::CharacterId;
 use std::collections::VecDeque;
 
 pub(super) struct Member {
     pub actor: Player,
+    pub character: Option<CharacterId>,
     pub queued: VecDeque<Vec3>,
     pub render: Option<MemberRig>,
     pub(super) in_formation: bool,
@@ -51,6 +53,7 @@ impl Squad {
                 .enumerate()
                 .map(|(index, actor)| Member {
                     actor,
+                    character: None,
                     queued: VecDeque::new(),
                     render: None,
                     in_formation: index != 0,
@@ -68,9 +71,33 @@ impl Squad {
         }
     }
 
+    pub(super) fn bind(
+        &mut self,
+        session: super::campaign::Session,
+        ids: &[CharacterId],
+    ) -> Result<(), &'static str> {
+        let people = session.state.company().characters();
+        if ids.len() != self.members.len()
+            || ids.len() != people.len()
+            || ids
+                .iter()
+                .enumerate()
+                .any(|(i, id)| ids[..i].contains(id) || !people.iter().any(|p| p.id == *id))
+        {
+            return Err("Invalid CH01 character assignment");
+        }
+        for (member, id) in self.members.iter_mut().zip(ids) {
+            member.character = Some(*id);
+        }
+        self.campaign = Some(session);
+        Ok(())
+    }
+
+    // Only the original scene checkpoint uses an eight-bit selection.
     pub(super) fn mask(&self) -> u8 {
         self.members
             .iter()
+            .take(8)
             .enumerate()
             .fold(0, |mask, (index, member)| {
                 mask | (u8::from(member.actor.selected) << index)
@@ -78,8 +105,12 @@ impl Squad {
     }
 
     pub(super) fn select(&mut self, mask: u8) {
+        self.select_where(|index, _| index < 8 && mask & (1 << index) != 0);
+    }
+
+    pub(super) fn select_where(&mut self, pick: impl Fn(usize, &Player) -> bool) {
         for (index, member) in self.members.iter_mut().enumerate() {
-            member.actor.selected = mask & (1 << index) != 0;
+            member.actor.selected = pick(index, &member.actor);
         }
         if self
             .following
@@ -98,7 +129,7 @@ impl Squad {
     }
 
     pub(super) fn promote(&mut self) {
-        if self.mask().count_ones() == 1
+        if self.actors().filter(|a| a.selected).take(2).count() == 1
             && let Some(index) = self.command_actor()
         {
             self.commander = index;
@@ -183,7 +214,7 @@ impl Squad {
         self.feedback = None;
         self.following = None;
         self.commander = 0;
-        self.select(u8::MAX);
+        self.select_where(|_, _| true);
         *orbit = player_view(self.members[self.commander].actor.camera_target());
     }
 
@@ -192,7 +223,8 @@ impl Squad {
             return;
         }
         self.feedback = None;
-        let group = self.mask().count_ones() > 1 && self.members[self.commander].actor.selected;
+        let group = self.actors().filter(|a| a.selected).nth(1).is_some()
+            && self.members[self.commander].actor.selected;
         if group
             && self
                 .members
@@ -263,15 +295,18 @@ impl Squad {
             }
         }
 
+        let mut rank = 0;
         for (index, member) in self.members.iter_mut().enumerate() {
             if index == self.commander {
                 continue;
             }
             let manual = direct == Some(index);
             if member.in_formation && !manual {
+                rank += 1;
                 if stalled || member.actor.position.xz().distance(position.xz()) < 1.1 {
                     member.clear_orders();
-                } else if let Some(target) = follow_goal(&self.trail, position, member, grid, site)
+                } else if let Some(target) =
+                    follow_goal(&self.trail, position, member, rank, grid, site)
                     && member
                         .follow_target
                         .is_none_or(|p| p.xz().distance(target.xz()) >= 0.7)
@@ -379,6 +414,7 @@ fn follow_goal(
     trail: &VecDeque<Vec3>,
     leader: Vec3,
     member: &Member,
+    rank: usize,
     grid: &TerrainGrid,
     site: Option<&Blockout>,
 ) -> Option<Vec3> {
@@ -393,11 +429,17 @@ fn follow_goal(
     };
     // A regroup issued while stationary uses a clear slot near the commander.
     if oldest.xz().distance_squared(leader.xz()) < 1e-4 && trail.len() == 1 {
-        let toward_member = (member.actor.position - leader)
-            .with_y(0.)
-            .try_normalize()
-            .unwrap_or(Vec3::X)
-            * GAP;
+        let toward_member = if rank == 1 {
+            (member.actor.position - leader)
+                .with_y(0.)
+                .try_normalize()
+                .unwrap_or(Vec3::X)
+                * GAP
+        } else {
+            // Spread additional followers around the regroup point.
+            let angle = rank as f32 * 2.399_963_1;
+            Vec3::new(angle.cos(), 0., angle.sin()) * GAP * (rank as f32).sqrt()
+        };
         let side = toward_member.cross(Vec3::Y);
         return [toward_member, side, -side, -toward_member]
             .into_iter()
@@ -408,7 +450,7 @@ fn follow_goal(
                 })
             });
     }
-    let mut remaining = GAP;
+    let mut remaining = GAP * rank as f32;
     let mut current = leader;
     for &previous in trail.iter().rev() {
         let length = current.xz().distance(previous.xz());
@@ -421,7 +463,8 @@ fn follow_goal(
         remaining -= length;
         current = previous;
     }
-    clear_ground(oldest)
+    // Wait for enough trail instead of converging on the first follower.
+    if rank > 1 { None } else { clear_ground(oldest) }
 }
 
 pub(super) fn spawn(
@@ -442,7 +485,7 @@ pub(super) fn spawn(
         ..default()
     });
     for (index, member) in squad.members.iter_mut().enumerate() {
-        let color = [Color::srgb(0.32, 1., 0.43), Color::srgb(0.44, 0.78, 1.)][index];
+        let color = [Color::srgb(0.32, 1., 0.43), Color::srgb(0.44, 0.78, 1.)][index % 2];
         let marker = materials.add(StandardMaterial {
             base_color: color,
             unlit: true,
@@ -569,6 +612,48 @@ pub(super) fn visuals(
 #[cfg(test)]
 mod formation_tests {
     use super::*;
+
+    #[test]
+    fn promotion_and_selection_follow_identity_beyond_the_original_pair() {
+        use super::super::campaign::Session;
+        for count in [2, 8, 12, 70] {
+            let mut squad = Squad::new((0..count).map(|_| crate::player::tests::player()));
+            let ids: Vec<_> = (1..=count as u64)
+                .rev()
+                .map(|n| CharacterId::new(n).unwrap())
+                .collect();
+            assert!(
+                squad
+                    .bind(Session::new(count).unwrap(), &vec![ids[0]; count])
+                    .is_err()
+            );
+            assert!(squad.members.iter().all(|m| m.character.is_none()));
+            squad.bind(Session::new(count).unwrap(), &ids).unwrap();
+            squad.select_where(|i, _| i == count - 1);
+            squad.promote();
+            assert_eq!(
+                squad.members[squad.commander].character,
+                CharacterId::new(1)
+            );
+            assert!(
+                squad
+                    .members
+                    .iter()
+                    .enumerate()
+                    .all(|(i, m)| m.in_formation == (i != squad.commander))
+            );
+            squad.select_where(|i, actor| i == 0 || actor.selected);
+            squad.promote();
+            assert_eq!(squad.command_actor(), Some(count - 1));
+            squad.select_where(|_, _| true);
+            assert_eq!(squad.actors().filter(|a| a.selected).count(), count);
+            squad.following = Some(count - 1);
+            squad.select_where(|i, _| i == 0);
+            assert_eq!(squad.following, None);
+            squad.promote();
+            assert_eq!(squad.members[squad.commander].character, Some(ids[0]));
+        }
+    }
 
     #[test]
     fn formation_follows_the_commander_including_after_promotion() {

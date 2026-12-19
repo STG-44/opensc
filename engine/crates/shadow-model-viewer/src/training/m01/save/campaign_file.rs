@@ -1,12 +1,12 @@
 //! The scene and its journal are a single atomic unit. Never fall back to a
 //! Legacy checkpoint or silently start over on a failed campaign load.
-use super::super::campaign::Session;
+use super::super::campaign::{Session, arrival_party};
 use super::*;
 use sha2::{Digest, Sha256};
 use shadow_model_viewer::campaign::{CampaignId, CampaignState, DeploymentId};
 
 const FORMAT: &str = "zero-mandate-campaign";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const LIMIT: u64 = 1 << 20;
 
 #[derive(Deserialize, Serialize)]
@@ -53,7 +53,11 @@ impl Payload {
             || scene.version != super::VERSION
             || !scene.full_map
             || !scene.mission.is_valid()
-            || scene.members.len() != 2
+            || scene.members.len() != arrival_party().len()
+            || scene.party.as_ref().is_none_or(|ids| {
+                ids.len() != scene.members.len()
+                    || arrival_party().iter().any(|id| !ids.contains(id))
+            })
         {
             return Err("inconsistent CH01 campaign checkpoint".into());
         }
@@ -80,13 +84,25 @@ impl Envelope {
             return Err("campaign save exceeds the size limit".into());
         }
         let file: Self = serde_json::from_slice(&bytes)?;
-        if file.format != FORMAT || file.version != VERSION {
+        if file.format != FORMAT || !matches!(file.version, 1 | VERSION) {
             return Err("unsupported campaign save format or version".into());
         }
         if file.sha256 != format!("{:x}", Sha256::digest(file.payload.as_bytes())) {
             return Err("campaign save checksum mismatch".into());
         }
-        serde_json::from_str::<Payload>(&file.payload)?.check()
+        let mut data = serde_json::from_str::<Payload>(&file.payload)?;
+        if file.version == 1 {
+            // Version 1 had exactly two fixed spawn slots and a numeric mask.
+            let Selection::Legacy(mask @ 0..=3) = data.scene.selection else {
+                return Err("invalid campaign v1 selection".into());
+            };
+            if data.scene.party.is_some() {
+                return Err("unexpected party in campaign v1".into());
+            }
+            data.scene.party = Some(arrival_party().to_vec());
+            data.scene.selection = Selection::Party(vec![mask & 1 != 0, mask & 2 != 0]);
+        }
+        data.check()
     }
 }
 
@@ -109,6 +125,53 @@ pub(super) fn store(path: &Path, scene: Checkpoint, session: &Session) -> SaveRe
     atomic_write(path, &file)
 }
 
+// The renderer can create actors in a different order on the next run.
+// Translate all saved indices together before validating or mutating the world.
+fn align_party(scene: &mut Checkpoint, squad: &Squad) -> SaveResult<()> {
+    let saved = scene.party.as_ref().ok_or("missing party")?;
+    let live: Vec<_> = squad
+        .members
+        .iter()
+        .map(|m| m.character)
+        .collect::<Option<_>>()
+        .ok_or("missing character")?;
+    let Selection::Party(flags) = &mut scene.selection else {
+        return Err("missing party selection".into());
+    };
+    if saved.len() != live.len() || flags.len() != live.len() || scene.members.len() != live.len() {
+        return Err("inconsistent party size".into());
+    }
+    let indices: std::collections::BTreeMap<_, _> = saved
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(i, id)| (id, i))
+        .collect();
+    let mut order: Vec<usize> = live
+        .iter()
+        .map(|id| indices.get(id).copied().ok_or("unknown character"))
+        .collect::<Result<_, _>>()?;
+    let remap = |index| {
+        order
+            .iter()
+            .position(|i| *i == index)
+            .ok_or("missing squad reference")
+    };
+    scene.commander = remap(scene.commander)?;
+    scene.following = scene.following.map(remap).transpose()?;
+    // At each new slot take the state belonging to that stable character.
+    let mut actors: Vec<_> = scene.members.drain(..).map(Some).collect();
+    let selected = std::mem::take(flags);
+    for i in order.drain(..) {
+        scene
+            .members
+            .push(actors[i].take().ok_or("duplicate character")?);
+        flags.push(selected[i]);
+    }
+    scene.party = Some(live);
+    Ok(())
+}
+
 pub(super) fn load(
     path: &Path,
     squad: &mut Squad,
@@ -117,6 +180,7 @@ pub(super) fn load(
     grid: &TerrainGrid,
 ) -> SaveResult<WeatherCheckpoint> {
     let (session, mut scene) = Envelope::read(path)?;
+    align_party(&mut scene, squad)?;
     scene.restore(squad, orbit, site, grid)?;
     squad.campaign = Some(session);
     Ok(scene.weather)
@@ -136,7 +200,12 @@ mod tests {
         for member in &mut squad.members {
             member.actor.position = start;
         }
-        squad.campaign = Some(Session::new(2).unwrap());
+        squad
+            .bind(Session::new(2).unwrap(), &arrival_party())
+            .unwrap();
+        squad.select(2);
+        squad.promote();
+        squad.following = Some(1);
         let original = squad.campaign.as_ref().unwrap().state.clone();
         let mut orbit = crate::training::player_view(start);
         let options = Options::default();
@@ -168,7 +237,7 @@ mod tests {
         orbit.distance += 3.;
         let distance = orbit.distance;
         let current = squad.campaign.as_ref().unwrap().state.clone();
-        for i in 0..6 {
+        for i in 0..8 {
             let mut payload = decode();
             match i {
                 0 => payload.link.revision += 1,
@@ -179,6 +248,8 @@ mod tests {
                     }
                 }
                 3 => payload.scene.members[0].name.push('!'),
+                6 => payload.scene.party.as_mut().unwrap()[1] = arrival_party()[0],
+                7 => payload.scene.party.as_mut().unwrap()[1] = CharacterId::new(99).unwrap(),
                 _ => {}
             }
             let mut file = Envelope::encode(&payload).unwrap();
@@ -201,9 +272,24 @@ mod tests {
                 .is_err()
         );
         assert_eq!(fs::read(&path).unwrap(), invalid);
+        let mut old = decode();
+        old.scene.party = None;
+        old.scene.selection = Selection::Legacy(2);
+        let mut v1 = Envelope::encode(&old).unwrap();
+        v1.version = 1;
+        atomic_write(&path, &v1).unwrap();
+        squad.members.reverse();
+        load(&path, &mut squad, &mut orbit, &site, &grid).unwrap();
+        assert_eq!(squad.commander, 0);
+        assert_eq!(squad.following, Some(0));
+        assert_eq!(squad.mask(), 1);
+        assert_eq!(squad.members[0].character, Some(arrival_party()[1]));
         fs::write(&path, bytes).unwrap();
         load(&path, &mut squad, &mut orbit, &site, &grid).unwrap();
         assert_eq!(squad.campaign.as_ref().unwrap().state, original);
+        assert_eq!(squad.commander, 0);
+        assert_eq!(squad.following, Some(0));
+        assert_eq!(squad.mask(), 1);
         assert!(!squad.paused);
         fs::remove_file(path).unwrap();
     }

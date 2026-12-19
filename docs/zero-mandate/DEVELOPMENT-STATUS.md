@@ -181,9 +181,25 @@ truncation, version, checksum and link failures. The OpenSC playtest passed
 both Otto branches and five older map checkpoint migrations. The active
 chapter still uses two temporary actors. Other platforms remain unverified locally.
 
+## 2026-12-19 — ZM-004 on main — Keep squad control bound to character identities
+
+CH01 assigns typed identities to the two spawn roles. Selection and
+promotion operate on members directly. The legacy eight-bit mask remains
+in the OpenSC checkpoint. Campaign format 2 records identities and
+individual selection. Loading translates commander, camera follow,
+selection, orders and positions together. Format 1 migrates its fixed pair.
+
+macOS Intel passed workspace formatting, 784 locked tests, all-target
+Clippy with warnings denied and the locked shadow-game build. The new
+fixtures cover 2, 8, 12 and 70 members, promotion, duplicate IDs,
+reversed spawn order and format 1 migration. The separate-process CH01
+script, OpenSC return routes and five older scene migrations passed.
+Only the two-person party is playable. Large-unit rendering, pathfinding
+performance and roster UI still need field tests. CI skipped at owner request.
+
 ## Current next task
 
-ZM-004. Bind the squad to stable identities and test larger selections and commander changes.
+ZM-005. Show persistent HQ, debrief and personnel availability after reload.
 
 ## Checks and blockers at the original design handoff
 

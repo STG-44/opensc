@@ -200,15 +200,15 @@ pub(super) fn input(
         return;
     }
 
-    for (key, mask) in [
-        (KeyCode::Digit1, 1),
-        (KeyCode::Digit2, 2),
-        (KeyCode::Digit3, u8::MAX),
-    ] {
+    for (key, mask) in [(KeyCode::Digit1, 1), (KeyCode::Digit2, 2)] {
         if keys.just_pressed(key) {
             squad.select(mask);
             state.clicks.0 = None;
         }
+    }
+    if keys.just_pressed(KeyCode::Digit3) {
+        squad.select_where(|_, _| true);
+        state.clicks.0 = None;
     }
     if keys.just_pressed(KeyCode::KeyK) {
         squad.promote();
@@ -245,7 +245,7 @@ pub(super) fn input(
     }
     if state.gesture.is_none() && mouse.just_pressed(MouseButton::Left) && in_world(cursor) {
         let add = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-        state.gesture = Some(Gesture::new(cursor, add, squad.mask(), false));
+        state.gesture = Some(Gesture::new(cursor, add, 0, false));
     }
     let Some(gesture) = &mut state.gesture else {
         return;
@@ -256,13 +256,12 @@ pub(super) fn input(
     }
     let gesture = state.gesture.take().unwrap();
     if gesture.dragged {
-        let inside = squad.actors().enumerate().fold(0, |mask, (index, actor)| {
-            let contains = camera
-                .world_to_viewport(transform, actor.camera_target())
-                .is_ok_and(|point| in_world(point) && gesture.rect().contains(point));
-            mask | (u8::from(contains) << index)
+        squad.select_where(|_, actor| {
+            (gesture.additive && actor.selected)
+                || camera
+                    .world_to_viewport(transform, actor.camera_target())
+                    .is_ok_and(|point| in_world(point) && gesture.rect().contains(point))
         });
-        squad.select(gesture.result(inside));
         state.clicks.0 = None;
         return;
     }
@@ -281,13 +280,7 @@ pub(super) fn input(
                 .total_cmp(&transform.translation().distance_squared(b.position))
         })
     {
-        let bit = 1 << index;
-        let mask = if gesture.additive {
-            squad.mask() ^ bit
-        } else {
-            bit
-        };
-        squad.select(mask);
+        squad.select_where(|i, actor| (i == index) ^ (gesture.additive && actor.selected));
         state.clicks.0 = None;
     } else if squad.command_actor().is_some()
         && let Ok(ray) = camera.viewport_to_world(transform, gesture.start)
