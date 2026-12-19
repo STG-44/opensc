@@ -292,3 +292,161 @@ fn cash_time_and_foreign_report_errors_are_atomic() {
     assert_eq!(state.apply_outcome(o), Err(DomainError::Overflow));
     assert_eq!(state, before);
 }
+fn vehicle(n: u64) -> VehicleState {
+    VehicleState {
+        id: VehicleId::new(n).unwrap(),
+        condition_per_mille: 839,
+        tank_ml: 48000,
+        fuel_ml: 7200,
+        seats: vec![None, None],
+        cargo_slots: 1,
+    }
+}
+
+fn stores() -> CampaignState {
+    let items = (1..=2)
+        .map(|id| ItemState {
+            id: ItemInstanceId::new(id).unwrap(),
+            definition: ItemDefinitionId::new(id).unwrap(),
+            owner: Owner::Company,
+            location: ItemLocation::CompanyStorage,
+        })
+        .collect();
+    let company = CompanyState::new(0, vec![character(), second()], items)
+        .with_vehicles(vec![vehicle(1), vehicle(2)])
+        .unwrap();
+    CampaignState::new(fixture().id(), company).unwrap()
+}
+
+#[test]
+fn one_assignment_per_person_and_seat_survives_replay() {
+    let mut state = stores();
+    let change = SeatChange {
+        campaign: state.id(),
+        expected_revision: 0,
+        vehicle: vehicle(1).id,
+        seat: 0,
+        person: character().id,
+        boarding: true,
+    };
+    state.change_seat(change).unwrap();
+    let before = state.clone();
+    for invalid in [
+        change,
+        SeatChange {
+            person: second().id,
+            expected_revision: 1,
+            ..change
+        },
+        SeatChange {
+            vehicle: vehicle(2).id,
+            expected_revision: 1,
+            ..change
+        },
+        SeatChange {
+            seat: 1,
+            boarding: false,
+            expected_revision: 1,
+            ..change
+        },
+    ] {
+        assert!(state.change_seat(invalid).is_err());
+        assert_eq!(state, before);
+    }
+    assert!(state.begin_deployment(deployment()).is_err());
+    let mut restored: CampaignState =
+        serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+    assert_eq!(restored, state);
+    restored
+        .change_seat(SeatChange {
+            expected_revision: 1,
+            boarding: false,
+            ..change
+        })
+        .unwrap();
+    restored.begin_deployment(deployment()).unwrap();
+    assert!(
+        restored
+            .change_seat(SeatChange {
+                expected_revision: 3,
+                ..change
+            })
+            .is_err()
+    );
+}
+
+#[test]
+fn cargo_capacity_and_owner_are_independent_of_location() {
+    let mut state = stores();
+    let load = Transfer {
+        campaign: state.id(),
+        expected_revision: 0,
+        item: ItemInstanceId::new(1).unwrap(),
+        from: ItemLocation::CompanyStorage,
+        to: ItemLocation::Vehicle(vehicle(1).id),
+    };
+    state.transfer(load).unwrap();
+    let before = state.clone();
+    assert!(state.transfer(load).is_err());
+    assert!(
+        state
+            .transfer(Transfer {
+                expected_revision: 1,
+                item: ItemInstanceId::new(2).unwrap(),
+                ..load
+            })
+            .is_err()
+    );
+    assert_eq!(state, before);
+    assert!(
+        state
+            .begin_deployment(Deployment {
+                items: vec![load.item],
+                ..deployment()
+            })
+            .is_err()
+    );
+    state
+        .transfer(Transfer {
+            expected_revision: 1,
+            from: load.to,
+            to: ItemLocation::Character(character().id),
+            ..load
+        })
+        .unwrap();
+    assert_eq!(state.company().items()[0].owner, Owner::Company);
+    assert_eq!(
+        state.company().items()[0].location,
+        ItemLocation::Character(character().id)
+    );
+    let restored: CampaignState =
+        serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+    assert_eq!(restored, state);
+    assert_eq!(restored.company().vehicles()[0].fuel_ml, 7200);
+    assert_eq!(restored.company().vehicles()[0].condition_per_mille, 839);
+    restored.validate().unwrap();
+}
+
+#[test]
+fn invalid_fuel_damage_or_occupants_are_rejected_before_loading() {
+    for v in [
+        VehicleState {
+            fuel_ml: 48001,
+            ..vehicle(1)
+        },
+        VehicleState {
+            condition_per_mille: 1001,
+            ..vehicle(1)
+        },
+        VehicleState {
+            seats: vec![Some(character().id); 2],
+            ..vehicle(1)
+        },
+        VehicleState {
+            seats: vec![Some(CharacterId::new(50).unwrap())],
+            ..vehicle(1)
+        },
+    ] {
+        assert!(stores().company().clone().with_vehicles(vec![v]).is_err());
+    }
+}

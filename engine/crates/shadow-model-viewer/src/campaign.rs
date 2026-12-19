@@ -22,6 +22,10 @@ id!(ItemInstanceId);
 id!(ItemDefinitionId);
 id!(DeploymentId);
 id!(MissionId);
+id!(VehicleId);
+
+mod logistics;
+pub use logistics::{SeatChange, Transfer, VehicleState};
 id!(OutcomeId);
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -52,6 +56,7 @@ pub enum Owner {
 #[serde(rename_all = "snake_case")]
 pub enum ItemLocation {
     CompanyStorage,
+    Vehicle(VehicleId),
     Character(CharacterId),
 }
 
@@ -70,6 +75,8 @@ pub struct CompanyState {
     cash_pfennigs: i64,
     characters: Vec<CharacterState>,
     items: Vec<ItemState>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    vehicles: Vec<VehicleState>,
 }
 
 impl CompanyState {
@@ -78,6 +85,7 @@ impl CompanyState {
             cash_pfennigs,
             characters,
             items,
+            vehicles: vec![],
         }
     }
 
@@ -106,7 +114,7 @@ impl CompanyState {
                 return Err(DomainError::UnknownReference);
             }
         }
-        Ok(())
+        self.validate_vehicles()
     }
 }
 
@@ -177,6 +185,8 @@ impl std::error::Error for DomainError {}
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Event {
+    Transfer(Transfer),
+    Seat(SeatChange),
     Deploy(Deployment),
     Settle(MissionOutcome),
 }
@@ -218,6 +228,8 @@ impl TryFrom<History> for CampaignState {
         let mut state = Self::new(record.id, record.initial_company)?;
         for event in record.events {
             match event {
+                Event::Transfer(t) => state.transfer(t)?,
+                Event::Seat(change) => state.change_seat(change)?,
                 Event::Deploy(d) => state.begin_deployment(d)?,
                 Event::Settle(o) => {
                     if state.apply_outcome(o)? != ApplyResult::Applied {
@@ -299,7 +311,7 @@ impl CampaignState {
                 .iter()
                 .find(|c| c.id == *id)
                 .ok_or(DomainError::UnknownReference)?;
-            if member.availability != Availability::Available {
+            if member.availability != Availability::Available || self.company.seated(*id) {
                 return Err(DomainError::InvalidMembers);
             }
         }
@@ -310,7 +322,8 @@ impl CampaignState {
                 .iter()
                 .find(|i| i.id == *id)
                 .ok_or(DomainError::UnknownReference)?;
-            if matches!(item.owner, Owner::Character(c) if !deployment.members.contains(&c))
+            if matches!(item.location, ItemLocation::Vehicle(_))
+                || matches!(item.owner, Owner::Character(c) if !deployment.members.contains(&c))
                 || matches!(item.location, ItemLocation::Character(c) if !deployment.members.contains(&c))
             {
                 return Err(DomainError::InvalidReservation);

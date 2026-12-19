@@ -26,7 +26,11 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
    and report at the briefing table. Helping Otto with his lamp before
    leaving is optional.
 3. Tab opens HQ. The briefing table opens the debrief on success. Use
-   the two tabs or 1 and 2 to review findings and personnel availability.
+   1 for the debrief, 2 for personnel or 3 for supplies. I opens supplies
+   directly. After the team report, Q switches the recipient. Click the work
+   jacket (J) or first aid kit (M) to issue it to this person. Select the
+   same item again to return it. Issuing an item to another member moves
+   the original instance. Ownership stays with the company.
    Tab or Escape returns to the map. Home returns to the approach without
    deleting the campaign.
 4. F5 saves and F9 loads. After the report, V starts the morning visit.
@@ -64,6 +68,7 @@ entry. The M01 elevation source and attribution are in the
 [terrain notice](../../engine/assets/m01/TERRAIN-NOTICE.txt). The fictional
 district layout is not a reconstruction of individual real properties.
 
-The company does not yet have a playable stockroom, hiring or a priced
-contract. No opening payment is fabricated. This playtest is short of the
+The stockroom covers the two objects in CH01.item.05. Equipping clothing,
+using medical items, hiring and a priced contract remain open. No opening
+payment is fabricated. This playtest is short of the
 independent 0.1 release gate.

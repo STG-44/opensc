@@ -49,6 +49,8 @@ def check(game, data, root):
     mid = run("continue", 100, "inventory-cabinet,archive-box,briefing-table,briefing-table")
     result = mid["campaign"]
     assert result["settlements"] == 1 and result["headquarters"] == "M01"
+    assert len(result["items"]) == 2 and len({item["id"] for item in result["items"]}) == 2
+    assert all(item["location"] == "company_storage" for item in result["items"])
     assert result["id"] == key and mid["mission"]["manifest_mismatch"]
     assert result["outcome"]["cash_delta_pfennigs"] == 0
     assert result["outcome"]["elapsed_minutes"] > 0
@@ -56,6 +58,7 @@ def check(game, data, root):
     after = run("continue", 45, "otto,briefing-table", revisit=True)
     assert after["mission"]["dry_room_offered"]
     assert after["campaign"]["outcome"] == result["outcome"]
+    assert after["campaign"]["items"] == result["items"]
     again = run("continue")
     for field in ("mission", "campaign", "clock"):
         assert again[field] == after[field], field

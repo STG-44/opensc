@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use shadow_model_viewer::campaign::{CampaignId, CampaignState, DeploymentId};
 
 const FORMAT: &str = "zero-mandate-campaign";
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 const LIMIT: u64 = 1 << 20;
 
 #[derive(Deserialize, Serialize)]
@@ -84,7 +84,7 @@ impl Envelope {
             return Err("campaign save exceeds the size limit".into());
         }
         let file: Self = serde_json::from_slice(&bytes)?;
-        if file.format != FORMAT || !matches!(file.version, 1 | VERSION) {
+        if file.format != FORMAT || !(1..=VERSION).contains(&file.version) {
             return Err("unsupported campaign save format or version".into());
         }
         if file.sha256 != format!("{:x}", Sha256::digest(file.payload.as_bytes())) {
@@ -101,6 +101,10 @@ impl Envelope {
             }
             data.scene.party = Some(arrival_party().to_vec());
             data.scene.selection = Selection::Party(vec![mask & 1 != 0, mask & 2 != 0]);
+        }
+        if file.version < 3 {
+            data.state =
+                Session::upgrade_stock(data.state, &data.scene.mission, data.scene.members.len())?;
         }
         data.check()
     }
@@ -286,6 +290,15 @@ mod tests {
         );
         assert_eq!(fs::read(&path).unwrap(), invalid);
         let mut old = decode();
+        // Versions 1 and 2 predate the cabinet inventory.
+        let mut journal = serde_json::to_value(&old.state).unwrap();
+        journal["initial_company"]["items"] = serde_json::json!([]);
+        old.state = serde_json::from_value(journal).unwrap();
+        let mut v2 = Envelope::encode(&old).unwrap();
+        v2.version = 2;
+        atomic_write(&path, &v2).unwrap();
+        load(&path, &mut squad, &mut orbit, &site, &grid).unwrap();
+        assert_eq!(squad.campaign.as_ref().unwrap().state, original);
         old.scene.party = None;
         old.scene.selection = Selection::Legacy(2);
         let mut v1 = Envelope::encode(&old).unwrap();

@@ -335,9 +335,9 @@ pub(super) fn briefing(
         let mut text = squad.mission.briefing(ru, squad.campaign.is_some());
         if squad.campaign.is_some() {
             text.push_str(if ru {
-                "\nTab — штаб и личный состав"
+                "\nTab — штаб · I — имущество"
             } else {
-                "\nTab for HQ and personnel"
+                "\nTab for HQ · I for supplies"
             });
         }
         label.set_if_neq(Text::new(text));

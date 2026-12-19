@@ -7,6 +7,45 @@ use super::{
 use shadow_model_viewer::campaign::*;
 use std::hash::{BuildHasher, RandomState};
 
+// CH01.item.05 contains two physical objects. Their owner is independent
+// of the person currently carrying them.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Supply {
+    Jacket,
+    FirstAid,
+}
+
+impl Supply {
+    pub fn id(self) -> ItemInstanceId {
+        ItemInstanceId::new(match self {
+            Self::Jacket => 1,
+            Self::FirstAid => 2,
+        })
+        .unwrap()
+    }
+    fn stored(self) -> ItemState {
+        ItemState {
+            id: self.id(),
+            definition: ItemDefinitionId::new(match self {
+                Self::Jacket => 1,
+                Self::FirstAid => 2,
+            })
+            .unwrap(),
+            owner: Owner::Company,
+            location: ItemLocation::CompanyStorage,
+        }
+    }
+    pub fn label(self, ru: bool) -> &'static str {
+        match (self, ru) {
+            (Self::Jacket, true) => "Рабочая куртка",
+            (Self::Jacket, false) => "Work jacket",
+            (Self::FirstAid, true) => "Аптечка",
+            (Self::FirstAid, false) => "First aid kit",
+        }
+    }
+}
+pub(super) const SUPPLIES: [Supply; 2] = [Supply::Jacket, Supply::FirstAid];
+
 pub(super) struct Session {
     pub state: CampaignState,
     pub mission_minutes: u64,
@@ -30,10 +69,10 @@ impl Session {
         // Local identity only. The clock and the starting balance do not
         // depend on the host date or a number from an art reference.
         let id = CampaignId::new(RandomState::new().hash_one("zero-mandate").max(1)).unwrap();
-        Self::start(id, count)
+        Self::start(id, count, true)
     }
 
-    fn start(id: CampaignId, count: usize) -> Result<Self, DomainError> {
+    fn start(id: CampaignId, count: usize, stocked: bool) -> Result<Self, DomainError> {
         let people: Vec<_> = (1..=count as u64)
             .map(|n| CharacterState {
                 id: CharacterId::new(n).unwrap(),
@@ -48,7 +87,12 @@ impl Session {
             items: vec![],
         };
         // No booked cash entries yet. CH01's advance has no approved amount.
-        let mut state = CampaignState::new(id, CompanyState::new(0, people, vec![]))?;
+        let stock = if stocked {
+            SUPPLIES.map(Supply::stored).to_vec()
+        } else {
+            vec![]
+        };
+        let mut state = CampaignState::new(id, CompanyState::new(0, people, stock))?;
         state.begin_deployment(deployment)?;
         Ok(Self {
             state,
@@ -56,22 +100,75 @@ impl Session {
         })
     }
 
-    // During CH01 the only legal journal is the original deployment
-    // and, after the briefing table, its single peaceful settlement.
+    // Validate the previous journal before adding the two cabinet items.
+    // No new settlement or funds are posted during migration.
+    pub fn upgrade_stock(
+        state: CampaignState,
+        progress: &Progress,
+        count: usize,
+    ) -> Result<CampaignState, DomainError> {
+        let mut previous = Self::start(state.id(), count, false)?;
+        let mut upgraded = Self::start(state.id(), count, true)?;
+        if progress.reported() {
+            for session in [&mut previous, &mut upgraded] {
+                session.mission_minutes = state.elapsed_minutes();
+                session.submit()?;
+            }
+        }
+        if previous.state != state {
+            return Err(DomainError::InvalidHistory);
+        }
+        Ok(upgraded.state)
+    }
+
+    // Only the original deployment, its peaceful settlement and validated
+    // subsequent HQ transfers are legal for this chapter.
     pub fn restore(
         state: CampaignState,
         progress: &Progress,
         count: usize,
     ) -> Result<Self, DomainError> {
-        let mut expected = Self::start(state.id(), count)?;
+        let mut expected = Self::start(state.id(), count, true)?;
         if progress.reported() {
             expected.mission_minutes = state.elapsed_minutes();
             expected.submit()?;
+        }
+        for change in state.transfers() {
+            expected.state.transfer(change)?;
         }
         if expected.state != state {
             return Err(DomainError::InvalidHistory);
         }
         Ok(expected)
+    }
+
+    pub fn location(&self, supply: Supply) -> Option<ItemLocation> {
+        self.state
+            .company()
+            .items()
+            .iter()
+            .find(|i| i.id == supply.id())
+            .map(|i| i.location)
+    }
+
+    pub fn issue_or_return(
+        &mut self,
+        supply: Supply,
+        person: CharacterId,
+    ) -> Result<(), DomainError> {
+        let from = self.location(supply).ok_or(DomainError::UnknownReference)?;
+        let to = if from == ItemLocation::Character(person) {
+            ItemLocation::CompanyStorage
+        } else {
+            ItemLocation::Character(person)
+        };
+        self.state.transfer(Transfer {
+            campaign: self.state.id(),
+            expected_revision: self.state.revision(),
+            item: supply.id(),
+            from,
+            to,
+        })
     }
 
     fn submit(&mut self) -> Result<ApplyResult, DomainError> {
@@ -104,6 +201,7 @@ impl Session {
         serde_json::json!({
             "id":self.state.id(),"revision":self.state.revision(),
             "deployment":self.state.active(),"outcome":result,
+            "items":self.state.company().items(),
             "settlements":self.state.outcomes().count(),
             "elapsed_minutes":self.state.elapsed_minutes(),
             "headquarters":progress.base_lease().then_some("M01"),
@@ -197,5 +295,42 @@ mod tests {
         );
         assert!(!p.begin_revisit());
         assert_eq!(s.state.revision(), 0);
+    }
+}
+#[cfg(test)]
+mod inventory_tests {
+    use super::super::mission::ARRIVAL_ACTIONS;
+    use super::*;
+    #[test]
+    fn stock_follows_people_across_reloads_without_replaying_the_debrief() {
+        let mut s = Session::new(2).unwrap();
+        let [first, second] = arrival_party();
+        assert!(s.issue_or_return(Supply::Jacket, first).is_err());
+        let mut p = Progress::default();
+        for action in ARRIVAL_ACTIONS {
+            interact(&mut p, Some(&mut s), action, None);
+        }
+        let receipt = s.state.outcomes().next().unwrap().clone();
+        s.issue_or_return(Supply::Jacket, first).unwrap();
+        s.issue_or_return(Supply::FirstAid, second).unwrap();
+        let json = serde_json::to_vec(&s.state).unwrap();
+        let mut loaded = Session::restore(serde_json::from_slice(&json).unwrap(), &p, 2).unwrap();
+        assert_eq!(
+            loaded.location(Supply::Jacket),
+            Some(ItemLocation::Character(first))
+        );
+        assert_eq!(
+            loaded.location(Supply::FirstAid),
+            Some(ItemLocation::Character(second))
+        );
+        loaded.issue_or_return(Supply::Jacket, second).unwrap();
+        loaded.issue_or_return(Supply::Jacket, second).unwrap();
+        assert_eq!(
+            loaded.location(Supply::Jacket),
+            Some(ItemLocation::CompanyStorage)
+        );
+        assert_eq!(loaded.state.company().items().len(), 2);
+        assert_eq!(loaded.state.outcomes().next(), Some(&receipt));
+        assert_eq!(loaded.state.outcomes().count(), 1);
     }
 }

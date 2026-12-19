@@ -1,5 +1,8 @@
 //! Live CH01 dossier. The simulation owns every fact shown on these pages.
-use super::Squad;
+use super::{
+    Squad,
+    campaign::{SUPPLIES, Supply},
+};
 use crate::{
     localization::Language,
     training::{DIAGNOSTIC_PANEL_WIDTH, MapCamera},
@@ -7,6 +10,7 @@ use crate::{
 };
 use bevy::{prelude::*, text::FontSize};
 use shadow_model_viewer::campaign::Availability;
+use shadow_model_viewer::campaign::ItemLocation;
 
 #[derive(Component, Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) enum View {
@@ -15,6 +19,7 @@ pub(crate) enum View {
     Menu,
     Headquarters,
     Personnel,
+    Inventory,
 }
 
 impl View {
@@ -25,6 +30,13 @@ impl View {
     pub fn navigate(self, keys: &ButtonInput<KeyCode>, click: Option<Self>) -> Self {
         if self == Self::Menu {
             return self;
+        }
+        if keys.just_pressed(KeyCode::KeyI) {
+            return if self == Self::Inventory {
+                Self::Field
+            } else {
+                Self::Inventory
+            };
         }
         if keys.just_pressed(KeyCode::Tab) {
             return if self.open() {
@@ -42,6 +54,8 @@ impl View {
             Self::Headquarters
         } else if keys.just_pressed(KeyCode::Digit2) {
             Self::Personnel
+        } else if keys.just_pressed(KeyCode::Digit3) {
+            Self::Inventory
         } else {
             click.unwrap_or(self)
         }
@@ -71,6 +85,21 @@ fn pages(squad: &Squad, ru: bool) -> [String; 4] {
         "F5  Сохранить       F9  Загрузить       Tab  К карте",
         "F5  Save       F9  Load       Tab  Return to map",
     );
+    if squad.view == View::Inventory {
+        let actor = &squad.members[squad.command_actor().unwrap_or(squad.commander)].actor;
+        let unlocked = mission.reported();
+        return [
+            format!("{}   /   {}", t("Имущество","Supplies"),actor.display_name),
+            t("Q   Сменить бойца", "Q   Switch person").into(),
+            if unlocked {
+                t("Выберите предмет, чтобы передать его бойцу.\nПовторный выбор вернёт предмет на склад.",
+                  "Choose an item to issue it to this person.\nChoose it again to return it to HQ.")
+            } else {
+                t("Выдача откроется после доклада команде.", "Finish the team report to issue supplies.")
+            }.into(),
+            hint.into(),
+        ];
+    }
     if squad.view == View::Personnel {
         let mut rows = Vec::new();
         for person in company.characters() {
@@ -259,6 +288,14 @@ pub(super) fn spawn(
             },
         ),
         (
+            View::Inventory,
+            if ru {
+                "3    Имущество"
+            } else {
+                "3    Supplies"
+            },
+        ),
+        (
             View::Field,
             if ru {
                 "Esc    К карте"
@@ -295,6 +332,43 @@ pub(super) fn spawn(
         (Label::Detail, 17., gold),
         (Label::Hint, 15., Color::srgb(0.7, 0.8, 0.75)),
     ] {
+        if matches!(label, Label::Detail) {
+            let row = commands
+                .spawn((
+                    ChildOf(paper),
+                    StockRow,
+                    Node {
+                        display: Display::None,
+                        column_gap: px(8),
+                        ..default()
+                    },
+                ))
+                .id();
+            for supply in SUPPLIES {
+                let button = commands
+                    .spawn((
+                        ChildOf(row),
+                        UiButton,
+                        StockButton(supply),
+                        Node {
+                            flex_grow: 1.,
+                            height: px(46),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            ..default()
+                        },
+                        BackgroundColor(Color::BLACK),
+                    ))
+                    .id();
+                commands.spawn((
+                    ChildOf(button),
+                    StockLabel(supply),
+                    Text::default(),
+                    style(16.),
+                    TextColor(pale),
+                ));
+            }
+        }
         let mut node = Node::default();
         if matches!(label, Label::Detail) {
             node.flex_grow = 1.;
@@ -317,7 +391,10 @@ pub(super) fn refresh(
     mut buttons: Query<(&View, &ButtonVisualState, &mut BackgroundColor)>,
     mut labels: Query<(&Label, &mut Text)>,
 ) {
-    let display = if matches!(squad.view, View::Headquarters | View::Personnel) {
+    let display = if matches!(
+        squad.view,
+        View::Headquarters | View::Personnel | View::Inventory
+    ) {
         Display::Flex
     } else {
         Display::None
@@ -351,6 +428,112 @@ pub(super) fn refresh(
         }
     }
 }
+#[derive(Component)]
+pub(super) struct StockRow;
+#[derive(Component)]
+pub(super) struct StockButton(Supply);
+#[derive(Component)]
+pub(super) struct StockLabel(Supply);
+
+pub(super) fn stock_input(
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    window: Single<&Window>,
+    preview: Res<crate::training::Preview>,
+    buttons: Query<(&StockButton, &ButtonVisualState)>,
+    mut squad: ResMut<Squad>,
+) {
+    if squad.view != View::Inventory
+        || !window.focused
+        || preview.screenshot.is_some()
+        || keys.any_just_pressed([KeyCode::F5, KeyCode::F9, KeyCode::KeyV])
+    {
+        return;
+    }
+    let index = squad.command_actor().unwrap_or(squad.commander);
+    if keys.just_pressed(KeyCode::KeyQ) {
+        let next = (index + 1) % squad.members.len();
+        squad.select_where(|i, _| i == next);
+        return;
+    }
+    if !squad.mission.reported() {
+        return;
+    }
+    let supply = if keys.just_pressed(KeyCode::KeyJ) {
+        Some(Supply::Jacket)
+    } else if keys.just_pressed(KeyCode::KeyM) {
+        Some(Supply::FirstAid)
+    } else {
+        buttons.iter().find_map(|(s, b)| {
+            (*b == ButtonVisualState::Pressed && mouse.just_pressed(MouseButton::Left))
+                .then_some(s.0)
+        })
+    };
+    if let (Some(supply), Some(person)) = (supply, squad.members[index].character)
+        && let Some(session) = &mut squad.campaign
+        && let Err(err) = session.issue_or_return(supply, person)
+    {
+        warn!("CH01 item transfer refused: {err}");
+    }
+}
+
+pub(super) fn stock_display(
+    squad: Res<Squad>,
+    language: Res<Language>,
+    mut row: Single<&mut Node, With<StockRow>>,
+    mut buttons: Query<(&ButtonVisualState, &mut BackgroundColor), With<StockButton>>,
+    mut labels: Query<(&StockLabel, &mut Text)>,
+) {
+    let show = squad.view == View::Inventory;
+    let display = if show { Display::Flex } else { Display::None };
+    if row.display != display {
+        row.display = display;
+    }
+    if !show {
+        return;
+    }
+    let Some(session) = &squad.campaign else {
+        return;
+    };
+    let ru = *language == Language::Russian;
+    for (button, mut color) in &mut buttons {
+        let shade = if !squad.mission.reported() {
+            Color::srgb(0.14, 0.16, 0.15)
+        } else if *button == ButtonVisualState::Hovered {
+            Color::srgb(0.27, 0.4, 0.32)
+        } else {
+            Color::srgb(0.16, 0.27, 0.23)
+        };
+        color.set_if_neq(BackgroundColor(shade));
+    }
+    for (label, mut text) in &mut labels {
+        let holder = match session.location(label.0) {
+            Some(ItemLocation::CompanyStorage) => {
+                if ru {
+                    "Шкаф штаба"
+                } else {
+                    "HQ cabinet"
+                }
+            }
+            Some(ItemLocation::Character(id)) => squad
+                .members
+                .iter()
+                .find(|m| m.character == Some(id))
+                .map(|m| m.actor.display_name.as_str())
+                .unwrap_or("—"),
+            _ => "—",
+        };
+        let key = match label.0 {
+            Supply::Jacket => "J",
+            Supply::FirstAid => "M",
+        };
+        text.set_if_neq(Text::new(format!(
+            "{key}    {}   ·   {holder}",
+            label.0.label(ru)
+        )));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{campaign, mission::ARRIVAL_ACTIONS};
@@ -412,5 +595,83 @@ mod tests {
             assert_eq!(squad.view, View::Field);
             assert_eq!(squad.frozen(), paused);
         }
+    }
+}
+#[cfg(test)]
+mod stock_tests {
+    use super::super::{campaign, mission::ARRIVAL_ACTIONS};
+    use super::*;
+    use crate::{player::tests::player, training::Preview};
+
+    #[test]
+    fn live_stock_input_issues_switches_and_returns_without_changing_command() {
+        let mut squad = Squad::new([player(), player()]);
+        squad
+            .bind(
+                campaign::Session::new(2).unwrap(),
+                &campaign::arrival_party(),
+            )
+            .unwrap();
+        squad.view = View::Inventory;
+        let mut app = App::new();
+        app.insert_resource(squad)
+            .insert_resource(Preview {
+                scene: None,
+                screenshot: None,
+                focus: Vec3::ZERO,
+                span: 30.,
+                grid: None,
+                playable: true,
+                first_area: true,
+            })
+            .init_resource::<ButtonInput<MouseButton>>()
+            .add_systems(Update, stock_input);
+        app.world_mut().spawn(Window {
+            focused: true,
+            ..default()
+        });
+        let press = |app: &mut App, key| {
+            let mut keys = ButtonInput::default();
+            keys.press(key);
+            app.insert_resource(keys);
+            app.update();
+        };
+        let location = |app: &App, s| {
+            app.world()
+                .resource::<Squad>()
+                .campaign
+                .as_ref()
+                .unwrap()
+                .location(s)
+        };
+        press(&mut app, KeyCode::KeyJ);
+        assert_eq!(
+            location(&app, Supply::Jacket),
+            Some(ItemLocation::CompanyStorage)
+        );
+        {
+            let squad = &mut *app.world_mut().resource_mut::<Squad>();
+            for action in ARRIVAL_ACTIONS {
+                campaign::interact(&mut squad.mission, squad.campaign.as_mut(), action, None);
+            }
+        }
+        press(&mut app, KeyCode::KeyJ);
+        press(&mut app, KeyCode::KeyQ);
+        press(&mut app, KeyCode::KeyM);
+        let [a, b] = campaign::arrival_party();
+        assert_eq!(
+            location(&app, Supply::Jacket),
+            Some(ItemLocation::Character(a))
+        );
+        assert_eq!(
+            location(&app, Supply::FirstAid),
+            Some(ItemLocation::Character(b))
+        );
+        press(&mut app, KeyCode::KeyM);
+        assert_eq!(
+            location(&app, Supply::FirstAid),
+            Some(ItemLocation::CompanyStorage)
+        );
+        assert_eq!(app.world().resource::<Squad>().commander, 0);
     }
 }

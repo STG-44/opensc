@@ -776,7 +776,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             "shadow-map-viewer --tutorial-smoke-json FILE.json | --combat-smoke-json FILE.json | --bda-smoke-json FILE.json | --grenade-smoke-json FILE.json | --fence-smoke-json FILE.json | --smg-smoke-json FILE.json | --medical-smoke-json FILE.json | --armor-smoke-json FILE.json | --vehicle-smoke-json FILE.json | --gate-smoke-json FILE.json | --jack-smoke-json FILE.json | --evacuation-smoke-json FILE.json | --selection-smoke-json FILE.json [--window 1280x720] [--language ru|en] --game-dir PATH [--overrides PATH] [--map NAME.mtf] [--terrain NAME] [--camera overview|camp] [--player on|off] [--player-action idle|walk|run|wave|pickup|stab|shoot|grenade|fence|smg|medical|armor|vehicle --player-seconds SECONDS] [--player-json FILE.json] [--scene-json FILE.json] [--screenshot FILE.png]\nБоец: ЛКМ — выбор/идти; двойной ЛКМ — бег; ПКМ — снять выбор, удержание — камера; H — остановить; T — слежение; Numpad — камера; Ctrl+P — пауза; Esc — учебная пауза; Ctrl+X — выход. Учебные: Home — начало, [ / ] — кадр. Просмотр карты: WASD — камера, ЛКМ/стрелки — вращение, C — площадка, Esc — выход."
         );
         println!(
-            "Zero Mandate: --campaign menu|new|continue [--campaign-file FILE.json] [--campaign-view hq|personnel] [--language ru|en].\nOpenSC campaign: --game-dir PATH --new-game on [--m01-load FILE.json [--m01-revisit on]].\nM01 terrain playtest: --game-dir PATH --m01-terrain FILE [--m01-layout FILE.json] [--scene-json FILE.json].\nRender diagnostics: --camera-orbit X,Y,Z,YAW,PITCH,DISTANCE reproduces a fixed camera pose; combine with --screenshot FILE.png."
+            "Zero Mandate: --campaign menu|new|continue [--campaign-file FILE.json] [--campaign-view hq|personnel|inventory] [--language ru|en].\nOpenSC campaign: --game-dir PATH --new-game on [--m01-load FILE.json [--m01-revisit on]].\nM01 terrain playtest: --game-dir PATH --m01-terrain FILE [--m01-layout FILE.json] [--scene-json FILE.json].\nRender diagnostics: --camera-orbit X,Y,Z,YAW,PITCH,DISTANCE reproduces a fixed camera pose; combine with --screenshot FILE.png."
         );
         return Ok(None);
     }
@@ -854,7 +854,8 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
                 config.campaign_view = match value.as_str() {
                     "hq" => m01::View::Headquarters,
                     "personnel" => m01::View::Personnel,
-                    _ => return Err("--campaign-view expects hq or personnel".into()),
+                    "inventory" => m01::View::Inventory,
+                    _ => return Err("--campaign-view expects hq, personnel or inventory".into()),
                 }
             }
             "--campaign-file" => config.campaign_file = Some(value.into()),
@@ -2461,13 +2462,20 @@ pub(crate) fn camera_pose(orbit: &Orbit) -> Transform {
     let target = camera_focus(orbit);
     Transform::from_translation(target + direction * orbit.distance).looking_at(target, Vec3::Y)
 }
-pub(crate) fn capture(mut commands: Commands, preview: Res<Preview>, mut frames: Local<u32>) {
+pub(crate) fn capture(
+    mut commands: Commands,
+    preview: Res<Preview>,
+    mut frames: Local<u32>,
+    snapshot: Option<Res<m01::Snapshot>>,
+) {
     *frames += 1;
     if *frames == 120
         && let Some(path) = &preview.screenshot
     {
         commands
-            .spawn(Screenshot::primary_window())
+            .spawn(snapshot.map_or_else(Screenshot::primary_window, |image| {
+                Screenshot::image(image.0.clone())
+            }))
             .observe(save_to_disk(path.clone()))
             .observe(
                 |_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {

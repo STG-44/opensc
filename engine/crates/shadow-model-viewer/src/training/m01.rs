@@ -591,6 +591,9 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
         )
             .chain(),
     );
+    if config.campaign && config.screenshot.is_some() {
+        app.add_systems(Startup, snapshot_target.after(setup));
+    }
     if config.campaign_view == View::Menu {
         app.add_systems(Startup, menu::spawn.after(setup))
             .add_systems(
@@ -602,7 +605,13 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
     if config.campaign {
         app.add_systems(Startup, hq::spawn.after(setup))
             .add_systems(Update, crate::ui_controls::sync.before(tactics::input))
-            .add_systems(Update, hq::refresh.after(squad::tick));
+            .add_systems(
+                Update,
+                hq::stock_input
+                    .after(tactics::input)
+                    .before(save::shortcuts),
+            )
+            .add_systems(Update, (hq::refresh, hq::stock_display).after(squad::tick));
     }
     if let Some(state) = saved_weather {
         app.insert_resource(save::StartupWeather(state))
@@ -656,6 +665,29 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
         return Err("M01 terrain playtest failed; see the game log".into());
     }
     Ok(())
+}
+
+// A hidden or occluded window can present a black swapchain on macOS.
+// Render campaign diagnostics to their own target at the requested size.
+#[derive(Resource)]
+pub(crate) struct Snapshot(pub Handle<Image>);
+
+fn snapshot_target(
+    mut commands: Commands,
+    window: Single<&Window>,
+    mut target: Single<&mut bevy::camera::RenderTarget, With<MapCamera>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let mut image = Image::new_target_texture(
+        window.width() as u32,
+        window.height() as u32,
+        TextureFormat::Rgba8UnormSrgb,
+        None,
+    );
+    image.texture_descriptor.usage |= bevy::render::render_resource::TextureUsages::COPY_SRC;
+    let handle = images.add(image);
+    **target = handle.clone().into();
+    commands.insert_resource(Snapshot(handle));
 }
 
 fn arrival_view(target: Vec3) -> Orbit {

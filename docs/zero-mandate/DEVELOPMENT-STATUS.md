@@ -251,9 +251,29 @@ development entries and correctly rejected all 11 in release mode.
 Checked the terrain notice, mission brief and Volkswagen model data
 within their documented scope. No release clearance. CI skipped.
 
+## 2026-12-19 — ZM-007 on main — Track cargo and seats and issue the CH01 cabinet supplies
+
+Company items have a single location separate from ownership. The
+journal validates transfers, capacity and passenger reservations. The
+transport fixture retains condition and fuel but grants no vehicle to the
+company. After reporting, I opens the cabinet, Q switches recipient and
+J or M issues or returns the work jacket or first aid kit. Campaign
+format 3 migrates the earlier two journal formats after replay. Tactical
+wear, consumption, full transport simulation and prices remain open.
+
+macOS Intel passed workspace formatting, 804 locked workspace tests,
+strict all-target Clippy, a locked shadow-game build and the CH01 script.
+Tests include live input, stable item ownership after reload and invalid
+seat and fuel cases. Legacy return routes and five older checkpoint
+migrations passed. Training JSON matched byte for byte. A locked Mac
+returned black window screenshots, so campaign diagnostics now use an
+offscreen texture. Verified the Russian inventory at 1280 × 720 after
+loading a pre-inventory save. The diagnostic camera still needs a
+shadow LOD origin. CI skipped.
+
 ## Current next task
 
-ZM-007. Share item locations and transport reservations, then connect the first HQ inventory.
+ZM-032. Implement the minimum balanced journal and HQ financial summary with no unapproved prices.
 
 ## Checks and blockers at the original design handoff
 
