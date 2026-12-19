@@ -16,6 +16,7 @@ use shadow_formats::TerrainGrid;
 pub(crate) struct TacticalInput {
     latched: bool,
     pub(crate) in_hq: bool,
+    pub(super) load_requested: bool,
     direct: Option<usize>,
     previous_follow: Option<usize>,
     gesture: Option<Gesture>,

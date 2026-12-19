@@ -2,6 +2,8 @@
 
 Studio: ZAIKIN Interactive. Design baseline: GDD/TDD v0.2, 2026-12-12. This is the independent game growing out of OpenSC, not a new engine or a separate competing implementation.
 
+For the native CH01 build, see the [local playtest guide](PLAYTEST.md).
+
 Start here when resuming from another ChatGPT conversation or computer:
 
 1. Inspect the local worktree, branch, unpublished changes and current remote main; preserve local work.

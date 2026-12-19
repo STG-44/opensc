@@ -11,6 +11,8 @@ use shadow_formats::{
 };
 use std::error::Error;
 
+pub(crate) mod native;
+
 const MOTIONS: [&str; 4] = [
     "motions/bipedal_stand.bmf",
     "motions/bipedal_walk.bmf",

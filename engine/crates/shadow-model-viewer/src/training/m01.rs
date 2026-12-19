@@ -14,6 +14,7 @@ mod hq;
 pub(super) use hq::View;
 mod interaction;
 mod landscape;
+mod menu;
 mod mission;
 mod save;
 mod squad;
@@ -310,27 +311,17 @@ fn prepare(
     ))
 }
 
-pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn Error>> {
+pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(), Box<dyn Error>> {
     let (scene, spawn, site) = prepare(config)?;
     if let Some(output) = &config.scene_json {
         std::fs::write(output, serde_json::to_string_pretty(&scene.report)? + "\n")?;
         return Ok(());
     }
-    let mission = training_definition(catalog)?;
-    let map = MtfMap::from_bytes(&catalog.read(&format!("maps/{}", mission.map))?)?;
-    let template = player::initial_actor(&mission, &map.objects)?;
     let heading = if site.is_some() {
         std::f32::consts::FRAC_PI_2
     } else {
         0.
     };
-    let mut members = vec![prepare_member(
-        catalog,
-        &scene.grid,
-        template,
-        spawn,
-        heading,
-    )?];
     let next_spawn = [
         Vec2::new(2.4, 1.7),
         Vec2::new(2.4, -1.7),
@@ -346,23 +337,49 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
                 .is_none_or(|site| site.free(point.with_y(height), 1.8))
         })
     });
-    if let Some(next_spawn) = next_spawn {
-        let jack = map
-            .objects
-            .iter()
-            .find(|actor| {
-                actor.class.eq_ignore_ascii_case("Bipedal")
-                    && actor.name.eq_ignore_ascii_case("Jack")
-            })
-            .ok_or("Missing second test actor Jack in the local game installation")?;
-        members.push(prepare_member(
+    let members = if let Some(catalog) = catalog {
+        let mission = training_definition(catalog)?;
+        let map = MtfMap::from_bytes(&catalog.read(&format!("maps/{}", mission.map))?)?;
+        let template = player::initial_actor(&mission, &map.objects)?;
+        let mut members = vec![prepare_member(
             catalog,
             &scene.grid,
-            jack,
-            next_spawn,
+            template,
+            spawn,
             heading,
-        )?);
-    }
+        )?];
+        if let Some(next_spawn) = next_spawn {
+            let jack = map
+                .objects
+                .iter()
+                .find(|actor| {
+                    actor.class.eq_ignore_ascii_case("Bipedal")
+                        && actor.name.eq_ignore_ascii_case("Jack")
+                })
+                .ok_or("Missing second test actor Jack in the local game installation")?;
+            members.push(prepare_member(
+                catalog,
+                &scene.grid,
+                jack,
+                next_spawn,
+                heading,
+            )?);
+        }
+        members
+    } else {
+        use player::native::{Profile, spawn as actor};
+        let ru = config.language == crate::localization::Language::Russian;
+        vec![
+            actor(Profile::Keller, &scene.grid, spawn, heading, ru)?,
+            actor(
+                Profile::Weber,
+                &scene.grid,
+                next_spawn.ok_or("No second CH01 arrival space")?,
+                heading,
+                ru,
+            )?,
+        ]
+    };
     let mut squad = Squad::new(members);
     if config.campaign {
         squad.bind(campaign::Session::new(2)?, &campaign::arrival_party())?;
@@ -574,6 +591,14 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
         )
             .chain(),
     );
+    if config.campaign_view == View::Menu {
+        app.add_systems(Startup, menu::spawn.after(setup))
+            .add_systems(
+                Update,
+                menu::handle.after(tactics::input).before(save::shortcuts),
+            )
+            .add_systems(Update, menu::refresh.after(save::shortcuts));
+    }
     if config.campaign {
         app.add_systems(Startup, hq::spawn.after(setup))
             .add_systems(Update, crate::ui_controls::sync.before(tactics::input))
@@ -690,12 +715,25 @@ fn grounded_camera(orbit: &mut Orbit, grid: &TerrainGrid) -> Transform {
 }
 
 fn camera(
+    squad: Res<Squad>,
     mut orbit: ResMut<Orbit>,
     preview: Res<Preview>,
     mut camera: Single<&mut Transform, With<MapCamera>>,
 ) {
     if let Some(grid) = &preview.grid {
-        **camera = grounded_camera(&mut orbit, grid);
+        if squad.view == View::Menu {
+            let first = squad.members[0].actor.camera_target();
+            let second = squad.members[1].actor.camera_target();
+            let mut portrait = Orbit {
+                target: first.lerp(second, 0.5) - Vec3::Z * 0.4,
+                yaw: -1.25,
+                pitch: 0.2,
+                distance: 6.4,
+            };
+            **camera = grounded_camera(&mut portrait, grid);
+        } else {
+            **camera = grounded_camera(&mut orbit, grid);
+        }
     }
 }
 

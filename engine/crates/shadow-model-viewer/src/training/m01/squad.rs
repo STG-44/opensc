@@ -568,6 +568,7 @@ pub(super) fn tick(
 }
 
 pub(super) fn visuals(
+    preview: Res<Preview>,
     squad: Res<Squad>,
     input: Res<super::TacticalInput>,
     mut transforms: Query<&mut Transform>,
@@ -602,7 +603,7 @@ pub(super) fn visuals(
             ),
         ] {
             if let Ok(mut show) = markers.get_mut(entity) {
-                show.set_if_neq(if point.is_some() {
+                show.set_if_neq(if point.is_some() && squad.view != super::View::Menu {
                     Visibility::Visible
                 } else {
                     Visibility::Hidden
@@ -612,6 +613,16 @@ pub(super) fn visuals(
                 && let Ok(mut transform) = transforms.get_mut(entity)
             {
                 transform.translation = point + Vec3::Y * 0.035;
+                if squad.campaign.is_some()
+                    && let Some(grid) = &preview.grid
+                {
+                    let slope = |axis| {
+                        let sample = |p| player::surface(grid, p).unwrap_or(point.y);
+                        sample(point - axis * 0.5) - sample(point + axis * 0.5)
+                    };
+                    let normal = Vec3::new(slope(Vec3::X), 1., slope(Vec3::Z)).normalize();
+                    transform.rotation = Quat::from_rotation_arc(Vec3::Y, normal);
+                }
             }
         }
     }

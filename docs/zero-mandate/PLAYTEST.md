@@ -1,0 +1,69 @@
+# Zero Mandate local playtest
+
+This is a development build of CH01, Still Water. It uses the bundled
+4 × 4 km M01 terrain, original procedural characters and the shared Bevy
+renderer. No Shadow Company installation, download, launcher channel or
+game server is needed.
+
+From the repository root, with the workspace Rust toolchain installed, run
+
+```sh
+cargo run --manifest-path engine/Cargo.toml --locked -p shadow-model-viewer --bin shadow-game -- --campaign menu --language en
+```
+
+Use `--language ru` for Russian. The menu offers N for a new arrival, F9 to
+continue or Escape to quit. For a direct start replace `menu` with `new`
+or `continue`. Without campaign arguments the original OpenSC entry is
+unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
+
+## One chapter and a return visit
+
+1. Select a character or drag a box. Shift extends selection. Use 1 or 2
+   for individual characters and 3 for both. K promotes a single selection,
+   G regroups, End or Ctrl enters direct control, Escape pauses the field.
+2. Click to move or inspect. R toggles the roof. Read the lease at the
+   desk, register property at the cabinet, compare the archive records
+   and report at the briefing table. Helping Otto with his lamp before
+   leaving is optional.
+3. Tab opens HQ. The briefing table opens the debrief on success. Use
+   the two tabs or 1 and 2 to review findings and personnel availability.
+   Tab or Escape returns to the map. Home returns to the approach without
+   deleting the campaign.
+4. F5 saves and F9 loads. After the report, V starts the morning visit.
+   Talk to Otto again. If helped, he can offer a dry room. The room does
+   not enter company property. The team cannot post a second result.
+5. Ctrl+X exits. Save first. Starting a new campaign keeps the old file
+   until an explicit save to the same slot.
+
+The default slot is `game/zero-mandate.json` under the OpenSC user data
+directory. Override it with `--campaign-file PATH`. Set `OPENSC_HOME`
+to a disposable directory for isolated playtests. The current version
+migrates the two original playtest assignments by identity. A corrupt
+save or unknown version is rejected. Keep backups of development saves.
+
+## Diagnostics
+
+```sh
+python3 engine/scripts/check_zm_campaign.py PATH_TO_SHADOW_GAME
+```
+
+This runs several processes from a temporary directory with an empty user
+profile and no original game path. It exercises settlement, revisit, reload,
+file separation and damaged saves. With `--player-json`, explicitly passing
+`--campaign-file` also writes the simulation's final snapshot to that path.
+For a rendering check use `--campaign continue --campaign-view personnel`
+or `--campaign-view hq` with `--window 1280x720 --screenshot OUTPUT.png`.
+
+## Content and limits
+
+Keller and Weber use temporary original articulated models and locomotion
+clips. Movement, stance transitions, terrain, routing and control adapters
+are shared with OpenSC. Their clothing is a development fixture pending
+period review. The original game catalog is bypassed for every campaign
+entry. The M01 elevation source and attribution are in the
+[terrain notice](../../engine/assets/m01/TERRAIN-NOTICE.txt). The fictional
+district layout is not a reconstruction of individual real properties.
+
+The company does not yet have a playable stockroom, hiring or a priced
+contract. No opening payment is fabricated. This playtest is short of the
+independent 0.1 release gate.

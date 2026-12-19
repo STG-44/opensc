@@ -213,9 +213,31 @@ the Russian debrief at 1280 × 720 after loading a completed campaign.
 Current actor names and models are still temporary. Hiring, inventory and
 financial terms are outside this view. GitHub builds skipped.
 
+## 2026-12-19 — ZM-006 on main — Launch Still Water with an original menu and native actors
+
+The [local playtest](PLAYTEST.md) now supports `--campaign menu`, `new`
+and `continue` before any original catalog access. The title screen uses
+the live M01 scene with temporary portrait lights. Keller and Weber use
+original articulated meshes, procedural locomotion, posture transitions
+and the existing player and group controls. The two former playtest
+models migrate only for the matching roles. Legacy entry points remain.
+
+macOS Intel passed formatting, 792 locked workspace tests, strict
+all-target Clippy and a locked shadow-game build. Ran the CH01 script from
+an empty directory with an isolated profile and no original game path,
+including settlement, revisit, reload and negative cases. Loaded a
+pre-native completed chapter with both roles intact. Rendered the Russian
+menu and a close field view at 1280 × 720. The Legacy training export
+matched byte for byte. Both return routes and five older scene migrations
+passed. CI was skipped. No server or binary publication.
+
+These are provisional characters and clothing. Full art, asset review,
+inventory, hiring, ledger, performance and other platform tests remain.
+The independent launch is a development playtest, short of demo 0.1.
+
 ## Current next task
 
-ZM-006. Replace temporary actors and launch the campaign without opening an original catalog.
+ZM-040. Check M01 history and rights metadata for the native fixtures before expanding assets.
 
 ## Checks and blockers at the original design handoff
 

@@ -505,7 +505,11 @@ pub(super) fn shortcuts(
     if !window.focused || preview.screenshot.is_some() {
         return;
     }
-    let load = keys.just_pressed(KeyCode::F9);
+    let menu = squad.view == super::View::Menu;
+    let load = std::mem::take(&mut input.load_requested) || keys.just_pressed(KeyCode::F9);
+    if menu && !load {
+        return;
+    }
     if !load && keys.just_pressed(KeyCode::KeyV) {
         if let Ok(climate) = squad.begin_revisit(&site, &mut orbit) {
             let state = weather.checkpoint(&options).for_visit(climate);
@@ -527,6 +531,9 @@ pub(super) fn shortcuts(
                 site.climate_for(squad.mission.revisiting()),
             );
             *input = TacticalInput::default();
+            if menu {
+                squad.view = super::View::Field;
+            }
             Notice::Loaded
         })
     } else {

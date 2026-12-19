@@ -181,6 +181,19 @@ pub(super) fn load(
 ) -> SaveResult<WeatherCheckpoint> {
     let (session, mut scene) = Envelope::read(path)?;
     align_party(&mut scene, squad)?;
+    // The two internal playtest roles used temporary models. Translate
+    // only those exact combinations, after matching the stable identity.
+    for (member, live) in scene.members.iter_mut().zip(&squad.members) {
+        let old = [
+            (arrival_party()[0], "John", "NPC_KELLER"),
+            (arrival_party()[1], "Jack", "NPC_WEBER"),
+        ];
+        if old.iter().any(|&(id, name, replacement)| {
+            live.character == Some(id) && member.name == name && live.actor.name == replacement
+        }) {
+            member.name.clone_from(&live.actor.name);
+        }
+    }
     scene.restore(squad, orbit, site, grid)?;
     squad.campaign = Some(session);
     Ok(scene.weather)

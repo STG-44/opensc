@@ -12,6 +12,7 @@ use shadow_model_viewer::campaign::Availability;
 pub(crate) enum View {
     #[default]
     Field,
+    Menu,
     Headquarters,
     Personnel,
 }
@@ -22,6 +23,9 @@ impl View {
     }
 
     pub fn navigate(self, keys: &ButtonInput<KeyCode>, click: Option<Self>) -> Self {
+        if self == Self::Menu {
+            return self;
+        }
         if keys.just_pressed(KeyCode::Tab) {
             return if self.open() {
                 Self::Field
@@ -313,7 +317,7 @@ pub(super) fn refresh(
     mut buttons: Query<(&View, &ButtonVisualState, &mut BackgroundColor)>,
     mut labels: Query<(&Label, &mut Text)>,
 ) {
-    let display = if squad.view.open() {
+    let display = if matches!(squad.view, View::Headquarters | View::Personnel) {
         Display::Flex
     } else {
         Display::None
@@ -321,7 +325,7 @@ pub(super) fn refresh(
     if panel.display != display {
         panel.display = display;
     }
-    if !squad.view.open() {
+    if display == Display::None {
         return;
     }
     for (tab, state, mut color) in &mut buttons {

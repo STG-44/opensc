@@ -36,6 +36,9 @@ def check(game, data, root):
 
     run("continue", failure="")
     first = run("new", 45, "otto,otto-lamp,lease-desk")
+    assert first["player"]["name"] == "NPC_KELLER"
+    assert first["player"]["source"]["model"] == "zm-ch01-fixture"
+    assert first["campaign"]["commander"] == 1 and len(first["squad"]) == 2
     key = first["campaign"]["id"]
     assert first["campaign"]["settlements"] == 0
     assert first["mission"]["side_objectives"][0]["status"] == "completed"

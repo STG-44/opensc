@@ -92,9 +92,12 @@ pub(crate) fn run() -> Result<(), Box<dyn Error>> {
     let Some(config) = config()? else {
         return Ok(());
     };
+    if config.campaign {
+        return m01::run(&config, None);
+    }
     let catalog = crate::scene::open_game_catalog(&config.game, config.overrides.as_deref())?;
     if config.new_game || config.m01_terrain.is_some() {
-        return m01::run(&config, &catalog);
+        return m01::run(&config, Some(&catalog));
     }
     let mut scene = map_scene::prepare(&catalog, &config.map, &config.terrain)?;
     if let Some(mode) = &config.environment_preview {
@@ -773,7 +776,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             "shadow-map-viewer --tutorial-smoke-json FILE.json | --combat-smoke-json FILE.json | --bda-smoke-json FILE.json | --grenade-smoke-json FILE.json | --fence-smoke-json FILE.json | --smg-smoke-json FILE.json | --medical-smoke-json FILE.json | --armor-smoke-json FILE.json | --vehicle-smoke-json FILE.json | --gate-smoke-json FILE.json | --jack-smoke-json FILE.json | --evacuation-smoke-json FILE.json | --selection-smoke-json FILE.json [--window 1280x720] [--language ru|en] --game-dir PATH [--overrides PATH] [--map NAME.mtf] [--terrain NAME] [--camera overview|camp] [--player on|off] [--player-action idle|walk|run|wave|pickup|stab|shoot|grenade|fence|smg|medical|armor|vehicle --player-seconds SECONDS] [--player-json FILE.json] [--scene-json FILE.json] [--screenshot FILE.png]\nБоец: ЛКМ — выбор/идти; двойной ЛКМ — бег; ПКМ — снять выбор, удержание — камера; H — остановить; T — слежение; Numpad — камера; Ctrl+P — пауза; Esc — учебная пауза; Ctrl+X — выход. Учебные: Home — начало, [ / ] — кадр. Просмотр карты: WASD — камера, ЛКМ/стрелки — вращение, C — площадка, Esc — выход."
         );
         println!(
-            "OpenSC campaign: --game-dir PATH --new-game on [--m01-load FILE.json [--m01-revisit on]].\nM01 terrain playtest: --game-dir PATH --m01-terrain FILE [--m01-layout FILE.json] [--scene-json FILE.json].\nRender diagnostics: --camera-orbit X,Y,Z,YAW,PITCH,DISTANCE reproduces a fixed camera pose; combine with --screenshot FILE.png."
+            "Zero Mandate: --campaign menu|new|continue [--campaign-file FILE.json] [--campaign-view hq|personnel] [--language ru|en].\nOpenSC campaign: --game-dir PATH --new-game on [--m01-load FILE.json [--m01-revisit on]].\nM01 terrain playtest: --game-dir PATH --m01-terrain FILE [--m01-layout FILE.json] [--scene-json FILE.json].\nRender diagnostics: --camera-orbit X,Y,Z,YAW,PITCH,DISTANCE reproduces a fixed camera pose; combine with --screenshot FILE.png."
         );
         return Ok(None);
     }
@@ -845,6 +848,9 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             "--terrain" => config.terrain = value.to_lowercase(),
             "--new-game" if value == "on" => config.new_game = true,
             "--campaign-view" => {
+                if config.campaign_view == m01::View::Menu {
+                    return Err("Cannot combine the main menu with a campaign view".into());
+                }
                 config.campaign_view = match value.as_str() {
                     "hq" => m01::View::Headquarters,
                     "personnel" => m01::View::Personnel,
@@ -852,7 +858,13 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
                 }
             }
             "--campaign-file" => config.campaign_file = Some(value.into()),
-            "--campaign" if matches!(value.as_str(), "new" | "continue") => {
+            "--campaign" if matches!(value.as_str(), "menu" | "new" | "continue") => {
+                if value == "menu" {
+                    if config.campaign_view.open() {
+                        return Err("Cannot combine the main menu with a campaign view".into());
+                    }
+                    config.campaign_view = m01::View::Menu;
+                }
                 config.resume = value == "continue";
                 config.campaign = true;
                 config.new_game = true;
@@ -1057,7 +1069,9 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
                 .into(),
         );
     }
-    config.game = game.ok_or("укажи --game-dir или SHADOW_GAME_DIR")?;
+    if !config.campaign {
+        config.game = game.ok_or("укажи --game-dir или SHADOW_GAME_DIR")?;
+    }
     if config.terrain.is_empty()
         || !config
             .terrain
