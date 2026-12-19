@@ -39,6 +39,7 @@ pub(crate) struct Squad {
     pub(super) following: Option<usize>,
     pub(crate) paused: bool,
     pub(super) mission: Progress,
+    pub(super) campaign: Option<super::campaign::Session>,
     pub(super) feedback: Option<(usize, Feedback)>,
 }
 
@@ -62,6 +63,7 @@ impl Squad {
             following: None,
             paused: false,
             mission: Progress::default(),
+            campaign: None,
             feedback: None,
         }
     }
@@ -165,7 +167,7 @@ impl Squad {
     }
 
     pub(super) fn reset(&mut self, orbit: &mut Orbit) {
-        if self.mission.revisiting() {
+        if self.mission.revisiting() || self.campaign.is_some() {
             self.return_to_approach(orbit);
             return;
         }
@@ -285,7 +287,12 @@ impl Squad {
         if let Some(site) = site {
             for member in &mut self.members {
                 if let Some(index) = member.interaction
-                    && let Some(feedback) = member.finish_interaction(site, grid, &mut self.mission)
+                    && let Some(feedback) = member.finish_interaction(
+                        site,
+                        grid,
+                        &mut self.mission,
+                        self.campaign.as_mut(),
+                    )
                 {
                     self.feedback = Some((index, feedback));
                 }
@@ -312,6 +319,7 @@ impl Member {
         site: &Blockout,
         grid: &TerrainGrid,
         mission: &mut Progress,
+        campaign: Option<&mut super::campaign::Session>,
     ) -> Option<Feedback> {
         let object = &site.objects[self.interaction?];
         let actor = &mut self.actor;
@@ -338,7 +346,7 @@ impl Member {
                 Feedback::Unreachable
             }
         } else {
-            mission.use_action(object.action, site.revisit)
+            super::campaign::interact(mission, campaign, object.action, site.revisit)
         };
         self.interaction = None;
         Some(feedback)
@@ -480,6 +488,7 @@ pub(super) fn spawn(
 
 pub(super) fn tick(
     time: Res<Time>,
+    weather: Option<Res<crate::environment::Weather>>,
     preview: Res<Preview>,
     site: Option<Res<Blockout>>,
     input: Res<super::TacticalInput>,
@@ -487,6 +496,9 @@ pub(super) fn tick(
     mut orbit: ResMut<Orbit>,
 ) {
     let Some(grid) = &preview.grid else { return };
+    if let (Some(session), Some(w)) = (&mut squad.campaign, weather.as_ref()) {
+        session.mission_minutes = w.mission_minutes();
+    }
     let followed = squad
         .following
         .map(|i| (i, squad.members[i].actor.position));

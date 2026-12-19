@@ -129,6 +129,11 @@ pub(crate) struct Weather {
     legacy_preview: Option<String>,
 }
 impl Weather {
+    /// Campaign time follows the mission clock, independent of lighting overrides.
+    pub(crate) fn mission_minutes(&self) -> u64 {
+        (self.mission_hours * 60.).floor() as u64
+    }
+
     pub fn new(
         daylight: &daylight::Daylight,
         options: &Options,

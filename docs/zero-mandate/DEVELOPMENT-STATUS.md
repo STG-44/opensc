@@ -145,9 +145,24 @@ Initial ZM-006 audit of the original resource dependencies
 
 No chapter adapter or disk save in this change. No deployment.
 
+## 2026-12-19 — ZM-002 on main — Settle Still Water from the existing CH01 report
+
+Added the opt-in `--campaign new` adapter. The four existing objectives,
+optional Otto interaction, leased M01 base, archive mismatch and archivist
+lead feed one campaign result. Early or duplicate reports and a return
+visit cannot settle it again. No starting payment or new chapter content.
+
+macOS Intel checks passed with `cargo fmt --all --check`, `cargo test
+--workspace --locked` (780), workspace all-target Clippy with warnings
+denied and a locked shadow-game build. A 110-second player simulation
+through Otto, the lamp, all four objectives and a repeated report produced
+one settlement. The original training scene JSON matched the baseline
+byte for byte. Two temporary actors still require the original game
+directory. Campaign disk persistence follows in ZM-003.
+
 ## Current next task
 
-ZM-002. Connect the existing CH01 progress and report to the campaign, then implement ZM-003 persistence.
+ZM-003. Add a separate versioned campaign save with atomic replacement and validated restoration.
 
 ## Checks and blockers at the original design handoff
 

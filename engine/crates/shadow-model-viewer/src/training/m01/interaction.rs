@@ -60,6 +60,7 @@ pub(super) enum Feedback {
     MissingObjectives,
     Reported,
     AlreadyReported,
+    ReportRejected,
     InCover,
     OttoRequest,
     OttoThanks,
@@ -97,6 +98,8 @@ impl Feedback {
             }
             (Self::Reported, true) => "Доклад принят. Следующая зацепка — архивариус.",
             (Self::Reported, false) => "Report accepted. The next lead is the archivist.",
+            (Self::ReportRejected, true) => "Не удалось записать доклад в кампанию.",
+            (Self::ReportRejected, false) => "The campaign could not record this report.",
             (Self::AlreadyReported, true) => "Команда уже получила доклад.",
             (Self::AlreadyReported, false) => "The team already received the report.",
             (Self::InCover, true) => "Боец укрылся за ящиком.",

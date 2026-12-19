@@ -437,7 +437,7 @@ pub(super) fn shortcuts(
         }
         return;
     }
-    if !load && !keys.just_pressed(KeyCode::F5) {
+    if squad.campaign.is_some() || (!load && !keys.just_pressed(KeyCode::F5)) {
         return;
     }
     let Some(grid) = &preview.grid else { return };

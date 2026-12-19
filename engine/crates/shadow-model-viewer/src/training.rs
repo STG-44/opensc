@@ -20,6 +20,7 @@ struct Config {
     map: String,
     terrain: String,
     new_game: bool,
+    campaign: bool,
     m01_terrain: Option<PathBuf>,
     m01_layout: Option<PathBuf>,
     m01_order: Option<Vec2>,
@@ -779,6 +780,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
         map: "maps/training_final.mtf".into(),
         terrain: "training".into(),
         new_game: false,
+        campaign: false,
         m01_terrain: None,
         m01_layout: None,
         m01_order: None,
@@ -836,6 +838,10 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             "--map" => config.map = shadow_formats::normalize_path(value)?,
             "--terrain" => config.terrain = value.to_lowercase(),
             "--new-game" if value == "on" => config.new_game = true,
+            "--campaign" if value == "new" => {
+                config.campaign = true;
+                config.new_game = true;
+            }
             "--m01-terrain" => config.m01_terrain = Some(value.into()),
             "--m01-layout" => config.m01_layout = Some(value.into()),
             "--m01-inspect" => config.m01_inspect = Some(value.clone()),

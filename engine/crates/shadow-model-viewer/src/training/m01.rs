@@ -9,6 +9,7 @@ use shadow_formats::{MtfMap, TerrainConfig, TerrainGrid};
 use std::{collections::HashSet, fs::File, io::Read};
 
 mod blockout;
+mod campaign;
 mod interaction;
 mod landscape;
 mod mission;
@@ -34,6 +35,7 @@ const BUNDLED_LAYOUT: &str = include_str!("../../../../assets/m01/blockout.json"
 pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Result<(), String> {
     let supported = [
         "--new-game",
+        "--campaign",
         "--m01-terrain",
         "--m01-layout",
         "--m01-order",
@@ -67,6 +69,13 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
     }
     if config.new_game && (config.m01_terrain.is_some() || config.m01_layout.is_some()) {
         return Err("--new-game uses the bundled terrain and layout".into());
+    }
+    if config.campaign
+        && (config.m01_load.is_some()
+            || config.m01_save.is_some()
+            || seen.iter().any(|s| s.as_str() == "--new-game"))
+    {
+        return Err("Use --campaign separately from the OpenSC checkpoint options".into());
     }
     if config.m01_revisit && config.m01_load.is_none() {
         return Err("--m01-revisit on requires --m01-load FILE.json".into());
@@ -330,6 +339,9 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
         )?);
     }
     let mut squad = Squad::new(members);
+    if config.campaign {
+        squad.campaign = Some(campaign::Session::new(squad.members.len())?);
+    }
     let mut orbit = config.camera_orbit.clone().unwrap_or_else(|| {
         let target = squad.members[0].actor.camera_target();
         if config.new_game {
@@ -368,7 +380,8 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
         state.set_options(&mut options);
     }
     if let Some(output) = &config.player_json {
-        let mut weather = if config.m01_save.is_some() || saved_weather.is_some() {
+        let mut weather = if config.campaign || config.m01_save.is_some() || saved_weather.is_some()
+        {
             let mut weather = crate::environment::Weather::new(
                 &scene.daylight,
                 &options,
@@ -419,6 +432,9 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
             {
                 squad.use_object(index, &scene.grid, site);
             }
+            if let (Some(session), Some(w)) = (&mut squad.campaign, &weather) {
+                session.mission_minutes = w.mission_minutes();
+            }
             squad.step(&scene.grid, site.as_ref(), None, 1.0 / 60.0);
             if let Some(weather) = weather.as_mut()
                 && !squad.paused
@@ -453,6 +469,9 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
                 "trace_metres": trace
             })).collect::<Vec<_>>()
         });
+        if let Some(session) = &squad.campaign {
+            report["campaign"] = session.report(&squad.mission);
+        }
         if let Some(weather) = &weather {
             report["clock"] = serde_json::json!(weather.sample().clock_label());
         }

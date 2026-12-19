@@ -1,0 +1,174 @@
+//! Adapter between the authored CH01 interactions and the campaign library.
+use super::{
+    blockout::Revisit,
+    interaction::{Action, Feedback},
+    mission::Progress,
+};
+use shadow_model_viewer::campaign::*;
+use std::hash::{BuildHasher, RandomState};
+
+pub(super) struct Session {
+    pub state: CampaignState,
+    pub mission_minutes: u64,
+}
+
+fn arrival() -> MissionId {
+    MissionId::new(1).unwrap()
+}
+
+fn deployment_id() -> DeploymentId {
+    DeploymentId::new(1).unwrap()
+}
+
+impl Session {
+    pub fn new(count: usize) -> Result<Self, DomainError> {
+        // Local identity only. The clock and the starting balance do not
+        // depend on the host date or a number from an art reference.
+        let id = CampaignId::new(RandomState::new().hash_one("zero-mandate").max(1)).unwrap();
+        let people: Vec<_> = (1..=count as u64)
+            .map(|n| CharacterState {
+                id: CharacterId::new(n).unwrap(),
+                profile: CharacterProfileId::new(n).unwrap(),
+                availability: Availability::Available,
+            })
+            .collect();
+        let deployment = Deployment {
+            id: deployment_id(),
+            mission: arrival(),
+            members: people.iter().map(|person| person.id).collect(),
+            items: vec![],
+        };
+        // No booked cash entries yet. CH01's advance has no approved amount.
+        let mut state = CampaignState::new(id, CompanyState::new(0, people, vec![]))?;
+        state.begin_deployment(deployment)?;
+        Ok(Self {
+            state,
+            mission_minutes: 0,
+        })
+    }
+
+    fn submit(&mut self) -> Result<ApplyResult, DomainError> {
+        let active = self.state.active().ok_or(DomainError::StaleOutcome)?;
+        if active.id != deployment_id() || active.mission != arrival() {
+            return Err(DomainError::StaleOutcome);
+        }
+        let outcome = MissionOutcome {
+            id: OutcomeId::new(1).unwrap(),
+            campaign: self.state.id(),
+            deployment: active.id,
+            mission: arrival(),
+            expected_revision: self.state.revision(),
+            elapsed_minutes: self.mission_minutes,
+            cash_delta_pfennigs: 0,
+            members: active
+                .members
+                .iter()
+                .map(|&id| MemberOutcome {
+                    id,
+                    availability: Availability::Available,
+                })
+                .collect(),
+        };
+        self.state.apply_outcome(outcome)
+    }
+
+    pub fn report(&self, progress: &Progress) -> serde_json::Value {
+        let result = self.state.outcomes().next();
+        serde_json::json!({
+            "id":self.state.id(),"revision":self.state.revision(),
+            "deployment":self.state.active(),"outcome":result,
+            "settlements":self.state.outcomes().count(),
+            "elapsed_minutes":self.state.elapsed_minutes(),
+            "headquarters":progress.base_lease().then_some("M01"),
+            "archive_discrepancy":progress.manifest_mismatch(),
+            "next_chapter":result.map(|_|"CH02"),
+            "receipt":result.map(|_|progress.report())
+        })
+    }
+}
+
+pub(super) fn interact(
+    progress: &mut Progress,
+    session: Option<&mut Session>,
+    action: Action,
+    visit: Option<Revisit>,
+) -> Feedback {
+    if action == Action::Report
+        && let Some(session) = session
+    {
+        // Only accept the scene report if the campaign can accept it too.
+        let mut next = progress.clone();
+        let feedback = next.use_action(action, visit);
+        if feedback == Feedback::Reported {
+            if let Err(err) = session.submit() {
+                bevy::log::warn!("CH01 report rejected: {err}");
+                return Feedback::ReportRejected;
+            }
+            *progress = next;
+        }
+        feedback
+    } else {
+        progress.use_action(action, visit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{BUNDLED_LAYOUT, mission::ARRIVAL_ACTIONS};
+    use super::*;
+    #[test]
+    fn real_objectives_settle_once_and_revisit_is_not_a_second_job() {
+        let layout: serde_json::Value = serde_json::from_str(BUNDLED_LAYOUT).unwrap();
+        let visit = Some(serde_json::from_value(layout["revisit"].clone()).unwrap());
+        for help in [false, true] {
+            let mut s = Session::new(2).unwrap();
+            let mut p = Progress::default();
+            let start = s.state.clone();
+            assert_eq!(
+                interact(&mut p, Some(&mut s), Action::Report, visit),
+                Feedback::MissingObjectives
+            );
+            assert_eq!(s.state, start);
+            if help {
+                interact(&mut p, Some(&mut s), Action::Otto, visit);
+                interact(&mut p, Some(&mut s), Action::RepairLamp, visit);
+            }
+            s.mission_minutes = 19;
+            for action in ARRIVAL_ACTIONS {
+                interact(&mut p, Some(&mut s), action, visit);
+            }
+            let result = s.state.clone();
+            assert_eq!(result.company().cash_pfennigs(), 0);
+            assert_eq!(result.elapsed_minutes(), 19);
+            assert!(p.base_lease() && p.manifest_mismatch());
+            assert_eq!(
+                s.report(&p)["receipt"]["objectives"][3]["id"],
+                "CH01.main.04"
+            );
+            assert!(p.begin_revisit());
+            assert_eq!(
+                interact(&mut p, Some(&mut s), Action::Report, visit),
+                Feedback::AlreadyReported
+            );
+            interact(&mut p, Some(&mut s), Action::Otto, visit);
+            assert_eq!(s.report(&p)["receipt"]["dry_room_offered"], help);
+            assert_eq!(s.state, result);
+            assert_eq!(s.state.outcomes().count(), 1);
+        }
+    }
+    #[test]
+    fn missing_reservation_does_not_commit_the_scene_report() {
+        let mut s = Session::new(2).unwrap();
+        s.state = CampaignState::new(s.state.id(), s.state.company().clone()).unwrap();
+        let mut p = Progress::default();
+        for a in &ARRIVAL_ACTIONS[..3] {
+            p.use_action(*a, None);
+        }
+        assert_eq!(
+            interact(&mut p, Some(&mut s), Action::Report, None),
+            Feedback::ReportRejected
+        );
+        assert!(!p.begin_revisit());
+        assert_eq!(s.state.revision(), 0);
+    }
+}

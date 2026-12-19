@@ -133,6 +133,12 @@ impl Progress {
         }
     }
 
+    pub(super) fn base_lease(&self) -> bool {
+        self.completed() >= 2
+    }
+    pub(super) fn manifest_mismatch(&self) -> bool {
+        self.completed() >= 3
+    }
     pub fn report(&self) -> serde_json::Value {
         let completed = self.completed();
         serde_json::json!({
@@ -147,8 +153,8 @@ impl Progress {
                 };
                 serde_json::json!({ "id": id, "status": status })
             }).collect::<Vec<_>>(),
-            "base_lease": completed >= 2,
-            "manifest_mismatch": completed >= 3,
+            "base_lease": self.base_lease(),
+            "manifest_mismatch": self.manifest_mismatch(),
             "next_lead": self.reported.then_some("archivist"),
             "dry_room_offered": self.dry_room_offered,
             "side_objectives": [{
