@@ -10,6 +10,8 @@ use std::{collections::HashSet, fs::File, io::Read};
 
 mod blockout;
 mod campaign;
+mod hq;
+pub(super) use hq::View;
 mod interaction;
 mod landscape;
 mod mission;
@@ -37,6 +39,7 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
         "--new-game",
         "--campaign",
         "--campaign-file",
+        "--campaign-view",
         "--m01-terrain",
         "--m01-layout",
         "--m01-order",
@@ -363,6 +366,7 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
     let mut squad = Squad::new(members);
     if config.campaign {
         squad.bind(campaign::Session::new(2)?, &campaign::arrival_party())?;
+        squad.view = config.campaign_view;
     }
     let mut orbit = config.camera_orbit.clone().unwrap_or_else(|| {
         let target = squad.members[0].actor.camera_target();
@@ -516,7 +520,13 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
         std::fs::write(output, serde_json::to_string_pretty(&report)? + "\n")?;
         return Ok(());
     }
-    let title = if config.language == crate::localization::Language::Russian {
+    let title = if config.campaign {
+        if config.language == crate::localization::Language::Russian {
+            "Zero Mandate · Тихая вода"
+        } else {
+            "Zero Mandate · Still Water"
+        }
+    } else if config.language == crate::localization::Language::Russian {
         "OpenSC · M01 Тихая вода"
     } else {
         "OpenSC · M01 Still Water"
@@ -564,6 +574,11 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
         )
             .chain(),
     );
+    if config.campaign {
+        app.add_systems(Startup, hq::spawn.after(setup))
+            .add_systems(Update, crate::ui_controls::sync.before(tactics::input))
+            .add_systems(Update, hq::refresh.after(squad::tick));
+    }
     if let Some(state) = saved_weather {
         app.insert_resource(save::StartupWeather(state))
             .add_systems(Startup, save::restore_startup_weather.after(setup));

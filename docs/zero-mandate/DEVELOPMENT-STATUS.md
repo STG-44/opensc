@@ -197,9 +197,25 @@ script, OpenSC return routes and five older scene migrations passed.
 Only the two-person party is playable. Large-unit rendering, pathfinding
 performance and roster UI still need field tests. CI skipped at owner request.
 
+## 2026-12-19 — ZM-005 on main — Show the live HQ debrief and personnel in CH01
+
+Tab opens HQ. The report opens its debrief automatically. The two
+localized tabs show the lease, archive lead, elapsed time at settlement,
+Otto's offer when made, commander and assignment or availability. Use
+the buttons or 1 and 2, then Tab or Escape to return. The overlay freezes
+squad movement and mission weather without changing the saved pause.
+Use `--campaign-view hq` or `--campaign-view personnel` for UI checks.
+
+macOS Intel passed workspace formatting, 788 locked tests, strict
+all-target Clippy, the locked shadow-game build, the multi-process CH01
+test, both OpenSC return routes and five checkpoint migrations. Rendered
+the Russian debrief at 1280 × 720 after loading a completed campaign.
+Current actor names and models are still temporary. Hiring, inventory and
+financial terms are outside this view. GitHub builds skipped.
+
 ## Current next task
 
-ZM-005. Show persistent HQ, debrief and personnel availability after reload.
+ZM-006. Replace temporary actors and launch the campaign without opening an original catalog.
 
 ## Checks and blockers at the original design handoff
 

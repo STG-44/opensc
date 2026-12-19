@@ -86,6 +86,10 @@ impl Progress {
         true
     }
 
+    pub fn dry_room_offered(&self) -> bool {
+        self.dry_room_offered
+    }
+
     pub fn lamp_requested(&self) -> bool {
         !self.revisiting && self.otto_lamp == OttoLamp::Requested
     }
@@ -173,7 +177,7 @@ impl Progress {
         })
     }
 
-    pub fn briefing(&self, russian: bool) -> String {
+    pub fn briefing(&self, russian: bool, campaign: bool) -> String {
         let intro = match (russian, self.revisiting, self.reported) {
             (true, true, _) => "Снова в Вальдбрюке.\nОтто у дороги рядом со штабом.",
             (true, _, true) => "Вальдбрюк · доклад принят.\nМожно закончить дела у штаба.",
@@ -188,7 +192,7 @@ impl Progress {
                 "The team has arrived in Waldbrück.\nTake over HQ, check the property and report your findings."
             }
         };
-        let home = match (russian, self.revisiting) {
+        let home = match (russian, self.revisiting || campaign) {
             (true, true) => "к дороге",
             (true, false) => "заново",
             (false, true) => "to reposition",

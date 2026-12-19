@@ -15,6 +15,7 @@ use shadow_formats::TerrainGrid;
 #[derive(Resource, Default)]
 pub(crate) struct TacticalInput {
     latched: bool,
+    pub(crate) in_hq: bool,
     direct: Option<usize>,
     previous_follow: Option<usize>,
     gesture: Option<Gesture>,
@@ -134,11 +135,29 @@ pub(super) fn input(
     preview: Res<Preview>,
     site: Option<Res<Blockout>>,
     roof: Query<&Visibility, With<Roof>>,
+    buttons: Query<(&super::View, &crate::ui_controls::ButtonVisualState)>,
     mut squad: ResMut<Squad>,
     mut state: ResMut<TacticalInput>,
     mut orbit: ResMut<Orbit>,
 ) {
     state.hover = None;
+    let was_open = squad.view.open();
+    if squad.campaign.is_some() && window.focused && preview.screenshot.is_none() {
+        let click = buttons.iter().find_map(|(view, state)| {
+            (mouse.just_pressed(MouseButton::Left)
+                && *state == crate::ui_controls::ButtonVisualState::Pressed)
+                .then_some(*view)
+        });
+        squad.view = squad.view.navigate(&keys, click);
+    }
+    state.in_hq = squad.view.open();
+    if was_open || state.in_hq {
+        state.latched = false;
+        state.set_direct(None, &mut squad, &mut orbit);
+        state.clicks.0 = None;
+        state.gesture = None;
+        return;
+    }
     if preview.screenshot.is_some() {
         return;
     }
@@ -311,9 +330,16 @@ pub(super) fn briefing(
     mut labels: Query<&mut Text, With<super::ChapterBrief>>,
 ) {
     for mut label in &mut labels {
-        label.set_if_neq(Text::new(
-            squad.mission.briefing(*language == Language::Russian),
-        ));
+        let ru = *language == Language::Russian;
+        let mut text = squad.mission.briefing(ru, squad.campaign.is_some());
+        if squad.campaign.is_some() {
+            text.push_str(if ru {
+                "\nTab — штаб и личный состав"
+            } else {
+                "\nTab for HQ and personnel"
+            });
+        }
+        label.set_if_neq(Text::new(text));
     }
 }
 
@@ -326,7 +352,7 @@ pub(super) fn status(
     mut labels: Query<&mut Text, With<crate::player::Status>>,
 ) {
     let russian = *language == Language::Russian;
-    let mode = match (russian, squad.paused, state.direct()) {
+    let mode = match (russian, squad.frozen(), state.direct()) {
         (true, true, _) => "Пауза",
         (false, true, _) => "Paused",
         (true, false, true) => "Прямое управление",

@@ -40,6 +40,7 @@ pub(crate) struct Squad {
     pub(super) trail: VecDeque<Vec3>,
     pub(super) following: Option<usize>,
     pub(crate) paused: bool,
+    pub(super) view: super::View,
     pub(super) mission: Progress,
     pub(super) campaign: Option<super::campaign::Session>,
     pub(super) feedback: Option<(usize, Feedback)>,
@@ -65,6 +66,7 @@ impl Squad {
             trail: VecDeque::new(),
             following: None,
             paused: false,
+            view: super::View::Field,
             mission: Progress::default(),
             campaign: None,
             feedback: None,
@@ -181,6 +183,7 @@ impl Squad {
             return Err("M01 requires a completed arrival checkpoint for a return visit");
         }
         self.paused = false;
+        self.view = super::View::Field;
         self.return_to_approach(orbit);
         Ok(visit.climate)
     }
@@ -260,6 +263,10 @@ impl Squad {
         }
     }
 
+    pub(crate) fn frozen(&self) -> bool {
+        self.paused || self.view.open()
+    }
+
     pub(super) fn step(
         &mut self,
         grid: &TerrainGrid,
@@ -267,7 +274,7 @@ impl Squad {
         direct: Option<usize>,
         dt: f32,
     ) {
-        if self.paused {
+        if self.frozen() {
             return;
         }
 
@@ -542,6 +549,7 @@ pub(super) fn tick(
     if let (Some(session), Some(w)) = (&mut squad.campaign, weather.as_ref()) {
         session.mission_minutes = w.mission_minutes();
     }
+    let reported = squad.mission.reported();
     let followed = squad
         .following
         .map(|i| (i, squad.members[i].actor.position));
@@ -551,6 +559,9 @@ pub(super) fn tick(
         input.direct_actor(),
         time.delta_secs(),
     );
+    if squad.campaign.is_some() && !reported && squad.mission.reported() {
+        squad.view = super::View::Headquarters;
+    }
     if let Some((index, previous)) = followed {
         orbit.target += squad.members[index].actor.position - previous;
     }

@@ -367,7 +367,7 @@ fn control(
         return;
     };
     let paused = p.is_some_and(|p| p.playback.paused)
-        || squad.is_some_and(|group| group.paused)
+        || squad.is_some_and(|group| group.frozen())
         || inv.is_some_and(|i| i.open)
         || tutorial.is_some_and(|t| t.pausing())
         || menu_paused.is_some();

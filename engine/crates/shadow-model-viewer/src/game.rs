@@ -66,6 +66,7 @@ fn main() {
                 | "--new-game"
                 | "--campaign"
                 | "--campaign-file"
+                | "--campaign-view"
                 | "--m01-layout"
                 | "--m01-order"
                 | "--m01-inspect"

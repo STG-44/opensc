@@ -21,6 +21,7 @@ struct Config {
     terrain: String,
     new_game: bool,
     campaign: bool,
+    campaign_view: m01::View,
     resume: bool,
     campaign_file: Option<PathBuf>,
     m01_terrain: Option<PathBuf>,
@@ -783,6 +784,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
         terrain: "training".into(),
         new_game: false,
         campaign: false,
+        campaign_view: m01::View::Field,
         resume: false,
         campaign_file: None,
         m01_terrain: None,
@@ -842,6 +844,13 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             "--map" => config.map = shadow_formats::normalize_path(value)?,
             "--terrain" => config.terrain = value.to_lowercase(),
             "--new-game" if value == "on" => config.new_game = true,
+            "--campaign-view" => {
+                config.campaign_view = match value.as_str() {
+                    "hq" => m01::View::Headquarters,
+                    "personnel" => m01::View::Personnel,
+                    _ => return Err("--campaign-view expects hq or personnel".into()),
+                }
+            }
             "--campaign-file" => config.campaign_file = Some(value.into()),
             "--campaign" if matches!(value.as_str(), "new" | "continue") => {
                 config.resume = value == "continue";
@@ -1027,8 +1036,11 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
     if config.smoke.is_some() {
         config.player = true;
     }
-    if !config.campaign && config.campaign_file.is_some() {
-        return Err("--campaign-file requires --campaign new or continue".into());
+    if !config.campaign && (config.campaign_file.is_some() || config.campaign_view.open()) {
+        return Err("Campaign options require --campaign new or continue".into());
+    }
+    if config.campaign_view.open() && config.player_json.is_some() {
+        return Err("--campaign-view requires a graphical session".into());
     }
     if config.new_game || config.m01_terrain.is_some() {
         m01::validate_arguments(&seen, &config)?;
@@ -1516,7 +1528,10 @@ pub(crate) fn controls(
     {
         exit.write(AppExit::Success);
     }
-    if tactical.as_ref().is_some_and(|state| state.direct()) {
+    if tactical
+        .as_ref()
+        .is_some_and(|state| state.direct() || state.in_hq)
+    {
         return;
     }
     if !playable && input.just_pressed(KeyCode::Home) {
