@@ -1,0 +1,275 @@
+{
+  "version": 1,
+  "references": [
+    {
+      "id": "CANON",
+      "locator": "OpenSC_MissionDesign_v0.3.md#CH01",
+      "title": "Still Water, chapter brief and props",
+      "organization": "ZAIKIN Interactive",
+      "accessed_on": "2026-12-19",
+      "evidence_scope": "Fictional roles, premises, objects and time of day only. No evidence for clothing cuts or regional prevalence.",
+      "rights": "Owner-held design reference. No source text or imagery distributed."
+    },
+    {
+      "id": "SCENE",
+      "locator": "engine/assets/m01/blockout.json",
+      "title": "M01 chapter blockout",
+      "organization": "ZAIKIN Interactive",
+      "accessed_on": "2026-12-19",
+      "evidence_scope": "Current authored interaction and climate definitions.",
+      "rights": "Project data. Final content review pending."
+    },
+    {
+      "id": "TERRAIN",
+      "locator": "engine/assets/m01/TERRAIN-NOTICE.txt",
+      "title": "DGM1 source, bounds and resampling record",
+      "organization": "LVermGeo Sachsen-Anhalt",
+      "accessed_on": "2026-12-19",
+      "evidence_scope": "Modified elevation only. Modern relief cannot establish the 1990 shoreline or village layout.",
+      "rights": "DL-DE BY 2.0. Preserve the notice and attribution in packaging."
+    },
+    {
+      "id": "LAYOUT",
+      "locator": "engine/assets/m01/landscape.json",
+      "title": "Waldbrück landscape fixture",
+      "organization": "ZAIKIN Interactive",
+      "accessed_on": "2026-12-19",
+      "evidence_scope": "Procedural district, roads and facade groupings. No claim of historical survey.",
+      "rights": "Authored project data, asset review pending."
+    },
+    {
+      "id": "ACTORS",
+      "locator": "engine/crates/shadow-model-viewer/src/player/native.rs",
+      "title": "Original articulated CH01 models",
+      "organization": "ZAIKIN Interactive",
+      "accessed_on": "2026-12-19",
+      "evidence_scope": "Two development models and movement cycles. Period apparel review pending.",
+      "rights": "Generated locally from project code. No external textures."
+    },
+    {
+      "id": "AUDIO",
+      "locator": "engine/crates/shadow-model-viewer/src/environment/audio.rs",
+      "title": "Environmental synthesis",
+      "organization": "ZAIKIN Interactive",
+      "accessed_on": "2026-12-19",
+      "evidence_scope": "Current procedural weather sound bed only.",
+      "rights": "Project code, no archive recordings."
+    },
+    {
+      "id": "VW",
+      "locator": "https://www.volkswagen-newsroom.com/en/vehicle-data-golf-2-profile-19471",
+      "title": "Vehicle data Golf II profile",
+      "organization": "Volkswagen Newsroom",
+      "accessed_on": "2026-12-19",
+      "evidence_scope": "Production years for the 1.3 saloon only. No evidence for local use, individual trim or ownership.",
+      "rights": "Research only. No reproduction rights or naming clearance assumed."
+    },
+    {
+      "id": "TYPE",
+      "locator": "engine/crates/shadow-viewer/assets/fonts/LICENSE-DejaVu.txt",
+      "title": "DejaVu license notice",
+      "organization": "DejaVu project",
+      "accessed_on": "2026-12-19",
+      "evidence_scope": "Interface font provenance. Not a reference for period signage.",
+      "rights": "Retain notice. Packaging review pending."
+    }
+  ],
+  "profiles": [
+    {
+      "asset_id": "NPC_KELLER",
+      "variant_id": "arrival",
+      "content_kind": "person",
+      "display_name_key": "NPC_KELLER.arrival",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "CANON",
+        "ACTORS"
+      ],
+      "authenticity_status": "fictional",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Fictional commander. Review work jacket, footwear and haircut."
+    },
+    {
+      "asset_id": "NPC_WEBER",
+      "variant_id": "arrival",
+      "content_kind": "person",
+      "display_name_key": "NPC_WEBER.arrival",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "CANON",
+        "ACTORS"
+      ],
+      "authenticity_status": "fictional",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Fictional medic and radio operator. Review civilian layers and hairstyle."
+    },
+    {
+      "asset_id": "m01-terrain",
+      "variant_id": "still-water",
+      "content_kind": "landscape",
+      "display_name_key": "m01-terrain.still-water",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "TERRAIN",
+        "LAYOUT"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Review lake edge and plausible early autumn vegetation."
+    },
+    {
+      "asset_id": "m01-village",
+      "variant_id": "facades",
+      "content_kind": "buildings",
+      "display_name_key": "m01-village.facades",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "LAYOUT"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Review stone and plaster, roofs, windows, doors, inn, workshop and shop frontage."
+    },
+    {
+      "asset_id": "m01-road",
+      "variant_id": "village",
+      "content_kind": "street",
+      "display_name_key": "m01-road.village",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "LAYOUT"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Review lamps, paving, road markings and parking for the local period."
+    },
+    {
+      "asset_id": "m01-hq",
+      "variant_id": "lease",
+      "content_kind": "interior",
+      "display_name_key": "m01-hq.lease",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "CANON",
+        "SCENE"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Review rental furniture, lighting, fittings and desk props."
+    },
+    {
+      "asset_id": "m01-records",
+      "variant_id": "arrival",
+      "content_kind": "document",
+      "display_name_key": "m01-records.arrival",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "CANON",
+        "SCENE"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Review typography, paper, stock list, lease, key and archive manifest."
+    },
+    {
+      "asset_id": "m01-traffic",
+      "variant_id": "current",
+      "content_kind": "vehicle",
+      "display_name_key": "m01-traffic.current",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "LAYOUT"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Generic parked vehicles. Check body details, parking and registration plates."
+    },
+    {
+      "asset_id": "vw-golf-ii",
+      "variant_id": "1.3",
+      "content_kind": "reference",
+      "display_name_key": "vw-golf-ii.1.3",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "production_start": 1983,
+      "production_end": 1992,
+      "references": [
+        "VW"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Research candidate only. No vehicle purchase, spawning or fleet assignment."
+    },
+    {
+      "asset_id": "m01-weather",
+      "variant_id": "arrival",
+      "content_kind": "sound",
+      "display_name_key": "m01-weather.arrival",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "CANON",
+        "AUDIO"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Review morning rain, birds and room transitions."
+    },
+    {
+      "asset_id": "zm-title",
+      "variant_id": "native",
+      "content_kind": "interface",
+      "display_name_key": "zm-title.native",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "TYPE",
+        "ACTORS"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Non-diegetic menu. Verify font notices and title clearance."
+    }
+  ]
+}

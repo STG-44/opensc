@@ -94,3 +94,31 @@ World Editor and headless validator should read the same versioned HistoricalPro
 Add schema/unit fixtures for variant/date mismatch, region constraints, fictional/pending states, missing sources, missing license, valid older asset still in service, and approved exception scope. Verify every release-bound asset has traceable identity and review. Scene review checks typography, signage, interfaces, props, vehicles, clothing, daylight and regional atmosphere. Test localization and legibility separately. Record the actual tests, sources and unresolved items; do not claim historical certification from a validator alone.
 
 Staging: add a minimal metadata/validation contract alongside ZM-006 and ZM-022; create a reviewed M01 reference register before detailed native asset production; expand with M02/M03 and subsequent districts; run whole-content historical and rights review before public release. No new implementation, assets, completed individual catalog audit, legal clearance or deployment in this commit. ZM-001 remains the next engineering task.
+## M01 development register
+
+The [first register](../../engine/assets/m01/history.json) tracks working
+variants for the two characters, landscape, buildings, streets, HQ,
+records, parking, weather sound and title. The separate Golf II 1.3
+reference uses [Volkswagen's model data](https://www.volkswagen-newsroom.com/en/vehicle-data-golf-2-profile-19471)
+only for production years. No spawn, local prevalence or naming rights
+are inferred from that entry. The modern DGM1 source and attribution
+are documented in the [terrain notice](../../engine/assets/m01/TERRAIN-NOTICE.txt).
+The actual building arrangement is fictional.
+
+Run the development screen from the repository root with the review date
+as the last argument. Use `release` in place of `development` for the
+stricter report.
+
+```sh
+cargo run --manifest-path engine/Cargo.toml --locked -p shadow-model-viewer --example screen_m01 -- development 2026-12-19
+```
+
+Schema 1 records years or unknown dates. An introduction in the placement
+year triggers a precision warning. Production end alone never determines
+withdrawal. An exception record must have an author, rationale, matching
+variant, scenario, region and year, and a future review date. It cannot
+override an impossible date, a rejection or a rights hold. No exceptions
+are recorded for M01. The screen checks the profiles present in this
+register. It cannot discover unlisted assets or establish clearance.
+The placement inventory, month-specific review, packaging audit and
+scene sign-off remain part of ZM-041.

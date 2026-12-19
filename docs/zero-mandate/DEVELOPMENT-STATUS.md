@@ -235,9 +235,25 @@ These are provisional characters and clothing. Full art, asset review,
 inventory, hiring, ledger, performance and other platform tests remain.
 The independent launch is a development playtest, short of demo 0.1.
 
+## 2026-12-19 — ZM-040 on main — Screen historical variants and rights for the M01 reference register
+
+Added the [M01 register](../../engine/assets/m01/history.json) and a
+renderer-independent HistoricalProfile screen for year, region, scenario,
+variant, evidence links, scoped review notes, authenticity and permissions.
+The vehicle research entry assigns no vehicle to the company. Existing
+fixtures still require art and rights review. The screen covers recorded
+profiles only, with year precision. Full placement review remains ZM-041.
+
+macOS Intel passed workspace formatting, 15 library tests, 797 locked
+workspace tests including the library, strict all-target Clippy and
+the locked shadow-game build. The screen_m01 example admitted all 11
+development entries and correctly rejected all 11 in release mode.
+Checked the terrain notice, mission brief and Volkswagen model data
+within their documented scope. No release clearance. CI skipped.
+
 ## Current next task
 
-ZM-040. Check M01 history and rights metadata for the native fixtures before expanding assets.
+ZM-007. Share item locations and transport reservations, then connect the first HQ inventory.
 
 ## Checks and blockers at the original design handoff
 
