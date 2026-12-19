@@ -21,6 +21,8 @@ struct Config {
     terrain: String,
     new_game: bool,
     campaign: bool,
+    resume: bool,
+    campaign_file: Option<PathBuf>,
     m01_terrain: Option<PathBuf>,
     m01_layout: Option<PathBuf>,
     m01_order: Option<Vec2>,
@@ -781,6 +783,8 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
         terrain: "training".into(),
         new_game: false,
         campaign: false,
+        resume: false,
+        campaign_file: None,
         m01_terrain: None,
         m01_layout: None,
         m01_order: None,
@@ -838,7 +842,9 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             "--map" => config.map = shadow_formats::normalize_path(value)?,
             "--terrain" => config.terrain = value.to_lowercase(),
             "--new-game" if value == "on" => config.new_game = true,
-            "--campaign" if value == "new" => {
+            "--campaign-file" => config.campaign_file = Some(value.into()),
+            "--campaign" if matches!(value.as_str(), "new" | "continue") => {
+                config.resume = value == "continue";
                 config.campaign = true;
                 config.new_game = true;
             }
@@ -1020,6 +1026,9 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
     }
     if config.smoke.is_some() {
         config.player = true;
+    }
+    if !config.campaign && config.campaign_file.is_some() {
+        return Err("--campaign-file requires --campaign new or continue".into());
     }
     if config.new_game || config.m01_terrain.is_some() {
         m01::validate_arguments(&seen, &config)?;

@@ -160,9 +160,30 @@ one settlement. The original training scene JSON matched the baseline
 byte for byte. Two temporary actors still require the original game
 directory. Campaign disk persistence follows in ZM-003.
 
+## 2026-12-19 — ZM-003 on main — Save the campaign journal and CH01 scene atomically
+
+Use `--campaign new` or `--campaign continue` with the temporary game
+directory. F5 and F9 use `game/zero-mandate.json` under the profile,
+separate from OpenSC checkpoints. Override with `--campaign-file PATH`.
+Player diagnostics write a snapshot only when that path is explicit.
+Use `--m01-revisit on` with continue after reporting, or V in gameplay.
+
+Format 1 stores the validated journal, its campaign/revision/deployment
+link, the team, pending orders, weather, camera and chapter together.
+A bounded read, checksum and CH01 replay precede restoration. Unrecognized
+files are refused. Writes sync a sibling temporary file before replacement.
+
+macOS Intel passed workspace formatting, 782 locked tests, all-target
+Clippy with warnings denied and the locked shadow-game build.
+`python3 engine/scripts/check_zm_campaign.py GAME --game-dir DATA`
+verified a multi-process arrival, report, revisit, reload, file collisions,
+truncation, version, checksum and link failures. The OpenSC playtest passed
+both Otto branches and five older map checkpoint migrations. The active
+chapter still uses two temporary actors. Other platforms remain unverified locally.
+
 ## Current next task
 
-ZM-003. Add a separate versioned campaign save with atomic replacement and validated restoration.
+ZM-004. Bind the squad to stable identities and test larger selections and commander changes.
 
 ## Checks and blockers at the original design handoff
 

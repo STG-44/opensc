@@ -1,0 +1,92 @@
+"""Exercise CH01 across separate shadow-game processes in a disposable profile."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+def check(game, data, root):
+    slot = root / "campaign.json"
+    report = root / "report.json"
+    env = dict(os.environ, OPENSC_HOME=str(root / "profile"))
+    env.pop("SHADOW_GAME_DIR", None)
+
+    def run(mode, seconds=0, inspect=None, *, revisit=False, failure=None, output=report):
+        args = [game, "--campaign", mode, "--campaign-file", slot,
+                "--player-json", output, "--player-seconds", str(seconds)]
+        if data:
+            args.extend(["--game-dir", data])
+        if inspect:
+            args.extend(["--m01-inspect", inspect])
+        if revisit:
+            args.extend(["--m01-revisit", "on"])
+        report.unlink(missing_ok=True)
+        proc = subprocess.run(args, cwd=root, env=env, capture_output=True,
+                              encoding="utf-8", timeout=120)
+        if failure is not None:
+            assert proc.returncode != 0 and failure in proc.stderr, proc.stderr
+            assert not report.exists()
+            return
+        assert proc.returncode == 0, proc.stderr
+        return json.loads(report.read_bytes())
+
+    run("continue", failure="")
+    first = run("new", 45, "otto,otto-lamp,lease-desk")
+    key = first["campaign"]["id"]
+    assert first["campaign"]["settlements"] == 0
+    assert first["mission"]["side_objectives"][0]["status"] == "completed"
+    before = slot.read_bytes()
+    run("continue", revisit=True, failure="completed arrival")
+    run("continue", output=slot, failure="separate files")
+    assert slot.read_bytes() == before
+    mid = run("continue", 100, "inventory-cabinet,archive-box,briefing-table,briefing-table")
+    result = mid["campaign"]
+    assert result["settlements"] == 1 and result["headquarters"] == "M01"
+    assert result["id"] == key and mid["mission"]["manifest_mismatch"]
+    assert result["outcome"]["cash_delta_pfennigs"] == 0
+    assert result["outcome"]["elapsed_minutes"] > 0
+    assert mid["last_context"]["result"] == "The team already received the report."
+    after = run("continue", 45, "otto,briefing-table", revisit=True)
+    assert after["mission"]["dry_room_offered"]
+    assert after["campaign"]["outcome"] == result["outcome"]
+    again = run("continue")
+    for field in ("mission", "campaign", "clock"):
+        assert again[field] == after[field], field
+
+    intact = slot.read_bytes()
+
+    def reject(content, reason):
+        slot.write_bytes(content)
+        run("continue", failure=reason)
+        assert slot.read_bytes() == content
+
+    reject(intact[:50], "EOF")
+    file = json.loads(intact)
+    file["version"] += 1
+    reject(json.dumps(file).encode(), "unsupported campaign")
+    file = json.loads(intact)
+    file["sha256"] = "invalid"
+    reject(json.dumps(file).encode(), "checksum mismatch")
+    file = json.loads(intact)
+    body = json.loads(file["payload"])
+    body["link"]["revision"] = 0
+    file["payload"] = json.dumps(body)
+    file["sha256"] = hashlib.sha256(file["payload"].encode()).hexdigest()
+    reject(json.dumps(file).encode(), "inconsistent CH01")
+    run("new", failure="cannot replace")
+    assert slot.read_bytes() == json.dumps(file).encode()
+    print("CH01 settlement, return visit, reload and save protection passed")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("game", type=Path)
+    parser.add_argument("--game-dir", type=Path)
+    options = parser.parse_args()
+    with tempfile.TemporaryDirectory() as directory:
+        check(options.game.resolve(), options.game_dir and options.game_dir.resolve(),
+              Path(directory))

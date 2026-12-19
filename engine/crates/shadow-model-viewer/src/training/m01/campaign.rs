@@ -25,6 +25,10 @@ impl Session {
         // Local identity only. The clock and the starting balance do not
         // depend on the host date or a number from an art reference.
         let id = CampaignId::new(RandomState::new().hash_one("zero-mandate").max(1)).unwrap();
+        Self::start(id, count)
+    }
+
+    fn start(id: CampaignId, count: usize) -> Result<Self, DomainError> {
         let people: Vec<_> = (1..=count as u64)
             .map(|n| CharacterState {
                 id: CharacterId::new(n).unwrap(),
@@ -45,6 +49,24 @@ impl Session {
             state,
             mission_minutes: 0,
         })
+    }
+
+    // During CH01 the only legal journal is the original deployment
+    // and, after the briefing table, its single peaceful settlement.
+    pub fn restore(
+        state: CampaignState,
+        progress: &Progress,
+        count: usize,
+    ) -> Result<Self, DomainError> {
+        let mut expected = Self::start(state.id(), count)?;
+        if progress.reported() {
+            expected.mission_minutes = state.elapsed_minutes();
+            expected.submit()?;
+        }
+        if expected.state != state {
+            return Err(DomainError::InvalidHistory);
+        }
+        Ok(expected)
     }
 
     fn submit(&mut self) -> Result<ApplyResult, DomainError> {

@@ -70,6 +70,10 @@ impl Progress {
             && (!self.dry_room_offered || self.revisiting && self.otto_lamp_repaired())
     }
 
+    pub fn reported(&self) -> bool {
+        self.reported
+    }
+
     pub fn revisiting(&self) -> bool {
         self.revisiting
     }

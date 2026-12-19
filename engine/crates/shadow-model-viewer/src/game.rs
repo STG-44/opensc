@@ -65,6 +65,7 @@ fn main() {
                 | "--m01-terrain"
                 | "--new-game"
                 | "--campaign"
+                | "--campaign-file"
                 | "--m01-layout"
                 | "--m01-order"
                 | "--m01-inspect"

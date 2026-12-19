@@ -36,6 +36,7 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
     let supported = [
         "--new-game",
         "--campaign",
+        "--campaign-file",
         "--m01-terrain",
         "--m01-layout",
         "--m01-order",
@@ -77,8 +78,29 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
     {
         return Err("Use --campaign separately from the OpenSC checkpoint options".into());
     }
-    if config.m01_revisit && config.m01_load.is_none() {
-        return Err("--m01-revisit on requires --m01-load FILE.json".into());
+    if config.campaign {
+        if config.scene_json.is_some() || config.environment_time.is_some() {
+            return Err("Campaign saves require a gameplay or player session".into());
+        }
+        let slot = save::campaign_path(config);
+        for output in [
+            &config.player_json,
+            &config.screenshot,
+            &config.environment_json,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if save::same_path(output, &slot) || save::same_path(output, &save::default_path()) {
+                return Err("Use separate files for campaign, checkpoints and diagnostics".into());
+            }
+        }
+        if save::same_path(&slot, &save::default_path()) {
+            return Err("The OpenSC checkpoint is reserved".into());
+        }
+    }
+    if config.m01_revisit && config.m01_load.is_none() && !config.resume {
+        return Err("--m01-revisit on requires --m01-load FILE.json or --campaign continue".into());
     }
     if (config.m01_save.is_some() || config.m01_load.is_some())
         && (config.scene_json.is_some()
@@ -361,16 +383,18 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
     if (config.m01_load.is_some() || config.m01_save.is_some()) && chapter.is_none() {
         return Err("M01 checkpoints require a playable chapter layout".into());
     }
-    let saved_weather = if let Some(path) = &config.m01_load {
-        let mut saved = save::Checkpoint::read(path)?;
-        let site = chapter.unwrap();
-        saved.restore(&mut squad, &mut orbit, site, &scene.grid)?;
+    let campaign_path = config.campaign.then(|| save::campaign_path(config));
+    let load_path = config
+        .m01_load
+        .as_ref()
+        .or(campaign_path.as_ref().filter(|_| config.resume));
+    let saved_weather = if let Some(path) = load_path {
+        let site = chapter.ok_or("Campaign requires CH01")?;
+        let weather = save::load(path, &mut squad, &mut orbit, site, &scene.grid)?;
         Some(if config.m01_revisit {
-            saved
-                .weather
-                .for_visit(squad.begin_revisit(site, &mut orbit)?)
+            weather.for_visit(squad.begin_revisit(site, &mut orbit)?)
         } else {
-            saved.weather
+            weather
         })
     } else {
         None
@@ -414,7 +438,7 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
                 return Err("M01 order is outside the terrain".into());
             }
             squad.order(&scene.grid, goal, config.player_action == "run", false);
-        } else {
+        } else if !config.resume || config.player_action != "idle" {
             squad.members[0]
                 .actor
                 .preview_action(&config.player_action, &scene.grid);
@@ -445,7 +469,11 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
                 trace.push(actor.position.to_array());
             }
         }
-        if let (Some(path), Some(site), Some(weather)) = (&config.m01_save, chapter, &weather) {
+        if let (Some(path), Some(site), Some(weather)) = (
+            config.m01_save.as_ref().or(config.campaign_file.as_ref()),
+            chapter,
+            &weather,
+        ) {
             save::Checkpoint::capture(&squad, &orbit, site, weather.checkpoint(&options), None)
                 .store(path, &squad, site, &scene.grid)?;
         }
@@ -531,9 +559,8 @@ pub(super) fn run(config: &Config, catalog: &AssetCatalog) -> Result<(), Box<dyn
             .add_systems(Startup, save::restore_startup_weather.after(setup));
     }
     if chapter.is_some() {
-        let path = config
-            .m01_save
-            .clone()
+        let path = campaign_path
+            .or_else(|| config.m01_save.clone())
             .or_else(|| config.m01_load.clone())
             .or_else(|| {
                 config

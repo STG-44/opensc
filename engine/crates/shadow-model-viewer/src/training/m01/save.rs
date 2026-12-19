@@ -18,6 +18,43 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+mod campaign_file;
+
+pub(super) fn campaign_path(config: &crate::training::Config) -> PathBuf {
+    config
+        .campaign_file
+        .clone()
+        .unwrap_or_else(|| default_path().with_file_name("zero-mandate.json"))
+}
+
+pub(super) fn same_path(left: &Path, right: &Path) -> bool {
+    fn resolve(path: &Path) -> Option<PathBuf> {
+        path.canonicalize().ok().or_else(|| {
+            let path = std::path::absolute(path).ok()?;
+            Some(path.parent()?.canonicalize().ok()?.join(path.file_name()?))
+        })
+    }
+    left == right
+        || resolve(left)
+            .zip(resolve(right))
+            .is_some_and(|(a, b)| a == b)
+}
+
+pub(super) fn load(
+    path: &Path,
+    squad: &mut Squad,
+    orbit: &mut Orbit,
+    site: &Blockout,
+    grid: &TerrainGrid,
+) -> SaveResult<WeatherCheckpoint> {
+    if squad.campaign.is_some() {
+        return campaign_file::load(path, squad, orbit, site, grid);
+    }
+    let mut scene = Checkpoint::read(path)?;
+    scene.restore(squad, orbit, site, grid)?;
+    Ok(scene.weather)
+}
+
 const FORMAT: &str = "opensc-m01-checkpoint";
 const VERSION: u32 = 1;
 const MAX_BYTES: u64 = 65_536;
@@ -141,48 +178,22 @@ impl Checkpoint {
             Err(error) if missing(error.as_ref()) => {}
             Err(error) => return Err(format!("cannot replace the existing file: {error}").into()),
         }
-        let parent = path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        fs::create_dir_all(parent)?;
-        let mut name = path
-            .file_name()
-            .ok_or("invalid M01 checkpoint path")?
-            .to_os_string();
-        name.push(format!(
-            ".{}.{}.tmp",
-            std::process::id(),
-            TEMP_NUMBER.fetch_add(1, Ordering::Relaxed)
-        ));
-        let temporary = parent.join(name);
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)?;
-        let result = (|| -> SaveResult<()> {
-            serde_json::to_writer_pretty(&mut file, self)?;
-            file.write_all(b"\n")?;
-            file.sync_all()?;
-            drop(file);
-            fs::rename(&temporary, path)?;
-            Ok(())
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(temporary);
-        }
-        result
+        atomic_write(path, self)
     }
 
     pub fn store(
-        &self,
+        self,
         path: &Path,
         squad: &Squad,
         site: &Blockout,
         grid: &TerrainGrid,
     ) -> SaveResult<()> {
         self.validate(squad, site, grid)?;
-        self.write(path)
+        if let Some(session) = &squad.campaign {
+            campaign_file::store(path, self, session)
+        } else {
+            self.write(path)
+        }
     }
 
     // Version 1 saves used the southwest corner of the 1 km survey. Translate
@@ -330,6 +341,37 @@ impl Checkpoint {
     }
 }
 
+fn atomic_write(path: &Path, data: &impl Serialize) -> SaveResult<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)?;
+    let mut name = path.file_name().ok_or("invalid save path")?.to_os_string();
+    name.push(format!(
+        ".{}.{}.tmp",
+        std::process::id(),
+        TEMP_NUMBER.fetch_add(1, Ordering::Relaxed)
+    ));
+    let temporary = parent.join(name);
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)?;
+    let result = (|| -> SaveResult<()> {
+        serde_json::to_writer_pretty(&mut file, data)?;
+        file.write_all(b"\n")?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary, path)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(temporary);
+    }
+    result
+}
+
 fn missing(error: &(dyn Error + 'static)) -> bool {
     error
         .downcast_ref::<io::Error>()
@@ -437,20 +479,19 @@ pub(super) fn shortcuts(
         }
         return;
     }
-    if squad.campaign.is_some() || (!load && !keys.just_pressed(KeyCode::F5)) {
+    if !load && !keys.just_pressed(KeyCode::F5) {
         return;
     }
     let Some(grid) = &preview.grid else { return };
     let result = if load {
-        Checkpoint::read(&slot.path).and_then(|mut saved| {
-            saved.restore(&mut squad, &mut orbit, &site, grid)?;
+        self::load(&slot.path, &mut squad, &mut orbit, &site, grid).map(|saved| {
             weather.restore_mission_checkpoint(
-                saved.weather,
+                saved,
                 &mut options,
                 site.climate_for(squad.mission.revisiting()),
             );
             *input = TacticalInput::default();
-            Ok(Notice::Loaded)
+            Notice::Loaded
         })
     } else {
         let saved = Checkpoint::capture(
