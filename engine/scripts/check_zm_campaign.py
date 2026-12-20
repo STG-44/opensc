@@ -56,6 +56,12 @@ def check(game, data, root):
     before = slot.read_bytes()
     run("continue", revisit=True, failure="completed arrival")
     run("continue", output=slot, failure="separate files")
+    level = root / "profile" / "game" / "zero-mandate-audio.json"
+    level.parent.mkdir(parents=True, exist_ok=True)
+    settings = b'{"version":1,"percent":40}'
+    level.write_bytes(settings)
+    run("continue", output=level, failure="separate files")
+    assert level.read_bytes() == settings
     assert slot.read_bytes() == before
     mid = run("continue", 100, "inventory-cabinet,archive-box,briefing-table,briefing-table")
     result = mid["campaign"]

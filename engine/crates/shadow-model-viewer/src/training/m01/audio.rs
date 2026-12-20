@@ -1,0 +1,532 @@
+//! Original short HQ effects. World sounds follow the player's listening
+//! position. This playback code never emits AI perception events.
+use super::{Blockout, Squad, TacticalInput, View, interaction::Action, premises::Premises, save};
+use crate::{
+    environment::Gain,
+    localization::Language,
+    training::{CameraUpdate, MapCamera, Orbit},
+};
+use bevy::{
+    audio::{AudioSinkPlayback, SpatialAudioSink, SpatialListener, SpatialScale, Volume},
+    prelude::*,
+    text::FontSize,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    io::{Cursor, Read},
+    path::{Path, PathBuf},
+};
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Level {
+    version: u8,
+    percent: u8,
+}
+
+impl Level {
+    fn read(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut bytes = Vec::new();
+        match std::fs::File::open(path) {
+            Ok(file) => {
+                file.take(1025).read_to_end(&mut bytes)?;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self {
+                    version: 1,
+                    percent: 100,
+                });
+            }
+            Err(e) => return Err(e.into()),
+        }
+        if bytes.len() > 1024 {
+            return Err("Oversized volume settings".into());
+        }
+        let level: Self = serde_json::from_slice(&bytes)?;
+        if level.version != 1 || level.percent > 100 {
+            return Err("Invalid volume settings".into());
+        }
+        Ok(level)
+    }
+
+    fn adjust(&mut self, step: i16) -> bool {
+        let value = (i16::from(self.percent) + step).clamp(0, 100) as u8;
+        if value == self.percent {
+            return false;
+        }
+        self.percent = value;
+        true
+    }
+
+    fn gain(self) -> f32 {
+        f32::from(self.percent) / 100.
+    }
+}
+
+#[derive(Resource)]
+struct VolumeControl {
+    level: Level,
+    path: Option<PathBuf>,
+    silent: bool,
+    show_until: f64,
+    unsaved: bool,
+}
+
+impl VolumeControl {
+    fn load(path: PathBuf, slot: &Path, silent: bool) -> Self {
+        let saved = if save::same_path(&path, slot) {
+            None
+        } else {
+            Level::read(&path).ok()
+        };
+        Self {
+            level: saved.unwrap_or(Level {
+                version: 1,
+                percent: 100,
+            }),
+            path: saved.map(|_| path),
+            silent,
+            show_until: 0.,
+            unsaved: false,
+        }
+    }
+
+    fn adjust(&mut self, step: i16, now: f64) {
+        self.show_until = now + 2.;
+        if self.silent || !self.level.adjust(step) {
+            return;
+        }
+        self.unsaved = self.path.as_ref().is_none_or(|path| {
+            Level::read(path).is_err() || save::atomic_write(path, &self.level).is_err()
+        });
+    }
+}
+
+pub(super) fn settings_path() -> PathBuf {
+    save::default_path().with_file_name("zero-mandate-audio.json")
+}
+
+pub(super) fn install(app: &mut App, slot: &Path, silent: bool) {
+    let control = VolumeControl::load(settings_path(), slot, silent);
+    app.insert_resource(Gain(if silent { 0. } else { control.level.gain() }))
+        .insert_resource(control)
+        .add_systems(Startup, setup.after(super::setup))
+        .add_systems(Update, (volume, listen, play).chain().after(CameraUpdate));
+}
+
+#[derive(Component)]
+struct VolumeLabel;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cue {
+    Door,
+    Cabinet,
+    Switch,
+}
+
+impl Cue {
+    const ALL: [Self; 3] = [Self::Door, Self::Cabinet, Self::Switch];
+
+    fn changed(self, a: Premises, b: Premises) -> bool {
+        match self {
+            Self::Door => a.door_closed != b.door_closed,
+            Self::Cabinet => a.cabinet_open != b.cabinet_open,
+            Self::Switch => a.lights_off != b.lights_off,
+        }
+    }
+
+    fn position(self, site: &Blockout) -> Option<Vec3> {
+        let action = match self {
+            Self::Door => return Some(site.door_bounds().0),
+            Self::Cabinet => Action::Inventory,
+            Self::Switch => Action::Lease,
+        };
+        site.objects
+            .iter()
+            .find(|o| o.action == action)
+            .map(|o| o.centre)
+    }
+
+    // Damped wood or metal resonance, sliding noise and two short impacts.
+    fn source(self) -> AudioSource {
+        use std::f32::consts::{PI, TAU};
+        let (length, pitch, friction, decay) = match self {
+            Self::Door => (0.62, 116., 0.23, 23.),
+            Self::Cabinet => (0.35, 267., 0.14, 36.),
+            Self::Switch => (0.082, 1340., 0., 143.),
+        };
+        const RATE: u32 = 24_000;
+        let mut cursor = Cursor::new(Vec::new());
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: RATE,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::new(&mut cursor, spec).expect("in-memory HQ WAV");
+        let mut seed = 0x67ab_ca31u32;
+        let mut filtered = 0.;
+        for i in 0..(RATE as f32 * length) as u32 {
+            let t = i as f32 / RATE as f32;
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let noise = (seed as i32) as f32 / i32::MAX as f32;
+            filtered += 0.17 * (noise - filtered);
+            let hit = |u: f32| {
+                if u < 0. {
+                    0.
+                } else {
+                    let angle = TAU * pitch * u;
+                    let body = angle.sin() * 0.48 + (angle * 2.31).sin() * 0.17;
+                    (body + noise * 0.26 * (-u * 125.).exp()) * (-u * decay).exp()
+                }
+            };
+            let slide =
+                friction * filtered * (PI * t / length).sin() * (0.8 + 0.2 * (121. * t).sin());
+            let fade = ((length - t) * 160.).min(1.) * (t * 1800.).min(1.);
+            let sample = (slide + 0.68 * hit(t) + hit(t - length * 0.77)) * fade;
+            writer
+                .write_sample((sample * 28_000.).clamp(-32767., 32767.) as i16)
+                .expect("HQ PCM");
+        }
+        writer.finalize().expect("HQ WAV header");
+        AudioSource {
+            bytes: cursor.into_inner().into(),
+        }
+    }
+}
+
+#[derive(Resource)]
+struct Bank([(Cue, Handle<AudioSource>); 3]);
+
+fn setup(
+    mut commands: Commands,
+    mut sources: ResMut<Assets<AudioSource>>,
+    camera: Single<Entity, With<MapCamera>>,
+    mut fonts: ResMut<Assets<Font>>,
+) {
+    commands.insert_resource(Bank(Cue::ALL.map(|cue| (cue, sources.add(cue.source())))));
+    commands.spawn((SpatialListener::new(0.42), Transform::default()));
+    let font = fonts.add(Font::from_bytes(
+        include_bytes!("../../../../shadow-viewer/assets/fonts/DejaVuSans.ttf").to_vec(),
+    ));
+    commands.spawn((
+        VolumeLabel,
+        UiTargetCamera(*camera),
+        GlobalZIndex(95),
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(20),
+            top: px(20),
+            padding: UiRect::axes(px(15), px(9)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.045, 0.081, 0.077, 0.92)),
+        Text::default(),
+        TextFont {
+            font: font.into(),
+            font_size: FontSize::Px(16.),
+            ..default()
+        },
+        TextColor(Color::srgb(0.92, 0.91, 0.82)),
+    ));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn volume(
+    mut control: ResMut<VolumeControl>,
+    mut gain: ResMut<Gain>,
+    squad: Res<Squad>,
+    keys: Res<ButtonInput<KeyCode>>,
+    window: Single<&Window>,
+    language: Res<Language>,
+    time: Res<Time>,
+    mut label: Single<(&mut Text, &mut Node), With<VolumeLabel>>,
+) {
+    let now = time.elapsed_secs_f64();
+    let step =
+        i16::from(keys.just_pressed(KeyCode::Equal)) - i16::from(keys.just_pressed(KeyCode::Minus));
+    if step != 0 && window.focused && !control.silent {
+        control.adjust(step * 10, now);
+        gain.0 = control.level.gain();
+    }
+    let show = squad.view == View::Menu || control.show_until > now;
+    let (text, node) = &mut *label;
+    let target = if show { Display::Flex } else { Display::None };
+    if node.display != target {
+        node.display = target;
+    }
+    if show {
+        let ru = *language == Language::Russian;
+        let title = if ru { "Громкость" } else { "Volume" };
+        let error = match (control.unsaved, ru) {
+            (true, true) => "   ·   не сохранено",
+            (true, false) => "   ·   unsaved",
+            _ => "",
+        };
+        text.set_if_neq(Text::new(format!(
+            "− / +    {title}   {}%{error}",
+            control.level.percent
+        )));
+    }
+}
+
+fn listen(
+    squad: Res<Squad>,
+    input: Res<TacticalInput>,
+    orbit: Res<Orbit>,
+    time: Res<Time>,
+    mut listener: Single<&mut Transform, With<SpatialListener>>,
+    mut initialized: Local<bool>,
+) {
+    let point = input
+        .direct_actor()
+        .and_then(|i| squad.members.get(i))
+        .map_or(orbit.target, |m| m.actor.camera_target());
+    let rotation = Quat::from_rotation_y(orbit.yaw);
+    // Zoom should not lift the listener into the sky. Snap after a large
+    // relocation and smooth normal panning and control changes.
+    let alpha = if !*initialized || listener.translation.distance_squared(point) > 24. * 24. {
+        1.
+    } else {
+        1. - (-14. * time.delta_secs()).exp()
+    };
+    *initialized = true;
+    listener.translation = listener.translation.lerp(point, alpha);
+    listener.rotation = listener.rotation.slerp(rotation, alpha);
+}
+
+#[derive(Component)]
+struct Playing {
+    remaining: f32,
+}
+
+#[derive(Default)]
+struct Changes(Option<Premises>);
+
+impl Changes {
+    fn observe(
+        &mut self,
+        current: Premises,
+        reset: bool,
+        paused: bool,
+    ) -> impl Iterator<Item = Cue> {
+        let previous = self.0.replace(current);
+        Cue::ALL.into_iter().filter(move |cue| {
+            !reset && !paused && previous.is_some_and(|old| cue.changed(old, current))
+        })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn play(
+    mut commands: Commands,
+    squad: Res<Squad>,
+    keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
+    bank: Res<Bank>,
+    site: Res<Blockout>,
+    gain: Res<Gain>,
+    mut changes: Local<Changes>,
+    mut playing: Query<(Entity, &mut Playing, Option<&mut SpatialAudioSink>)>,
+    mut was_menu: Local<bool>,
+) {
+    let paused = squad.frozen();
+    let reset = *was_menu || keys.any_just_pressed([KeyCode::F9, KeyCode::KeyV]);
+    *was_menu = squad.view == View::Menu;
+    let volume = Volume::Linear(gain.0 * 0.66);
+    for (id, mut voice, sink) in &mut playing {
+        // Also retire entities if the audio backend cannot create a sink.
+        if !paused {
+            voice.remaining -= time.delta_secs();
+        }
+        if reset || voice.remaining <= 0. {
+            commands.entity(id).try_despawn();
+        } else if let Some(mut sink) = sink {
+            sink.set_volume(volume);
+            if paused {
+                sink.pause();
+            } else if sink.is_paused() {
+                sink.play();
+            }
+        }
+    }
+    for cue in changes.observe(squad.premises, reset, paused) {
+        if gain.0 <= 0. {
+            continue;
+        }
+        let Some(position) = cue.position(&site) else {
+            continue;
+        };
+        let Some((_, source)) = bank.0.iter().find(|(kind, _)| *kind == cue) else {
+            continue;
+        };
+        commands.spawn((
+            Playing { remaining: 2. },
+            Transform::from_translation(position),
+            AudioPlayer(source.clone()),
+            PlaybackSettings::DESPAWN
+                .with_spatial(true)
+                .with_spatial_scale(SpatialScale::new(0.27))
+                .with_volume(volume),
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{BUNDLED_LAYOUT, BUNDLED_TERRAIN, decode};
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn original_effects_are_short_bounded_pcm_with_quiet_edges() {
+        let mut lengths = std::collections::BTreeSet::new();
+        for cue in Cue::ALL {
+            let source = cue.source();
+            let mut wave = hound::WavReader::new(Cursor::new(source.bytes.as_ref())).unwrap();
+            assert_eq!(wave.spec().channels, 1);
+            assert_eq!(wave.spec().sample_rate, 24_000);
+            let data = wave
+                .samples::<i16>()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert!(lengths.insert(data.len()));
+            assert!(data.len() < 24_000);
+            assert!(data.iter().all(|s| s.unsigned_abs() < 32_767));
+            assert!(data.iter().any(|s| s.unsigned_abs() > 2_000));
+            assert_eq!(data[0], 0);
+            assert!(data.last().unwrap().unsigned_abs() < 100);
+        }
+    }
+
+    #[test]
+    fn events_only_follow_new_changes_in_a_live_session() {
+        let mut log = Changes::default();
+        let mut state = Premises::default();
+        assert_eq!(log.observe(state, false, false).count(), 0);
+        state.cabinet_open = true;
+        assert_eq!(
+            log.observe(state, false, false).collect::<Vec<_>>(),
+            [Cue::Cabinet]
+        );
+        assert_eq!(log.observe(state, false, false).count(), 0);
+        state.lights_off = true;
+        assert_eq!(
+            log.observe(state, false, false).collect::<Vec<_>>(),
+            [Cue::Switch]
+        );
+        state.door_closed = true;
+        assert_eq!(log.observe(state, false, true).count(), 0);
+        assert_eq!(log.observe(state, false, false).count(), 0);
+        assert_eq!(log.observe(Premises::default(), true, false).count(), 0);
+        assert_eq!(log.observe(Premises::default(), false, false).count(), 0);
+    }
+
+    #[test]
+    fn audio_levels_persist_without_writing_during_capture_or_over_damaged_settings() {
+        let dir = std::env::temp_dir().join(format!("zm-audio-{}", std::process::id()));
+        let path = dir.join("level.json");
+        let slot = dir.join("slot.json");
+        let mut control = VolumeControl::load(path.clone(), &slot, false);
+        assert_eq!(control.level.percent, 100);
+        for _ in 0..11 {
+            control.adjust(-10, 1.);
+        }
+        assert_eq!(Level::read(&path).unwrap().percent, 0);
+        control.adjust(10, 2.);
+        let mut screenshot = VolumeControl::load(path.clone(), &slot, true);
+        assert_eq!(screenshot.level.percent, 10);
+        screenshot.adjust(10, 3.);
+        VolumeControl::load(path.clone(), &path, false).adjust(-10, 3.);
+        assert_eq!(Level::read(&path).unwrap().percent, 10);
+        for bad in [
+            r#"{"version":1,"percent":101}"#,
+            r#"{"version":2,"percent":60}"#,
+            "truncated",
+        ] {
+            fs::write(&path, bad).unwrap();
+            let mut invalid = VolumeControl::load(path.clone(), &slot, false);
+            invalid.adjust(-10, 3.);
+            assert!(invalid.unsaved);
+            assert_eq!(fs::read_to_string(&path).unwrap(), bad);
+        }
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn key_changes_update_the_shared_gain_and_visible_percentage() {
+        let mut app = App::new();
+        let path = std::env::temp_dir().join(format!("zm-level-{}.json", std::process::id()));
+        app.insert_resource(Squad::new([crate::player::tests::player()]))
+            .insert_resource(VolumeControl::load(
+                path.clone(),
+                Path::new("slot.json"),
+                false,
+            ))
+            .insert_resource(Gain(1.))
+            .insert_resource(Language::Russian)
+            .init_resource::<Time>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(Update, volume);
+        app.world_mut().spawn(Window {
+            focused: true,
+            ..default()
+        });
+        let label = app
+            .world_mut()
+            .spawn((VolumeLabel, Text::default(), Node::default()))
+            .id();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Minus);
+        app.update();
+        assert_eq!(
+            app.world().get::<Text>(label).unwrap().0,
+            "− / +    Громкость   90%"
+        );
+        assert_eq!(app.world().resource::<Gain>().0, 0.9);
+        assert_eq!(Level::read(&path).unwrap().percent, 90);
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.reset_all();
+        keys.press(KeyCode::Equal);
+        app.update();
+        assert_eq!(app.world().resource::<Gain>().0, 1.);
+        assert_eq!(Level::read(&path).unwrap().percent, 100);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn door_has_one_spatial_voice_and_cleans_up_even_without_a_device() {
+        let (mut grid, _) = decode(BUNDLED_TERRAIN).unwrap();
+        let site = Blockout::parse(BUNDLED_LAYOUT.as_bytes(), &mut grid).unwrap();
+        let door = site.door_bounds().0;
+        let mut app = App::new();
+        app.insert_resource(site)
+            .insert_resource(Squad::new([crate::player::tests::player()]))
+            .insert_resource(Bank(Cue::ALL.map(|kind| (kind, Handle::default()))))
+            .insert_resource(Gain(0.5))
+            .init_resource::<Time>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(Update, play);
+        app.update();
+        app.world_mut().resource_mut::<Squad>().premises.door_closed = true;
+        app.update();
+        app.update();
+        let mut query = app
+            .world_mut()
+            .query_filtered::<(&Transform, &PlaybackSettings), With<Playing>>();
+        let (pose, settings) = query.single(app.world()).unwrap();
+        assert!(settings.spatial);
+        assert_eq!(pose.translation, door);
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_secs(3));
+        app.update();
+        assert_eq!(query.iter(app.world()).count(), 0);
+        app.world_mut().resource_mut::<Gain>().0 = 0.;
+        app.world_mut().resource_mut::<Squad>().premises.door_closed = false;
+        app.update();
+        assert_eq!(query.iter(app.world()).count(), 0);
+    }
+}

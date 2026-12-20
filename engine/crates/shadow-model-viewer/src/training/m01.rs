@@ -9,6 +9,7 @@ use shadow_formats::{MtfMap, TerrainConfig, TerrainGrid};
 use std::{collections::HashSet, fs::File, io::Read};
 
 mod archive;
+mod audio;
 mod blockout;
 mod campaign;
 mod dialogue;
@@ -100,9 +101,17 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
         .into_iter()
         .flatten()
         {
-            if save::same_path(output, &slot) || save::same_path(output, &save::default_path()) {
-                return Err("Use separate files for campaign, checkpoints and diagnostics".into());
+            if save::same_path(output, &slot)
+                || save::same_path(output, &save::default_path())
+                || save::same_path(output, &audio::settings_path())
+            {
+                return Err(
+                    "Use separate files for campaign, checkpoints, audio and diagnostics".into(),
+                );
             }
+        }
+        if save::same_path(&slot, &audio::settings_path()) {
+            return Err("The Zero Mandate audio settings file is reserved".into());
         }
         if save::same_path(&slot, &save::default_path()) {
             return Err("The OpenSC checkpoint is reserved".into());
@@ -631,7 +640,8 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             )
             .add_systems(Update, menu::refresh.after(save::shortcuts));
     }
-    if config.campaign {
+    if let Some(path) = &campaign_path {
+        audio::install(&mut app, path, config.screenshot.is_some());
         app.add_systems(
             Startup,
             (hq::spawn, dialogue::spawn, premises::spawn, roster::spawn).after(setup),

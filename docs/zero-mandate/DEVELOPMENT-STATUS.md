@@ -426,9 +426,30 @@ three sides and a corner with the door shut at 1280 × 720. A first
 pass exposed a floating beam from the scenery batch. The corrected
 views hide it with the wall. CI skipped at the owner's request.
 
+## 2026-12-20 — ZM-020 on main — Add spatial HQ sounds and remember native playback volume
+
+Reused the weather gain and pause rules in the independent CH01 path.
+The sliding door, cabinet and switch have original generated mono WAV
+cues at their world positions. The spatial listener follows the viewed
+ground or directly controlled member. Playback changes do not drive AI
+hearing. Minus and plus change the shared level. Settings use a small
+separate atomic file. Loading, active pause, missing output, damaged
+settings and silent screenshots have explicit handling. Production mix,
+footsteps, vehicles, interiors, channel routing and hardware listening
+tests remain open. No external recordings or new dependencies.
+
+macOS Intel passed formatting, 854 locked workspace tests, strict
+all-target Clippy, the locked game build, separate-process CH01,
+migration, both Legacy routes, five older checkpoints and byte-identical
+training JSON. Checked generated PCM levels, edge samples, keyboard gain,
+a device-free voice lifecycle and settings file protection. Inspected
+Russian and English menus and the field at 1280 × 720. Windows, Linux,
+Apple Silicon and physical speaker output were not checked. CI skipped
+at the owner's request.
+
 ## Current next task
 
-ZM-020. Connect native HQ interaction sounds, shared volume and pause to the existing campaign and weather playback.
+ZM-020. Drive surface-dependent footsteps from resolved squad movement, with silence on blocked steps, pause, restore and repositioning.
 
 ## Checks and blockers at the original design handoff
 

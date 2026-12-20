@@ -90,6 +90,20 @@ Older saves retain their assignments and any recorded lamp repair or room
 offer. The roadside contact follows the saved time and weather. A corrupt
 save or unknown version is rejected. Keep backups of development saves.
 
+## Sound
+
+Use the minus and plus keys on the number row to change volume in
+ten-point steps. The percentage appears in the menu and briefly after
+a change in the field. The setting controls weather and the original
+sliding door, cabinet and light switch sounds. Test the fixtures with E
+at the corresponding object. Pause freezes playback. Reloading a save
+should not replay previous actions. The listener stays near the camera
+target and follows the controlled person in direct mode.
+
+The level is stored in `game/zero-mandate-audio.json` under the OpenSC
+user data directory. A corrupt file is preserved and changes then apply
+only for this session. Automatic screenshot captures are silent.
+
 ## Diagnostics
 
 ```sh

@@ -387,7 +387,7 @@ impl Checkpoint {
     }
 }
 
-fn atomic_write(path: &Path, data: &impl Serialize) -> SaveResult<()> {
+pub(super) fn atomic_write(path: &Path, data: &impl Serialize) -> SaveResult<()> {
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
