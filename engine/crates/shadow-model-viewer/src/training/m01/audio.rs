@@ -3,7 +3,7 @@
 use super::landscape::{Footing, Ground};
 use super::{Blockout, Squad, TacticalInput, View, interaction::Action, premises::Premises, save};
 use crate::{
-    environment::Gain,
+    environment::{Gain, Weather, WeatherPlayback, WeatherShelter, smooth},
     localization::Language,
     training::{CameraUpdate, MapCamera, Orbit},
 };
@@ -111,8 +111,15 @@ pub(super) fn install(app: &mut App, slot: &Path, silent: bool) {
     let control = VolumeControl::load(settings_path(), slot, silent);
     app.insert_resource(Gain(if silent { 0. } else { control.level.gain() }))
         .insert_resource(control)
+        .init_resource::<WeatherShelter>()
         .add_systems(Startup, setup.after(super::setup))
-        .add_systems(Update, (volume, listen, play).chain().after(CameraUpdate));
+        .add_systems(
+            Update,
+            (volume, listen, play)
+                .chain()
+                .after(CameraUpdate)
+                .before(WeatherPlayback),
+        );
 }
 
 #[derive(Component)]
@@ -353,13 +360,33 @@ fn volume(
     }
 }
 
+// The tactical listener is projected onto the viewed ground. Hiding a wall
+// or the roof for visibility does not open the actual building.
+fn shelter_at(site: &Blockout, point: Vec3) -> f32 {
+    let inset = (site.size * 0.5 - (point - site.centre).xz().abs()).min_element();
+    let cover = smooth(0., 0.75, inset);
+    if site.door_closed || cover == 0. {
+        return cover;
+    }
+    let (door, size) = site.door_bounds();
+    let offset = (point - door).xz().abs();
+    let aperture = Vec2::new(offset.x, (offset.y - size.z * 0.5).max(0.));
+    // The open doorway admits more of the outdoor mix near its threshold.
+    let leak = 0.72 / (1. + aperture.length_squared() / (size.z * size.z));
+    cover * (1. - leak)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn listen(
     squad: Res<Squad>,
     input: Res<TacticalInput>,
     orbit: Res<Orbit>,
     time: Res<Time>,
     mut listener: Single<&mut Transform, With<SpatialListener>>,
-    mut initialized: Local<bool>,
+    site: Res<Blockout>,
+    weather: Res<Weather>,
+    mut shelter: ResMut<WeatherShelter>,
+    mut revision: Local<Option<u64>>,
 ) {
     let point = input
         .direct_actor()
@@ -368,14 +395,20 @@ fn listen(
     let rotation = Quat::from_rotation_y(orbit.yaw);
     // Zoom should not lift the listener into the sky. Snap after a large
     // relocation and smooth normal panning and control changes.
-    let alpha = if !*initialized || listener.translation.distance_squared(point) > 24. * 24. {
+    let restored = revision.replace(weather.restore_revision()) != Some(weather.restore_revision());
+    let alpha = if restored || listener.translation.distance_squared(point) > 24. * 24. {
         1.
     } else {
         1. - (-14. * time.delta_secs()).exp()
     };
-    *initialized = true;
     listener.translation = listener.translation.lerp(point, alpha);
     listener.rotation = listener.rotation.slerp(rotation, alpha);
+    let target = shelter_at(&site, listener.translation);
+    if restored {
+        shelter.0 = target;
+    } else if !squad.frozen() {
+        shelter.0 += (target - shelter.0) * (1. - (-6. * time.delta_secs()).exp());
+    }
 }
 
 #[derive(Component)]
@@ -434,7 +467,7 @@ fn play(
     mut changes: Local<Changes>,
     mut playing: Query<(Entity, &mut Playing, Option<&mut SpatialAudioSink>)>,
     mut was_menu: Local<bool>,
-    weather: Option<Res<crate::environment::Weather>>,
+    weather: Option<Res<Weather>>,
 ) {
     let paused = squad.frozen();
     let reset = *was_menu || keys.any_just_pressed([KeyCode::F9, KeyCode::KeyV, KeyCode::Home]);
@@ -503,6 +536,98 @@ mod tests {
     use super::super::{BUNDLED_LAYOUT, BUNDLED_TERRAIN, decode};
     use super::*;
     use std::fs;
+
+    #[test]
+    fn entrance_leak_follows_door_width_and_distance_independently_of_zoom() {
+        let (mut grid, _) = decode(BUNDLED_TERRAIN).unwrap();
+        let mut site = Blockout::parse(BUNDLED_LAYOUT.as_bytes(), &mut grid).unwrap();
+        let door = site.door_bounds().0;
+        let near = door - Vec3::X;
+        assert_eq!(shelter_at(&site, door + Vec3::X), 0.);
+        assert_eq!(shelter_at(&site, door), 0.);
+        let open = shelter_at(&site, near);
+        assert!(open > 0. && open < 0.6);
+        assert!(shelter_at(&site, near + Vec3::Z * 2.5) > open);
+        assert!(shelter_at(&site, site.centre) > open);
+        assert_eq!(shelter_at(&site, near + Vec3::Y * 100.), open);
+        site.door_closed = true;
+        assert_eq!(shelter_at(&site, near), 1.);
+        assert_eq!(shelter_at(&site, door + Vec3::X), 0.);
+    }
+
+    #[test]
+    fn listener_crossfades_in_direct_and_tactical_views_and_resets_after_load() {
+        let (mut grid, _) = decode(BUNDLED_TERRAIN).unwrap();
+        let site = Blockout::parse(BUNDLED_LAYOUT.as_bytes(), &mut grid).unwrap();
+        let door = site.door_bounds().0;
+        let near = door - Vec3::X;
+        let outside = door + Vec3::X * 2.;
+        let mut options = crate::environment::Options::default();
+        let weather = Weather::new(
+            &crate::daylight::Daylight {
+                rotation: Quat::IDENTITY,
+                color: Color::WHITE,
+                source: serde_json::json!({}),
+                tables: None,
+            },
+            &options,
+            site.climate,
+        );
+        let saved = weather.checkpoint(&options);
+        let mut squad = Squad::new([crate::player::tests::player()]);
+        squad.members[0].actor.position = near;
+        let mut direct = TacticalInput::default();
+        let mut orbit = crate::training::player_view(outside);
+        direct.set_direct(Some(0), &mut squad, &mut orbit);
+        orbit.target = outside;
+        let mut app = App::new();
+        app.insert_resource(squad)
+            .insert_resource(orbit)
+            .insert_resource(site)
+            .insert_resource(weather)
+            .init_resource::<WeatherShelter>()
+            .init_resource::<TacticalInput>()
+            .init_resource::<Time>()
+            .add_systems(Update, listen);
+        app.world_mut()
+            .spawn((SpatialListener::new(0.42), Transform::default()));
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_secs_f32(1. / 60.));
+        let cover = |app: &App| app.world().resource::<WeatherShelter>().0;
+        app.update();
+        assert_eq!(cover(&app), 0.);
+        app.insert_resource(direct);
+        for _ in 0..90 {
+            app.update();
+        }
+        let open = cover(&app);
+        assert!((0.3..0.6).contains(&open));
+        app.world_mut().resource_mut::<Squad>().paused = true;
+        app.world_mut().resource_mut::<Blockout>().door_closed = true;
+        app.update();
+        assert_eq!(cover(&app), open);
+        app.world_mut().resource_mut::<Squad>().paused = false;
+        app.update();
+        assert!(cover(&app) > open && cover(&app) < open + 0.1);
+        for _ in 0..90 {
+            app.update();
+        }
+        assert!(cover(&app) > 0.999);
+        app.insert_resource(TacticalInput::default());
+        app.update();
+        assert!(cover(&app) > 0.9);
+        app.world_mut()
+            .resource_mut::<Weather>()
+            .restore_checkpoint(saved, &mut options);
+        app.update();
+        assert_eq!(cover(&app), 0.);
+        let current = app.world().resource::<Weather>().checkpoint(&options);
+        assert_eq!(
+            serde_json::to_value(saved).unwrap(),
+            serde_json::to_value(current).unwrap()
+        );
+    }
 
     #[test]
     fn original_effects_are_short_bounded_pcm_with_quiet_edges() {

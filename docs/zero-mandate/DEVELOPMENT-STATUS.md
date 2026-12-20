@@ -471,9 +471,27 @@ thresholds are provisional. Clothing and crawling sounds, wading
 (currently blocked by the shoreline), speaker tests, Windows, Linux
 and Apple Silicon remain open.
 
+## 2026-12-20 — ZM-020 on main — Blend outdoor weather with the HQ interior and sliding door
+
+The native camera listener uses the real HQ footprint and entrance.
+Door state, distance and a time-based fade mix the original weather
+loops with temporary synthesized roof impacts. Roof cutaway and zoom
+have no effect. Loading restores the location and removes previous
+thunder, including when no audio device is present. Legacy scenes use
+the outdoor mix. Weather simulation and gameplay hearing are unchanged.
+The owner wants the provisional effects replaced later.
+
+Intel macOS passed formatting, 874 locked workspace tests, strict
+all-target Clippy, the locked game build, separate-process CH01,
+v3 and v7 migration, both Legacy routes, five older checkpoints and
+byte-identical training JSON. Verified direct control, tactical focus,
+door distance, pause, mute, restore and the 1280 × 720 arrival view.
+Physical speaker checks, the final mix and other platforms remain open.
+CI skipped at the owner's request.
+
 ## Current next task
 
-ZM-020. Smooth the transition between outdoor weather audio and the HQ interior using the existing listener, room bounds and sliding door state. Preserve weather simulation and gameplay hearing.
+ZM-024. Prioritize the M01 environment, models and material textures at the owner's request. Start at the rented HQ and its approach. Opening briefing and sound replacement remain pending.
 
 ## Checks and blockers at the original design handoff
 

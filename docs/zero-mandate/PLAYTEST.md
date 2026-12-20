@@ -110,7 +110,16 @@ and pushing against a closed door produce no boot strikes.
 The village also has asphalt, stone paving and dirt trails. Accumulated
 wetness can turn grass and trail sounds to mud. Snow cover overrides
 outdoor footsteps. The indoor floor stays dry. These original synthesized
-effects and mix thresholds are provisional.
+effects and mix thresholds are provisional. The current synthesized
+sounds are placeholders awaiting replacement.
+
+In drizzle, move the camera target into HQ or walk inside in direct
+control. Rain and wind should fade under the sound of drops on the
+roof. Stop just inside the entrance and toggle the door with E. Closing
+it reduces outdoor sound. Opening it should be most audible near the
+door. The roof visibility shortcut R and camera zoom have no acoustic
+effect. Reload indoors and check that the room mix starts there without
+an outdoor burst or an earlier thunderclap.
 
 The level is stored in `game/zero-mandate-audio.json` under the OpenSC
 user data directory. A corrupt file is preserved and changes then apply

@@ -9,7 +9,7 @@ mod particles;
 pub(crate) mod profile;
 mod sky;
 mod surfaces;
-pub(crate) use audio::Gain;
+pub(crate) use audio::{Gain, WeatherShelter};
 pub(crate) use checkpoint::WeatherCheckpoint;
 pub(crate) use diagnostics::Probe;
 pub(crate) use profile::{MissionClimate, Options, Preset, Quality, Sample};
@@ -44,6 +44,10 @@ pub(crate) struct NightFill {
     pub moon: f32,
 }
 
+/// Campaign listeners set the local acoustic response before weather playback.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct WeatherPlayback;
+
 pub(crate) struct EnvironmentPlugin;
 impl Plugin for EnvironmentPlugin {
     fn build(&self, app: &mut App) {
@@ -64,7 +68,7 @@ impl Plugin for EnvironmentPlugin {
                     sky::update,
                     particles::update,
                     surfaces::update,
-                    audio::update,
+                    audio::update.in_set(WeatherPlayback),
                     diagnostics::probe,
                     debug::panel,
                 )
@@ -207,6 +211,10 @@ impl Weather {
         result.light(options, 0.);
         result
     }
+    pub(crate) fn restore_revision(&self) -> u64 {
+        self.restore_revision
+    }
+
     pub(crate) fn sample(&self) -> &EnvironmentSample {
         &self.environment
     }
@@ -411,6 +419,7 @@ pub(crate) fn cleanup(commands: &mut Commands) {
     commands.remove_resource::<particles::Shelter>();
     commands.remove_resource::<surfaces::Surfaces>();
     commands.remove_resource::<audio::WeatherAudio>();
+    commands.remove_resource::<WeatherShelter>();
     commands.remove_resource::<diagnostics::Probe>();
 }
 

@@ -38,7 +38,12 @@ impl TacticalInput {
         self.gesture
     }
 
-    fn set_direct(&mut self, target: Option<usize>, squad: &mut Squad, orbit: &mut Orbit) {
+    pub(super) fn set_direct(
+        &mut self,
+        target: Option<usize>,
+        squad: &mut Squad,
+        orbit: &mut Orbit,
+    ) {
         if self.direct == target {
             return;
         }
