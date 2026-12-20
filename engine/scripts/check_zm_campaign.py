@@ -62,6 +62,7 @@ def check(game, data, root):
     assert result["settlements"] == 1 and result["headquarters"] == "M01"
     assert len(result["items"]) == 2 and len({item["id"] for item in result["items"]}) == 2
     assert all(item["location"] == "company_storage" for item in result["items"])
+    assert [item.get("wear_slot") for item in result["items"]] == ["outerwear", None]
     assert result["id"] == key and mid["mission"]["manifest_mismatch"]
     assert result["outcome"]["cash_delta_pfennigs"] == 0
     assert result["journal"] == [] and result["finances"]["postings"] == 0
@@ -91,6 +92,39 @@ def check(game, data, root):
         assert again[field] == after[field], field
 
     intact = slot.read_bytes()
+
+    # Migrate a v7 issue to Weber. A transfer to a backpack must not dress her.
+    file = json.loads(intact)
+    file["version"] = 7
+    body = json.loads(file["payload"])
+    del body["state"]["initial_company"]["items"][0]["wear_slot"]
+
+    def transfer(snapshot, payload, item, source, destination):
+        state = payload["state"]
+        state["events"].append({"transfer": {
+            "campaign": state["id"], "expected_revision": state["revision"],
+            "item": item, "from": source, "to": destination,
+        }})
+        state["revision"] += 1
+        payload["link"]["revision"] += 1
+        snapshot["payload"] = json.dumps(payload)
+        snapshot["sha256"] = hashlib.sha256(snapshot["payload"].encode()).hexdigest()
+        slot.write_text(json.dumps(snapshot), encoding="utf-8")
+
+    transfer(file, body, 1, "company_storage", {"character": 2})
+    migrated = run("continue")["campaign"]
+    assert migrated["items"][0]["location"] == {"character": 2}
+    assert migrated["items"][0]["wear_slot"] == "outerwear"
+    file = json.loads(slot.read_bytes())
+    assert file["version"] == 8
+    body = json.loads(file["payload"])
+    transfer(file, body, 1, {"character": 2}, {"worn": 2})
+    dressed = run("continue")["campaign"]
+    assert dressed["items"][0]["location"] == {"worn": 2}
+    assert dressed["items"][0]["owner"] == "company"
+    assert dressed["settlements"] == 1 and dressed["outcome"] == result["outcome"]
+    assert run("continue")["campaign"] == dressed
+    slot.write_bytes(intact)
 
     def reject(content, reason):
         slot.write_bytes(content)

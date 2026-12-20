@@ -642,8 +642,9 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
         )
         .add_systems(
             Update,
-            (premises::display, roster::refresh).after(squad::tick),
+            (premises::display, roster::refresh, squad::display_outerwear).after(squad::tick),
         )
+        .add_systems(PostStartup, squad::prepare_outerwear)
         .add_systems(Update, crate::ui_controls::sync.before(tactics::input))
         .add_systems(
             Update,

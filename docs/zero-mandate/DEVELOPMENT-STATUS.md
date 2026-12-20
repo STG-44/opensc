@@ -391,9 +391,27 @@ all-target Clippy and the locked game build. Separate-process CH01,
 migration, both Legacy routes, five older checkpoints and the identical
 training export passed. CI skipped at the owner's request.
 
+## 2026-12-20 — ZM-011 on main — Equip the issued work jacket on either CH01 actor
+
+The native supplies view supports wearing and removing the company
+jacket with E or a button. Its location records one wearer and slot.
+Transfers remove it from the previous wearer. The original articulated
+models switch five meshes without resetting motion. Campaign format 8
+replays older journals, including existing issues, without automatically
+equipping clothing. The new historical profile needs period and rights
+review. Other layers and medical use remain open.
+
+macOS Intel passed formatting, 840 locked workspace tests, strict
+all-target Clippy, the game build, separate-process CH01, migration
+including a v7 jacket issue and v3 settlement, both Legacy return
+routes, five older checkpoints and identical training JSON. Checked
+Russian and English 1280 × 720 field views and Russian supplies. A low
+camera can still look into the foreground wall. CI skipped at the
+owner's request.
+
 ## Current next task
 
-ZM-011. Equip and remove the issued CH01 work jacket, persist the wearer and update both original actors without duplicating stock.
+ZM-014. Cut away obstructing HQ walls in the native interior view while keeping navigation and door collision intact.
 
 ## Checks and blockers at the original design handoff
 

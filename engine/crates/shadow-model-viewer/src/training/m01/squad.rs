@@ -565,6 +565,62 @@ pub(super) fn spawn(
     player::spawn_status(&mut commands, &mut fonts, *camera);
 }
 
+#[derive(Component)]
+pub(super) struct Outerwear {
+    person: CharacterId,
+    original: Handle<Mesh>,
+    jacket: Handle<Mesh>,
+}
+
+pub(super) fn prepare_outerwear(
+    mut commands: Commands,
+    squad: Res<Squad>,
+    children: Query<&Children>,
+    parts: Query<(&Name, &Mesh3d)>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    for member in &squad.members {
+        let (Some(person), Some(render)) = (member.character, member.render.as_ref()) else {
+            continue;
+        };
+        for replacement in player::native::jacket_parts(&member.actor.name) {
+            let Ok(entities) = children.get(render.bones[replacement.bone]) else {
+                continue;
+            };
+            for entity in entities.iter() {
+                if let Ok((name, mesh)) = parts.get(entity)
+                    && name.as_str() == replacement.name
+                {
+                    commands.entity(entity).insert(Outerwear {
+                        person,
+                        original: mesh.0.clone(),
+                        jacket: meshes.add(replacement.mesh),
+                    });
+                    break;
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn display_outerwear(squad: Res<Squad>, mut parts: Query<(&Outerwear, &mut Mesh3d)>) {
+    use shadow_model_viewer::campaign::ItemLocation;
+    let location = squad
+        .campaign
+        .as_ref()
+        .and_then(|s| s.location(super::campaign::Supply::Jacket));
+    for (part, mut mesh) in &mut parts {
+        let target = if location == Some(ItemLocation::Worn(part.person)) {
+            &part.jacket
+        } else {
+            &part.original
+        };
+        if mesh.0 != *target {
+            mesh.0.clone_from(target);
+        }
+    }
+}
+
 pub(super) fn tick(
     time: Res<Time>,
     weather: Option<Res<crate::environment::Weather>>,

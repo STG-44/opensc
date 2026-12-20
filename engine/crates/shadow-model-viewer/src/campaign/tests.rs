@@ -60,6 +60,7 @@ fn rejects_missing_item_owner() {
         id: ItemInstanceId::new(1).unwrap(),
         definition: ItemDefinitionId::new(1).unwrap(),
         owner: Owner::Character(CharacterId::new(2).unwrap()),
+        wear_slot: None,
         location: ItemLocation::CompanyStorage,
     };
     assert_eq!(
@@ -159,6 +160,7 @@ fn item() -> ItemState {
         id: ItemInstanceId::new(71).unwrap(),
         definition: ItemDefinitionId::new(8).unwrap(),
         owner: Owner::Company,
+        wear_slot: None,
         location: ItemLocation::Character(second().id),
     }
 }
@@ -309,6 +311,7 @@ fn stores() -> CampaignState {
             id: ItemInstanceId::new(id).unwrap(),
             definition: ItemDefinitionId::new(id).unwrap(),
             owner: Owner::Company,
+            wear_slot: None,
             location: ItemLocation::CompanyStorage,
         })
         .collect();
@@ -555,3 +558,61 @@ fn zero_change_posts_nothing_and_costs_reduce_cash_once() {
 }
 
 mod hiring;
+
+#[test]
+fn one_worn_item_per_person_and_slot_is_checked_on_load_and_transfer() {
+    let jacket = ItemState {
+        wear_slot: Some(WearSlot::Outerwear),
+        ..item()
+    };
+    let second_jacket = ItemState {
+        id: ItemInstanceId::new(72).unwrap(),
+        ..jacket.clone()
+    };
+    let kit = ItemState {
+        id: ItemInstanceId::new(73).unwrap(),
+        definition: ItemDefinitionId::new(9).unwrap(),
+        ..item()
+    };
+    let mut company = CompanyState::new(
+        0,
+        vec![character(), second()],
+        vec![jacket.clone(), second_jacket.clone(), kit.clone()],
+    );
+    let mut state = CampaignState::new(fixture().id(), company.clone()).unwrap();
+    let wear = |state: &CampaignState, id, who| Transfer {
+        campaign: state.id(),
+        expected_revision: state.revision(),
+        item: id,
+        from: ItemLocation::Character(second().id),
+        to: ItemLocation::Worn(who),
+    };
+    state
+        .transfer(wear(&state, jacket.id, second().id))
+        .unwrap();
+    let before = state.clone();
+    for invalid in [
+        wear(&state, second_jacket.id, second().id),
+        wear(&state, second_jacket.id, character().id),
+        wear(&state, kit.id, second().id),
+    ] {
+        assert_eq!(
+            state.transfer(invalid),
+            Err(DomainError::InvalidReservation)
+        );
+    }
+    let mut job = deployment();
+    job.items.push(jacket.id);
+    assert_eq!(
+        state.begin_deployment(job),
+        Err(DomainError::InvalidReservation)
+    );
+    assert_eq!(state, before);
+    state.validate().unwrap();
+    company.items[0].location = ItemLocation::Worn(second().id);
+    company.items[1].location = ItemLocation::Worn(second().id);
+    assert_eq!(
+        CampaignState::new(fixture().id(), company),
+        Err(DomainError::InvalidReservation)
+    );
+}

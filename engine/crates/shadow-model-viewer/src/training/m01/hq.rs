@@ -205,8 +205,8 @@ fn pages(squad: &Squad, ru: bool) -> [String; 4] {
             format!("{}   /   {}", t("Имущество","Supplies"),actor.display_name),
             format!("{}   ·   {carried}",t("При себе","Carrying")),
             if unlocked {
-                t("Выберите предмет, чтобы передать его бойцу.\nПовторный выбор вернёт предмет на склад.",
-                  "Choose an item to issue it to this person.\nChoose it again to return it to HQ.")
+                t("Выберите предмет для выдачи. Повторный выбор вернёт его в шкаф.\nВыдайте куртку бойцу, затем нажмите E, чтобы надеть или снять её.",
+                  "Choose an item to issue it. Choose it again to return it to HQ.\nAfter issuing the jacket, press E to put it on or take it off.")
             } else {
                 t("Выдача откроется после доклада команде.", "Finish the team report to issue supplies.")
             }.into(),
@@ -482,12 +482,16 @@ pub(super) fn spawn(
                     },
                 ))
                 .id();
-            for supply in SUPPLIES {
+            for action in SUPPLIES
+                .map(StockAction::Transfer)
+                .into_iter()
+                .chain([StockAction::Wear])
+            {
                 let button = commands
                     .spawn((
                         ChildOf(row),
                         UiButton,
-                        StockButton(supply),
+                        StockButton(action),
                         Node {
                             flex_grow: 1.,
                             height: px(46),
@@ -500,7 +504,7 @@ pub(super) fn spawn(
                     .id();
                 commands.spawn((
                     ChildOf(button),
-                    StockLabel(supply),
+                    StockLabel(action),
                     Text::default(),
                     style(16.),
                     TextColor(pale),
@@ -568,10 +572,15 @@ pub(super) fn refresh(
 }
 #[derive(Component)]
 pub(super) struct StockRow;
+#[derive(Clone, Copy)]
+enum StockAction {
+    Transfer(Supply),
+    Wear,
+}
 #[derive(Component)]
-pub(super) struct StockButton(Supply);
+pub(super) struct StockButton(StockAction);
 #[derive(Component)]
-pub(super) struct StockLabel(Supply);
+pub(super) struct StockLabel(StockAction);
 
 pub(super) fn dossier_input(
     keys: Res<ButtonInput<KeyCode>>,
@@ -597,21 +606,36 @@ pub(super) fn dossier_input(
     if squad.view != View::Inventory || !squad.mission.reported() {
         return;
     }
-    let supply = if keys.just_pressed(KeyCode::KeyJ) {
-        Some(Supply::Jacket)
+    let action = if keys.just_pressed(KeyCode::KeyJ) {
+        Some(StockAction::Transfer(Supply::Jacket))
     } else if keys.just_pressed(KeyCode::KeyM) {
-        Some(Supply::FirstAid)
+        Some(StockAction::Transfer(Supply::FirstAid))
+    } else if keys.just_pressed(KeyCode::KeyE) {
+        Some(StockAction::Wear)
     } else {
         buttons.iter().find_map(|(s, b)| {
             (*b == ButtonVisualState::Pressed && mouse.just_pressed(MouseButton::Left))
                 .then_some(s.0)
         })
     };
-    if let (Some(supply), Some(person)) = (supply, squad.members[index].character)
+    if let (Some(action), Some(person)) = (action, squad.members[index].character)
         && let Some(session) = &mut squad.campaign
-        && let Err(err) = session.issue_or_return(supply, person)
     {
-        warn!("CH01 item transfer refused: {err}");
+        let result = match action {
+            StockAction::Transfer(supply) => session.issue_or_return(supply, person),
+            StockAction::Wear
+                if session
+                    .location(Supply::Jacket)
+                    .and_then(ItemLocation::carrier)
+                    == Some(person) =>
+            {
+                session.toggle_jacket(person)
+            }
+            StockAction::Wear => return,
+        };
+        if let Err(err) = result {
+            warn!("CH01 item transfer refused: {err}");
+        }
     }
 }
 
@@ -619,7 +643,7 @@ pub(super) fn stock_display(
     squad: Res<Squad>,
     language: Res<Language>,
     mut row: Single<&mut Node, With<StockRow>>,
-    mut buttons: Query<(&ButtonVisualState, &mut BackgroundColor), With<StockButton>>,
+    mut buttons: Query<(&StockButton, &ButtonVisualState, &mut BackgroundColor)>,
     mut labels: Query<(&StockLabel, &mut Text)>,
 ) {
     let show = squad.view == View::Inventory;
@@ -634,18 +658,33 @@ pub(super) fn stock_display(
         return;
     };
     let ru = *language == Language::Russian;
-    for (button, mut color) in &mut buttons {
-        let shade = if !squad.mission.reported() {
-            Color::srgb(0.14, 0.16, 0.15)
-        } else if *button == ButtonVisualState::Hovered {
-            Color::srgb(0.27, 0.4, 0.32)
-        } else {
-            Color::srgb(0.16, 0.27, 0.23)
-        };
+    let person = squad.members[squad.command_actor().unwrap_or(squad.commander)].character;
+    let jacket = session.location(Supply::Jacket);
+    let can_wear = person.is_some() && jacket.and_then(ItemLocation::carrier) == person;
+    for (action, button, mut color) in &mut buttons {
+        let shade =
+            if !squad.mission.reported() || (matches!(action.0, StockAction::Wear) && !can_wear) {
+                Color::srgb(0.14, 0.16, 0.15)
+            } else if *button == ButtonVisualState::Hovered {
+                Color::srgb(0.27, 0.4, 0.32)
+            } else {
+                Color::srgb(0.16, 0.27, 0.23)
+            };
         color.set_if_neq(BackgroundColor(shade));
     }
     for (label, mut text) in &mut labels {
-        let holder = match session.location(label.0) {
+        let StockAction::Transfer(supply) = label.0 else {
+            let wearing = can_wear && matches!(jacket, Some(ItemLocation::Worn(_)));
+            let verb = match (ru, wearing) {
+                (true, true) => "Снять",
+                (true, false) => "Надеть",
+                (false, true) => "Take off",
+                (false, false) => "Put on",
+            };
+            text.set_if_neq(Text::new(format!("E   {verb}")));
+            continue;
+        };
+        let holder = match session.location(supply) {
             Some(ItemLocation::CompanyStorage) => {
                 if ru {
                     "Шкаф штаба"
@@ -653,7 +692,7 @@ pub(super) fn stock_display(
                     "HQ cabinet"
                 }
             }
-            Some(ItemLocation::Character(id)) => squad
+            Some(ItemLocation::Character(id) | ItemLocation::Worn(id)) => squad
                 .members
                 .iter()
                 .find(|m| m.character == Some(id))
@@ -661,13 +700,13 @@ pub(super) fn stock_display(
                 .unwrap_or("—"),
             _ => "—",
         };
-        let key = match label.0 {
+        let key = match supply {
             Supply::Jacket => "J",
             Supply::FirstAid => "M",
         };
         text.set_if_neq(Text::new(format!(
             "{key}    {}   ·   {holder}",
-            label.0.label(ru)
+            supply.label(ru)
         )));
     }
 }
@@ -843,6 +882,24 @@ mod stock_tests {
             }
         }
         press(&mut app, KeyCode::KeyJ);
+        press(&mut app, KeyCode::KeyE);
+        let wearer = campaign::arrival_party()[0];
+        assert_eq!(
+            location(&app, Supply::Jacket),
+            Some(ItemLocation::Worn(wearer))
+        );
+        for ru in [true, false] {
+            let page = pages(app.world().resource::<Squad>(), ru);
+            assert!(page[1].contains(if ru { "надета" } else { "worn" }));
+        }
+        press(&mut app, KeyCode::KeyQ);
+        press(&mut app, KeyCode::KeyE);
+        assert_eq!(
+            location(&app, Supply::Jacket),
+            Some(ItemLocation::Worn(wearer))
+        );
+        press(&mut app, KeyCode::KeyQ);
+        press(&mut app, KeyCode::KeyE);
         press(&mut app, KeyCode::KeyQ);
         press(&mut app, KeyCode::KeyM);
         let [a, b] = campaign::arrival_party();

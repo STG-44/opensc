@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use shadow_model_viewer::campaign::{CampaignId, CampaignState, DeploymentId};
 
 const FORMAT: &str = "zero-mandate-campaign";
-const VERSION: u32 = 7;
+const VERSION: u32 = 8;
 const LIMIT: u64 = 1 << 20;
 
 #[derive(Deserialize, Serialize)]
@@ -125,9 +125,13 @@ impl Envelope {
             data.scene.party = Some(arrival_party().to_vec());
             data.scene.selection = Selection::Party(vec![mask & 1 != 0, mask & 2 != 0]);
         }
-        if file.version < 3 {
-            data.state =
-                Session::upgrade_stock(data.state, &data.scene.mission, data.scene.members.len())?;
+        if file.version < 8 {
+            data.state = Session::upgrade_stock(
+                data.state,
+                &data.scene.mission,
+                data.scene.members.len(),
+                file.version,
+            )?;
         }
         if file.version < 4 {
             if data.district.is_some() {
@@ -346,6 +350,16 @@ mod tests {
         );
         assert_eq!(fs::read(&path).unwrap(), invalid);
         let mut old = decode();
+        let mut journal = serde_json::to_value(&old.state).unwrap();
+        for item in journal["initial_company"]["items"].as_array_mut().unwrap() {
+            item.as_object_mut().unwrap().remove("wear_slot");
+        }
+        old.state = serde_json::from_value(journal).unwrap();
+        let mut v7 = Envelope::encode(&old).unwrap();
+        v7.version = 7;
+        atomic_write(&path, &v7).unwrap();
+        load(&path, &mut squad, &mut orbit, &site, &grid).unwrap();
+        assert_eq!(squad.campaign.as_ref().unwrap().state, original);
         old.scene.premises = None;
         let mut v6 = Envelope::encode(&old).unwrap();
         v6.version = 6;

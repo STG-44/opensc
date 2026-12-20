@@ -154,8 +154,19 @@ impl CampaignState {
         if item.location != request.from || request.from == request.to {
             return Err(DomainError::InvalidReservation);
         }
+        if let ItemLocation::Worn(person) = request.to
+            && (request.from != ItemLocation::Character(person)
+                || item.wear_slot.is_none()
+                || self
+                    .company
+                    .items
+                    .iter()
+                    .any(|other| other.location == request.to && other.wear_slot == item.wear_slot))
+        {
+            return Err(DomainError::InvalidReservation);
+        }
         match request.to {
-            ItemLocation::Character(id) => {
+            ItemLocation::Character(id) | ItemLocation::Worn(id) => {
                 if !self
                     .company
                     .characters

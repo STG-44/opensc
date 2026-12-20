@@ -33,6 +33,7 @@ impl Supply {
             .unwrap(),
             owner: Owner::Company,
             location: ItemLocation::CompanyStorage,
+            wear_slot: matches!(self, Self::Jacket).then_some(WearSlot::Outerwear),
         }
     }
     pub fn label(self, ru: bool) -> &'static str {
@@ -45,6 +46,13 @@ impl Supply {
     }
 }
 pub(super) const SUPPLIES: [Supply; 2] = [Supply::Jacket, Supply::FirstAid];
+
+#[derive(Clone, Copy)]
+enum Cabinet {
+    Empty,
+    BeforeWardrobe,
+    Current,
+}
 
 pub(super) struct Session {
     pub state: CampaignState,
@@ -71,10 +79,10 @@ impl Session {
         // Local identity only. The clock and the starting balance do not
         // depend on the host date or a number from an art reference.
         let id = CampaignId::new(RandomState::new().hash_one("zero-mandate").max(1)).unwrap();
-        Self::start(id, count, true)
+        Self::start(id, count, Cabinet::Current)
     }
 
-    fn start(id: CampaignId, count: usize, stocked: bool) -> Result<Self, DomainError> {
+    fn start(id: CampaignId, count: usize, cabinet: Cabinet) -> Result<Self, DomainError> {
         let people: Vec<_> = (1..=count as u64)
             .map(|n| CharacterState {
                 id: CharacterId::new(n).unwrap(),
@@ -89,10 +97,15 @@ impl Session {
             items: vec![],
         };
         // No booked cash entries yet. CH01's advance has no approved amount.
-        let stock = if stocked {
-            SUPPLIES.map(Supply::stored).to_vec()
-        } else {
-            vec![]
+        let stock = match cabinet {
+            Cabinet::Empty => vec![],
+            Cabinet::BeforeWardrobe => SUPPLIES
+                .map(|s| ItemState {
+                    wear_slot: None,
+                    ..s.stored()
+                })
+                .to_vec(),
+            Cabinet::Current => SUPPLIES.map(Supply::stored).to_vec(),
         };
         let mut state = CampaignState::new(id, CompanyState::new(0, people, stock))?;
         state.begin_deployment(deployment)?;
@@ -104,44 +117,52 @@ impl Session {
         })
     }
 
-    // Validate the previous journal before adding the two cabinet items.
-    // No new settlement or funds are posted during migration.
+    // Check the original baseline first, then replay the same settlement
+    // and transfers against the current catalog. Carrying never implies wearing.
     pub fn upgrade_stock(
         state: CampaignState,
         progress: &Progress,
         count: usize,
+        version: u32,
     ) -> Result<CampaignState, DomainError> {
-        let mut previous = Self::start(state.id(), count, false)?;
-        let mut upgraded = Self::start(state.id(), count, true)?;
-        if progress.reported() {
-            for session in [&mut previous, &mut upgraded] {
-                session.mission_minutes = state.elapsed_minutes();
-                session.submit()?;
-            }
-        }
-        if previous.state != state {
+        let old = if version < 3 {
+            Cabinet::Empty
+        } else {
+            Cabinet::BeforeWardrobe
+        };
+        if Self::replay(&state, progress, count, old)?.state != state {
             return Err(DomainError::InvalidHistory);
         }
-        Ok(upgraded.state)
+        Ok(Self::replay(&state, progress, count, Cabinet::Current)?.state)
     }
 
-    // Only the original deployment, its peaceful settlement and validated
-    // subsequent HQ transfers are legal for this chapter.
     pub fn restore(
         state: CampaignState,
         progress: &Progress,
         count: usize,
     ) -> Result<Self, DomainError> {
-        let mut expected = Self::start(state.id(), count, true)?;
+        let session = Self::replay(&state, progress, count, Cabinet::Current)?;
+        if session.state != state {
+            return Err(DomainError::InvalidHistory);
+        }
+        Ok(session)
+    }
+
+    // Only the original deployment, its peaceful settlement and validated
+    // subsequent HQ transfers are legal for this chapter.
+    fn replay(
+        state: &CampaignState,
+        progress: &Progress,
+        count: usize,
+        cabinet: Cabinet,
+    ) -> Result<Self, DomainError> {
+        let mut expected = Self::start(state.id(), count, cabinet)?;
         if progress.reported() {
             expected.mission_minutes = state.elapsed_minutes();
             expected.submit()?;
         }
         for change in state.transfers() {
             expected.state.transfer(change)?;
-        }
-        if expected.state != state {
-            return Err(DomainError::InvalidHistory);
         }
         Ok(expected)
     }
@@ -161,11 +182,32 @@ impl Session {
         person: CharacterId,
     ) -> Result<(), DomainError> {
         let from = self.location(supply).ok_or(DomainError::UnknownReference)?;
-        let to = if from == ItemLocation::Character(person) {
+        let to = if from.carrier() == Some(person) {
             ItemLocation::CompanyStorage
         } else {
             ItemLocation::Character(person)
         };
+        self.move_item(supply, from, to)
+    }
+
+    pub fn toggle_jacket(&mut self, person: CharacterId) -> Result<(), DomainError> {
+        let from = self
+            .location(Supply::Jacket)
+            .ok_or(DomainError::UnknownReference)?;
+        let to = match from {
+            ItemLocation::Character(id) if id == person => ItemLocation::Worn(person),
+            ItemLocation::Worn(id) if id == person => ItemLocation::Character(person),
+            _ => return Err(DomainError::InvalidReservation),
+        };
+        self.move_item(Supply::Jacket, from, to)
+    }
+
+    fn move_item(
+        &mut self,
+        supply: Supply,
+        from: ItemLocation,
+        to: ItemLocation,
+    ) -> Result<(), DomainError> {
         self.state.transfer(Transfer {
             campaign: self.state.id(),
             expected_revision: self.state.revision(),
@@ -387,6 +429,43 @@ mod tests {
 mod inventory_tests {
     use super::super::mission::ARRIVAL_ACTIONS;
     use super::*;
+    #[test]
+    fn wearing_requires_the_holder_and_survives_revisit_until_reissued() {
+        let mut s = Session::new(2).unwrap();
+        let [a, b] = arrival_party();
+        let mut p = Progress::default();
+        for action in ARRIVAL_ACTIONS {
+            interact(&mut p, Some(&mut s), Some(a), action, None);
+        }
+        assert!(s.toggle_jacket(a).is_err());
+        s.issue_or_return(Supply::Jacket, a).unwrap();
+        assert!(s.toggle_jacket(b).is_err());
+        s.toggle_jacket(a).unwrap();
+        assert!(p.begin_revisit());
+        let mut restored = Session::restore(
+            serde_json::from_slice(&serde_json::to_vec(&s.state).unwrap()).unwrap(),
+            &p,
+            2,
+        )
+        .unwrap();
+        assert_eq!(
+            restored.location(Supply::Jacket),
+            Some(ItemLocation::Worn(a))
+        );
+        restored.issue_or_return(Supply::Jacket, b).unwrap();
+        assert_eq!(
+            restored.location(Supply::Jacket),
+            Some(ItemLocation::Character(b))
+        );
+        restored.toggle_jacket(b).unwrap();
+        restored.issue_or_return(Supply::Jacket, b).unwrap();
+        assert_eq!(
+            restored.location(Supply::Jacket),
+            Some(ItemLocation::CompanyStorage)
+        );
+        assert_eq!(restored.state.company().items().len(), 2);
+        assert_eq!(restored.state.outcomes().count(), 1);
+    }
     #[test]
     fn stock_follows_people_across_reloads_without_replaying_the_debrief() {
         let mut s = Session::new(2).unwrap();

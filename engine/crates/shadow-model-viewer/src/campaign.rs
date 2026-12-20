@@ -67,6 +67,22 @@ pub enum ItemLocation {
     CompanyStorage,
     Vehicle(VehicleId),
     Character(CharacterId),
+    Worn(CharacterId),
+}
+
+impl ItemLocation {
+    pub fn carrier(self) -> Option<CharacterId> {
+        match self {
+            Self::Character(id) | Self::Worn(id) => Some(id),
+            Self::CompanyStorage | Self::Vehicle(_) => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WearSlot {
+    Outerwear,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -76,6 +92,8 @@ pub struct ItemState {
     pub definition: ItemDefinitionId,
     pub owner: Owner,
     pub location: ItemLocation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wear_slot: Option<WearSlot>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -119,11 +137,21 @@ impl CompanyState {
         if people.len() != self.characters.len() || !unique(self.items.iter().map(|i| i.id)) {
             return Err(DomainError::DuplicateId);
         }
+        let mut occupied = BTreeSet::new();
         for item in &self.items {
             if matches!(item.owner, Owner::Character(id) if !people.contains(&id))
-                || matches!(item.location, ItemLocation::Character(id) if !people.contains(&id))
+                || item
+                    .location
+                    .carrier()
+                    .is_some_and(|id| !people.contains(&id))
             {
                 return Err(DomainError::UnknownReference);
+            }
+            if let ItemLocation::Worn(person) = item.location {
+                let slot = item.wear_slot.ok_or(DomainError::InvalidReservation)?;
+                if !occupied.insert((person, slot)) {
+                    return Err(DomainError::InvalidReservation);
+                }
             }
         }
         self.validate_hiring()?;
@@ -369,7 +397,10 @@ impl CampaignState {
                 .ok_or(DomainError::UnknownReference)?;
             if matches!(item.location, ItemLocation::Vehicle(_))
                 || matches!(item.owner, Owner::Character(c) if !deployment.members.contains(&c))
-                || matches!(item.location, ItemLocation::Character(c) if !deployment.members.contains(&c))
+                || item
+                    .location
+                    .carrier()
+                    .is_some_and(|c| !deployment.members.contains(&c))
             {
                 return Err(DomainError::InvalidReservation);
             }

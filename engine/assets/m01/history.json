@@ -94,6 +94,24 @@
   ],
   "profiles": [
     {
+      "asset_id": "CH01.item.05",
+      "variant_id": "work-jacket",
+      "content_kind": "clothing",
+      "display_name_key": "CH01.item.05.work-jacket",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "CANON",
+        "ACTORS"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Original procedural work jacket shared by both actors. Review cut, fasteners, pockets and cloth colour before release."
+    },
+    {
       "asset_id": "NPC_KELLER",
       "variant_id": "arrival",
       "content_kind": "person",

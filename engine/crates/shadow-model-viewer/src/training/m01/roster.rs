@@ -87,12 +87,18 @@ pub(super) fn supplies(squad: &Squad, i: usize, ru: bool) -> String {
     };
     let list = SUPPLIES
         .iter()
-        .filter(|s| {
-            member
-                .character
-                .is_some_and(|id| session.location(**s) == Some(ItemLocation::Character(id)))
+        .filter_map(|s| {
+            let location = session.location(*s)?;
+            if location.carrier()? != member.character? {
+                return None;
+            }
+            let title = s.label(ru);
+            Some(if matches!(location, ItemLocation::Worn(_)) {
+                format!("{title} ({})", if ru { "надета" } else { "worn" })
+            } else {
+                title.to_owned()
+            })
         })
-        .map(|s| s.label(ru))
         .collect::<Vec<_>>();
     if list.is_empty() {
         if ru {

@@ -58,10 +58,12 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
    advance and rent have no approved amount or posting. I opens supplies
    directly. The Carrying line lists the items issued to this person.
    Switch the recipient with Q or click a name below. After the team
-   report, click the work
-   jacket (J) or first aid kit (M) to issue it to this person. Select the
-   same item again to return it. Issuing an item to another member moves
-   the original instance. Ownership stays with the company.
+   report, issue the work jacket (J) or first aid kit (M). Press E or
+   click Put on in supplies to wear the issued jacket. Press E again to
+   take it off without returning it. The field model and the Carrying
+   line show the change. Select the same item again to return it.
+   Issuing a worn jacket to someone else removes it from the first wearer.
+   The recipient carries the same instance. Ownership stays with the company.
    Tab or Escape returns to the map. Home returns to the approach without
    deleting the campaign.
 4. F5 saves and F9 loads. After the report, V starts the morning visit.
@@ -72,9 +74,9 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
 
 The default slot is `game/zero-mandate.json` under the OpenSC user data
 directory. Override it with `--campaign-file PATH`. Set `OPENSC_HOME`
-to a disposable directory for isolated playtests. Campaign format 7
-validates the journal, conversation, archive and contact history and
-migrates versions 1–6. The entrance, light switch, cabinet and lamp are
+to a disposable directory for isolated playtests. Campaign format 8
+validates the journal, conversation, archive, clothing and contact history.
+It migrates versions 1–7. Previously issued jackets remain carried. The entrance, light switch, cabinet and lamp are
 saved for the next visit. Earlier saves start with the entrance open,
 cabinet shut and lighting controlled by the lease. Documents from older saves have no attributed
 readers until inspected again. Prior reports retain the settlement time.
@@ -116,7 +118,8 @@ entry. The M01 elevation source and attribution are in the
 [terrain notice](../../engine/assets/m01/TERRAIN-NOTICE.txt). The fictional
 district layout is not a reconstruction of individual real properties.
 
-The stockroom covers the two objects in CH01.item.05. Equipping clothing,
-using medical items, hiring and a priced contract remain open. No opening
+The stockroom covers the two objects in CH01.item.05. Only the jacket
+can be worn. Additional layers, usable medical items, live hiring and
+priced contracts remain open. No opening
 payment is fabricated. This playtest is short of the
 independent 0.1 release gate.

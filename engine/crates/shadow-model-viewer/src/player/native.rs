@@ -58,7 +58,7 @@ impl Model {
     }
 }
 
-fn rig(profile: Profile) -> Rig {
+fn rig(profile: Profile, work_jacket: bool) -> Rig {
     use bevy::math::vec3 as v;
     let mut m = Model {
         bones: vec![],
@@ -69,6 +69,11 @@ fn rig(profile: Profile) -> Rig {
         (0x486579, 0x283e51, 0x574e44, 0x744427, 0xdca585)
     } else {
         (0x78805a, 0x404934, 0x3c4240, 0x403225, 0xc9906c)
+    };
+    let (coat, trim) = if work_jacket {
+        (0xb27841, 0x5d3924)
+    } else {
+        (coat, trim)
     };
     let boot = 0x352b26;
     let waist = m.joint("pelvis", None, v(0., 0.94, 0.));
@@ -93,6 +98,28 @@ fn rig(profile: Profile) -> Rig {
             trim,
         );
     }
+    if work_jacket {
+        // Canvas yoke, a heavier collar, snap fasteners and patch pockets.
+        m.oval(torso, v(0., 0.39, 0.), v(0.454, 0.187, 0.305), 0x98603a);
+        m.oval(torso, v(0., 0.475, 0.), v(0.32, 0.144, 0.293), trim);
+        for y in [0.09, 0.16, 0.23, 0.30, 0.37] {
+            m.oval(torso, v(0., y, -0.164), Vec3::splat(0.017), 0xac9362);
+        }
+        for side in [-1., 1.] {
+            m.block(
+                torso,
+                v(side * 0.108, 0.107, -0.114),
+                v(0.13, 0.12, 0.046),
+                0x9d6233,
+            );
+            m.block(
+                torso,
+                v(side * 0.108, 0.169, -0.135),
+                v(0.134, 0.018, 0.017),
+                trim,
+            );
+        }
+    }
     let head = m.joint("neck", Some(torso), v(0., 0.48, -0.018));
     m.oval(head, v(0., 0.044, 0.), v(0.126, 0.16, 0.13), skin);
     m.oval(head, v(0., 0.169, -0.016), v(0.19, 0.258, 0.208), skin);
@@ -110,7 +137,9 @@ fn rig(profile: Profile) -> Rig {
     }
     if weber {
         m.oval(head, v(0., 0.165, 0.119), v(0.118, 0.13, 0.116), hair);
-        m.oval(torso, v(0., 0.464, -0.025), v(0.285, 0.107, 0.29), 0xa85d39);
+        if !work_jacket {
+            m.oval(torso, v(0., 0.464, -0.025), v(0.285, 0.107, 0.29), 0xa85d39);
+        }
     } else {
         m.oval(head, v(0., 0.085, -0.068), v(0.147, 0.086, 0.093), 0x694836);
     }
@@ -133,6 +162,9 @@ fn rig(profile: Profile) -> Rig {
             v(sign * 0.223, 0.394, 0.),
         );
         m.oval(arm, v(0., -0.125, 0.), v(0.164, 0.432, 0.181), coat);
+        if work_jacket {
+            m.oval(arm, v(0., -0.225, 0.054), v(0.132, 0.185, 0.073), trim);
+        }
         let elbow = m.joint(&format!("{side} elbow"), Some(arm), v(0., -0.303, 0.));
         m.oval(elbow, v(0., -0.112, 0.), v(0.139, 0.339, 0.164), coat);
         m.oval(elbow, v(0., -0.238, 0.), v(0.119, 0.079, 0.136), trim);
@@ -165,6 +197,23 @@ fn rig(profile: Profile) -> Rig {
         )]
         .into(),
     }
+}
+
+// Garments reuse the same skeleton, skin tone and materials as the
+// corresponding arrival model. Only the five replaced meshes are retained.
+pub(crate) fn jacket_parts(actor: &str) -> Vec<Part> {
+    let profile = match actor {
+        "NPC_KELLER" => Profile::Keller,
+        "NPC_WEBER" => Profile::Weber,
+        _ => return vec![],
+    };
+    rig(profile, true)
+        .parts
+        .into_iter()
+        .filter(|part| {
+            part.name == "spine" || part.name.ends_with(" sleeve") || part.name.ends_with(" elbow")
+        })
+        .collect()
 }
 
 // Solve the knee in the sagittal plane for each planted or swinging ankle.
@@ -286,7 +335,7 @@ pub(crate) fn spawn(
     heading: f32,
     ru: bool,
 ) -> Result<Player, &'static str> {
-    let rig = rig(profile);
+    let rig = rig(profile, false);
     let (clips, postures) = motion(&rig);
     let (id, full) = match profile {
         Profile::Keller => (
@@ -353,6 +402,16 @@ mod tests {
         for profile in [Profile::Keller, Profile::Weber] {
             let mut actor = spawn(profile, &grid, Vec2::splat(4.), 0., false).unwrap();
             let rig = actor.rig.as_ref().unwrap();
+            let outerwear = jacket_parts(&actor.name);
+            assert_eq!(outerwear.len(), 5);
+            for part in outerwear {
+                assert_eq!(rig.bones[part.bone].name, part.name);
+                assert!(
+                    rig.parts
+                        .iter()
+                        .any(|base| base.bone == part.bone && base.texture == part.texture)
+                );
+            }
             assert!(
                 rig.parts
                     .iter()
