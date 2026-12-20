@@ -14,6 +14,7 @@ use shadow_formats::TerrainGrid;
 
 #[derive(Resource, Default)]
 pub(crate) struct TacticalInput {
+    pub(super) pages: super::roster::Pages,
     latched: bool,
     pub(crate) in_hq: bool,
     pub(super) load_requested: bool,
@@ -137,6 +138,10 @@ pub(super) fn input(
     site: Option<Res<Blockout>>,
     roof: Query<&Visibility, With<Roof>>,
     buttons: Query<(&super::View, &crate::ui_controls::ButtonVisualState)>,
+    roster: Query<(
+        &super::roster::Command,
+        &crate::ui_controls::ButtonVisualState,
+    )>,
     mut squad: ResMut<Squad>,
     mut state: ResMut<TacticalInput>,
     mut orbit: ResMut<Orbit>,
@@ -144,6 +149,30 @@ pub(super) fn input(
     state.hover = None;
     let was_open = squad.view.open();
     if squad.campaign.is_some() && window.focused && preview.screenshot.is_none() {
+        if matches!(squad.view, super::View::Field | super::View::Inventory)
+            && !keys.any_just_pressed([
+                KeyCode::F5,
+                KeyCode::F9,
+                KeyCode::Tab,
+                KeyCode::KeyI,
+                KeyCode::KeyV,
+                KeyCode::Escape,
+            ])
+            && let Some(command) = roster.iter().find_map(|(command, visual)| {
+                (*visual == crate::ui_controls::ButtonVisualState::Pressed
+                    && mouse.just_pressed(MouseButton::Left))
+                .then_some(*command)
+            })
+        {
+            state.set_direct(None, &mut squad, &mut orbit);
+            state.latched = false;
+            state.clicks.0 = None;
+            state.gesture = None;
+            let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+            super::roster::apply(&mut squad, &mut state.pages, window.width(), command, shift);
+            state.in_hq = squad.view.open();
+            return;
+        }
         let click = buttons.iter().find_map(|(view, state)| {
             (mouse.just_pressed(MouseButton::Left)
                 && *state == crate::ui_controls::ButtonVisualState::Pressed)
@@ -361,54 +390,107 @@ pub(super) fn status(
         (true, false, false) => "Тактические приказы",
         (false, false, false) => "Tactical orders",
     };
-    let commander = if russian {
-        "Командир"
-    } else {
-        "Commander"
-    };
-    let name = &squad.members[squad.commander].actor.display_name;
-    let mut text = format!("{mode}\n{commander} · {name}");
-    for (i, member) in squad.members.iter().enumerate() {
-        if !state
-            .direct_actor()
-            .map_or(member.actor.selected, |index| index == i)
-        {
-            continue;
+    let mut text = if squad.campaign.is_some() {
+        let mut selected = 0;
+        let mut blocked = 0;
+        let mut queued = 0;
+        for (i, member) in squad.members.iter().enumerate() {
+            if state
+                .direct_actor()
+                .map_or(member.actor.selected, |j| i == j)
+            {
+                selected += 1;
+                blocked += usize::from(member.actor.route.failed);
+                queued += member.queued.len();
+            }
         }
-        let actor = &member.actor;
-        let posture = if russian {
-            actor.posture.name()
+        let mut summary = if squad.view == super::View::Inventory {
+            mode.to_owned()
+        } else if let Some(i) = state.direct_actor() {
+            format!("{mode}\n{}", squad.members[i].actor.display_name)
         } else {
-            ["Standing", "Crouched", "Prone"][actor.posture.index()]
+            format!(
+                "{mode} · {} {selected}/{}",
+                if russian {
+                    "выбрано"
+                } else {
+                    "selected"
+                },
+                squad.members.len()
+            )
         };
-        let detail = if actor.route.failed {
-            if russian {
-                "Нет прохода".into()
-            } else {
-                "No route".into()
-            }
-        } else if member.in_formation && state.direct_actor() != Some(i) {
-            if russian {
-                "Следует за командиром".into()
-            } else {
-                "Following the commander".into()
-            }
+        if queued > 0 {
+            summary.push_str(&format!(
+                "\n{} {queued}",
+                if russian {
+                    "В очереди"
+                } else {
+                    "Queued"
+                }
+            ));
+        }
+        if blocked > 0 {
+            summary.push_str(&format!(
+                "\n{} · {blocked}",
+                if russian {
+                    "Нет прохода"
+                } else {
+                    "No route"
+                }
+            ));
+        }
+        summary
+    } else {
+        let commander = if russian {
+            "Командир"
         } else {
-            let queued = if russian {
-                "В очереди"
+            "Commander"
+        };
+        let name = &squad.members[squad.commander].actor.display_name;
+        let mut text = format!("{mode}\n{commander} · {name}");
+        for (i, member) in squad.members.iter().enumerate() {
+            if !state
+                .direct_actor()
+                .map_or(member.actor.selected, |index| index == i)
+            {
+                continue;
+            }
+            let actor = &member.actor;
+            let posture = if russian {
+                actor.posture.name()
             } else {
-                "Queued"
+                ["Standing", "Crouched", "Prone"][actor.posture.index()]
             };
-            format!("{queued} {}", member.queued.len())
-        };
-        text.push_str(&format!(
-            "
+            let detail = if actor.route.failed {
+                if russian {
+                    "Нет прохода".into()
+                } else {
+                    "No route".into()
+                }
+            } else if member.in_formation && state.direct_actor() != Some(i) {
+                if russian {
+                    "Следует за командиром".into()
+                } else {
+                    "Following the commander".into()
+                }
+            } else {
+                let queued = if russian {
+                    "В очереди"
+                } else {
+                    "Queued"
+                };
+                format!("{queued} {}", member.queued.len())
+            };
+            text.push_str(&format!(
+                "
 {} · {}
 {posture} · {detail}",
-            i + 1,
-            actor.display_name
-        ));
-    }
+                i + 1,
+                actor.display_name
+            ));
+        }
+        text
+    };
     let hint = state.hover.and_then(|index| {
         site.as_ref().map(|site| {
             super::district::hint(
@@ -660,6 +742,81 @@ mod tests {
         keys.press(KeyCode::KeyK);
         app.update();
         assert_eq!(app.world().resource::<Squad>().commander, 1);
+    }
+
+    #[test]
+    fn campaign_card_clicks_do_not_start_a_map_order_or_leak_into_dialogue() {
+        use super::super::{
+            View,
+            campaign::{Session, arrival_party},
+            roster::Command,
+        };
+        use crate::ui_controls::ButtonVisualState;
+        let mut group = Squad::new([
+            crate::player::tests::player(),
+            crate::player::tests::player(),
+        ]);
+        group
+            .bind(Session::new(2).unwrap(), &arrival_party())
+            .unwrap();
+        group.select(1);
+        group.members[0].actor.destination = Some(Vec3::X);
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default())
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<TacticalInput>()
+            .insert_resource(group)
+            .insert_resource(Preview {
+                scene: None,
+                screenshot: None,
+                focus: Vec3::ZERO,
+                span: 30.,
+                grid: Some(crate::player::tests::grid()),
+                playable: true,
+                first_area: true,
+            })
+            .insert_resource(crate::training::player_view(Vec3::ZERO))
+            .add_systems(Update, input);
+        let mut window = Window {
+            focused: true,
+            resolution: (1280, 720).into(),
+            ..default()
+        };
+        window.set_cursor_position(Some(Vec2::new(700., 682.)));
+        app.world_mut().spawn(window);
+        app.world_mut()
+            .spawn((Camera::default(), GlobalTransform::default(), MapCamera));
+        let button = app
+            .world_mut()
+            .spawn((Command::Person(1), ButtonVisualState::Pressed))
+            .id();
+        let mut mouse = ButtonInput::default();
+        mouse.press(MouseButton::Left);
+        app.insert_resource(mouse);
+        app.update();
+        let squad = app.world().resource::<Squad>();
+        assert_eq!(squad.mask(), 2);
+        assert_eq!(squad.members[0].actor.destination, Some(Vec3::X));
+        assert!(app.world().resource::<TacticalInput>().gesture.is_none());
+        app.world_mut().entity_mut(button).insert(Command::Supplies);
+        app.update();
+        assert_eq!(app.world().resource::<Squad>().view, View::Inventory);
+        app.world_mut()
+            .entity_mut(button)
+            .insert(Command::Person(0));
+        app.update();
+        assert_eq!(app.world().resource::<Squad>().mask(), 1);
+        let prompt = View::Dialogue {
+            member: 0,
+            object: 0,
+        };
+        app.world_mut().resource_mut::<Squad>().view = prompt;
+        app.world_mut()
+            .entity_mut(button)
+            .insert(Command::Person(1));
+        app.update();
+        assert_eq!(app.world().resource::<Squad>().mask(), 1);
+        assert_eq!(app.world().resource::<Squad>().view, prompt);
     }
 
     #[test]

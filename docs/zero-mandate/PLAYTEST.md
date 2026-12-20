@@ -21,6 +21,12 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
 1. Select a character or drag a box. Shift extends selection. Use 1 or 2
    for individual characters and 3 for both. K promotes a single selection,
    G regroups, End or Ctrl enters direct control, Escape pauses the field.
+   The bottom row works on the map and in supplies. Click a name to
+   select that person. Shift-click adds another person on the map.
+   A gold line marks the commander. Select one other member and press
+   K or click Promote to transfer command. All selects the whole squad.
+   Narrow windows keep the selection cards and keyboard shortcuts.
+   Larger test groups use the arrows to page through members.
 2. Click to move or inspect. R toggles the roof. Read the lease at the
    desk, register property at the cabinet, compare the archive records
    and report at the briefing table. Helping Otto with his lamp before
@@ -50,7 +56,9 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
    personal readings. The elapsed time is relative to arrival.
    Finance shows posted cash, obligations and amounts due. The opening
    advance and rent have no approved amount or posting. I opens supplies
-   directly. After the team report, Q switches the recipient. Click the work
+   directly. The Carrying line lists the items issued to this person.
+   Switch the recipient with Q or click a name below. After the team
+   report, click the work
    jacket (J) or first aid kit (M) to issue it to this person. Select the
    same item again to return it. Issuing an item to another member moves
    the original instance. Ownership stays with the company.

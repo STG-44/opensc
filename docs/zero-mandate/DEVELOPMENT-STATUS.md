@@ -355,9 +355,27 @@ training JSON. Inspected the Russian 1280 × 720 interior after reload.
 All 13 historical profiles passed development screening only. CI skipped
 at the owner's request.
 
+## 2026-12-20 — ZM-011 on main — Share the adaptive squad roster between field and inventory
+
+Added a shared member strip to the native CH01 field and supplies views.
+The field shows selection, commander and stance. Click, Shift-click,
+promote, select all and page controls share existing squad commands.
+Supplies show actual issued items and support recipient selection by
+card or Q. The left panel keeps objectives and order feedback. Cards are
+text-only. The playtest still uses two people and cabinet transfers.
+Wardrobe use, medical actions and release portraits remain open.
+
+On macOS Intel, formatting, 831 locked workspace tests, strict all-target
+Clippy and the locked game build passed. Tested layouts for 2, 8, 12, 19
+and 70 members and input isolation from the map and dialogue. Inspected
+Russian 1280 × 720 field and supplies, Russian 1920 × 1080 and English
+1680 × 720. Separate-process CH01, migration, both Legacy routes, five
+older checkpoints and the byte-identical training export passed. CI
+skipped at the owner's request.
+
 ## Current next task
 
-ZM-011. Share an adaptive squad roster across the field and inventory views.
+ZM-017. Exercise a fictional, time-limited hiring offer against the existing campaign ledger. Keep CH01 staffing, money and story intact.
 
 ## Checks and blockers at the original design handoff
 

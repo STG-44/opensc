@@ -197,18 +197,21 @@ fn pages(squad: &Squad, ru: bool) -> [String; 4] {
         ];
     }
     if squad.view == View::Inventory {
-        let actor = &squad.members[squad.command_actor().unwrap_or(squad.commander)].actor;
+        let index = squad.command_actor().unwrap_or(squad.commander);
+        let actor = &squad.members[index].actor;
+        let carried = super::roster::supplies(squad, index, ru);
         let unlocked = mission.reported();
         return [
             format!("{}   /   {}", t("Имущество","Supplies"),actor.display_name),
-            t("Q   Сменить бойца", "Q   Switch person").into(),
+            format!("{}   ·   {carried}",t("При себе","Carrying")),
             if unlocked {
                 t("Выберите предмет, чтобы передать его бойцу.\nПовторный выбор вернёт предмет на склад.",
                   "Choose an item to issue it to this person.\nChoose it again to return it to HQ.")
             } else {
                 t("Выдача откроется после доклада команде.", "Finish the team report to issue supplies.")
             }.into(),
-            hint.into(),
+            t("Q  Сменить бойца      F5  Сохранить      F9  Загрузить      Tab  К карте",
+              "Q  Switch person      F5  Save      F9  Load      Tab  Map").into(),
         ];
     }
     if squad.view == View::Personnel {

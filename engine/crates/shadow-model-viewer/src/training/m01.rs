@@ -20,6 +20,7 @@ mod landscape;
 mod menu;
 mod mission;
 mod premises;
+mod roster;
 mod save;
 mod squad;
 mod tactics;
@@ -633,13 +634,16 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
     if config.campaign {
         app.add_systems(
             Startup,
-            (hq::spawn, dialogue::spawn, premises::spawn).after(setup),
+            (hq::spawn, dialogue::spawn, premises::spawn, roster::spawn).after(setup),
         )
         .add_systems(
             Update,
             premises::input.after(save::shortcuts).before(squad::tick),
         )
-        .add_systems(Update, premises::display.after(squad::tick))
+        .add_systems(
+            Update,
+            (premises::display, roster::refresh).after(squad::tick),
+        )
         .add_systems(Update, crate::ui_controls::sync.before(tactics::input))
         .add_systems(
             Update,
