@@ -27,7 +27,11 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
    K or click Promote to transfer command. All selects the whole squad.
    Narrow windows keep the selection cards and keyboard shortcuts.
    Larger test groups use the arrows to page through members.
-2. Click to move or inspect. R toggles the roof. Read the lease at the
+2. Click to move or inspect. R toggles the roof. It also opens automatically
+   when a squad member enters HQ. Aim at the room and rotate the camera
+   to lower the nearest walls. You can click visible furniture above the
+   sill. People still need the doorway to cross a wall. The door stays
+   closed if you closed it before rotating. Read the lease at the
    desk, register property at the cabinet, compare the archive records
    and report at the briefing table. Helping Otto with his lamp before
    leaving is optional. His roadside hours in this playtest are

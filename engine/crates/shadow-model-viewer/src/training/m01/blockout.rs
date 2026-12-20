@@ -59,6 +59,8 @@ pub(crate) struct Blockout {
     road_width: f32,
     road: Vec<Vec2>,
     walls: Vec<Wall>,
+    // Presentation only. The collision mesh and saved world never change with the view.
+    facing_camera: [Option<Facade>; 2],
     triangles: Vec<[Vec3; 3]>,
     pub(super) door_closed: bool,
     door_faces: [[Vec3; 3]; 12],
@@ -67,11 +69,45 @@ pub(crate) struct Blockout {
 pub(super) const WALL_DEPTH: f32 = 0.28;
 const DOOR_HEIGHT: f32 = 2.3;
 
-struct Wall {
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Facade {
+    East,
+    West,
+    North,
+    South,
+}
+
+const SILL: f32 = 0.26;
+
+#[derive(Component, Clone, Copy)]
+pub(super) struct Wall {
     centre: Vec3,
     size: Vec3,
 }
 impl Wall {
+    fn side(&self, origin: Vec3) -> Facade {
+        if self.size.x <= WALL_DEPTH {
+            if self.centre.x > origin.x {
+                Facade::East
+            } else {
+                Facade::West
+            }
+        } else if self.centre.z > origin.z {
+            Facade::South
+        } else {
+            Facade::North
+        }
+    }
+
+    fn below(self, top: f32) -> Option<Self> {
+        let bottom = self.centre.y - self.size.y * 0.5;
+        let height = (top - bottom).min(self.size.y);
+        (height > 0.).then(|| Self {
+            centre: self.centre.with_y(bottom + height * 0.5),
+            size: self.size.with_y(height),
+        })
+    }
+
     fn vertical_faces(&self) -> [[Vec3; 3]; 8] {
         let low = self.centre - self.size * 0.5;
         let high = self.centre + self.size * 0.5;
@@ -277,6 +313,7 @@ impl Blockout {
             road_width: layout.road_width,
             road,
             walls,
+            facing_camera: [None; 2],
             triangles,
             door_closed: false,
             door_faces: interaction::box_triangles(
@@ -395,7 +432,73 @@ impl Blockout {
             .copied()
     }
 
+    fn foreground(&self, eye: Vec3, target: Vec3, roof_open: bool) -> [Option<Facade>; 2] {
+        let half = self.size * 0.5;
+        if !roof_open
+            || (target - self.centre)
+                .xz()
+                .abs()
+                .cmpgt(half + Vec2::splat(1.))
+                .any()
+        {
+            return [None; 2];
+        }
+        let offset = (eye - self.centre).xz();
+        [
+            (offset.x.abs() > half.x - WALL_DEPTH * 0.5).then_some(if offset.x > 0. {
+                Facade::East
+            } else {
+                Facade::West
+            }),
+            (offset.y.abs() > half.y - WALL_DEPTH * 0.5).then_some(if offset.y > 0. {
+                Facade::South
+            } else {
+                Facade::North
+            }),
+        ]
+    }
+
+    fn visible_wall(&self, wall: Wall) -> Option<Wall> {
+        if self.facing_camera.contains(&Some(wall.side(self.centre))) {
+            wall.below(self.centre.y + SILL)
+        } else {
+            Some(wall)
+        }
+    }
+
+    pub(super) fn visible_door(&self) -> (Vec3, Vec3) {
+        let (centre, size) = self.door_bounds();
+        if self.facing_camera.contains(&Some(Facade::East)) {
+            (centre.with_y(self.centre.y + SILL * 0.5), size.with_y(SILL))
+        } else {
+            (centre, size)
+        }
+    }
+
     pub(super) fn occluded(&self, ray: Ray3d, distance: f32, roof_visible: bool) -> bool {
+        if self.facing_camera != [None; 2] && !roof_visible {
+            // The camera sees the lowered panels. Movement, shelter and route
+            // tests still use the full walls and physical state of the door.
+            return self
+                .walls
+                .iter()
+                .filter_map(|&wall| self.visible_wall(wall))
+                .flat_map(|wall| interaction::box_triangles(wall.centre, wall.size))
+                .chain(self.objects.iter().flat_map(|o| o.triangles))
+                .chain(
+                    self.door_closed
+                        .then(|| {
+                            let (centre, size) = self.visible_door();
+                            interaction::box_triangles(centre, size)
+                        })
+                        .into_iter()
+                        .flatten(),
+                )
+                .any(|triangle| {
+                    crate::pickup::ray_triangle(ray.origin, ray.direction.as_vec3(), triangle)
+                        .is_some_and(|hit| hit + 0.01 < distance)
+                });
+        }
         self.geometry(self.door_closed)
             .chain(
                 roof_visible
@@ -639,6 +742,8 @@ pub(super) fn spawn(
     for wall in &site.walls {
         commands.spawn((
             Name::new("Headquarters wall"),
+            wall.side(site.centre),
+            *wall,
             environment::ExposedSurface::Draining,
             Mesh3d(meshes.add(Cuboid::from_size(wall.size))),
             MeshMaterial3d(plaster.clone()),
@@ -670,6 +775,7 @@ pub(super) fn spawn(
     for x in [-3.6, 0., 3.6] {
         commands.spawn((
             Name::new("Headquarters south window"),
+            Facade::South,
             Mesh3d(meshes.add(Cuboid::new(1.15, 0.92, 0.035))),
             MeshMaterial3d(tint.clone()),
             Transform::from_translation(
@@ -699,6 +805,7 @@ pub(super) fn spawn(
         ));
         commands.spawn((
             Name::new("Entrance lamp bracket"),
+            Facade::East,
             Mesh3d(meshes.add(Cuboid::new(0.23, 0.08, 0.08))),
             MeshMaterial3d(metal),
             Transform::from_translation(door - Vec3::X * 0.13),
@@ -720,10 +827,17 @@ pub(super) fn spawn(
                     range,
                     ..default()
                 },
+                Transform::from_translation(position),
+            ));
+            // Hide the foreground housing without switching off its light.
+            let mut housing = commands.spawn((
                 Mesh3d(meshes.add(Cuboid::new(0.17, 0.22, 0.17))),
                 MeshMaterial3d(glow.clone()),
                 Transform::from_translation(position),
             ));
+            if position == door {
+                housing.insert(Facade::East);
+            }
         }
         if squad.campaign.is_none()
             && let Some(lease) = site
@@ -781,6 +895,41 @@ pub(super) fn headquarters_lights(
         if lamp.intensity != intensity {
             lamp.intensity = intensity;
         }
+    }
+}
+
+pub(super) fn interior_view(
+    mut site: ResMut<Blockout>,
+    orbit: Res<crate::training::Orbit>,
+    roof: Single<&Visibility, With<Roof>>,
+    mut parts: Query<(&Facade, Option<&Wall>, &mut Visibility, &mut Transform), Without<Roof>>,
+) {
+    let sides = site.foreground(
+        crate::training::camera_pose(&orbit).translation,
+        orbit.target,
+        **roof == Visibility::Hidden,
+    );
+    if sides == site.facing_camera {
+        return;
+    }
+    site.facing_camera = sides;
+    for (face, wall, mut visibility, mut pose) in &mut parts {
+        let hidden = if let Some(&wall) = wall {
+            if let Some(visible) = site.visible_wall(wall) {
+                pose.translation = visible.centre;
+                pose.scale.y = visible.size.y / wall.size.y;
+                false
+            } else {
+                true
+            }
+        } else {
+            sides.contains(&Some(*face))
+        };
+        visibility.set_if_neq(if hidden {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
     }
 }
 
@@ -844,6 +993,68 @@ mod tests {
             site.pick_object(&grid, through_wall, false, false)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn foreground_tracks_the_camera_and_leaves_the_far_side_intact() {
+        let (mut hq, _) = site();
+        let origin = hq.centre;
+        for (x, z, near) in [
+            (10., 0., [Some(Facade::East), None]),
+            (-10., 0., [Some(Facade::West), None]),
+            (0., -10., [None, Some(Facade::North)]),
+            (0., 10., [None, Some(Facade::South)]),
+            (10., 10., [Some(Facade::East), Some(Facade::South)]),
+            (0., 0., [None, None]),
+        ] {
+            let eye = origin + Vec3::new(x, 3., z);
+            assert_eq!(hq.foreground(eye, origin, false), [None; 2]);
+            assert_eq!(hq.foreground(eye, origin + Vec3::Z * 20., true), [None; 2]);
+            hq.facing_camera = hq.foreground(eye, origin, true);
+            assert_eq!(hq.facing_camera, near);
+            for &wall in &hq.walls {
+                let face = wall.side(origin);
+                if near.contains(&Some(face)) {
+                    if let Some(segment) = hq.visible_wall(wall) {
+                        assert!(
+                            (segment.centre.y + segment.size.y * 0.5 - origin.y - SILL).abs()
+                                < 1e-4
+                        );
+                    } else {
+                        assert!(wall.centre.y > origin.y + DOOR_HEIGHT);
+                    }
+                } else {
+                    assert_eq!(hq.visible_wall(wall).unwrap().size, wall.size);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cutaway_only_changes_camera_picking_and_restores_full_occlusion() {
+        let (mut hq, grid) = site();
+        let centre = hq.centre;
+        let cabinet = hq.objects[1].centre;
+        let eye = cabinet + Vec3::X * 20.;
+        let ray = Ray3d::new(eye, Dir3::NEG_X);
+        assert_eq!(hq.pick_object(&grid, ray, false, false), None);
+        let full = hq.geometry(true).collect::<Vec<_>>();
+        hq.facing_camera = hq.foreground(eye, centre, true);
+        assert_eq!(hq.pick_object(&grid, ray, false, false), Some(1));
+        assert_eq!(hq.pick_object(&grid, ray, true, false), None);
+        let door = hq.door_bounds().0;
+        hq.door_closed = true;
+        assert_eq!(hq.visible_door().1.y, SILL);
+        assert!(!hq.free(door.with_y(centre.y), 1.65));
+        assert!(hq.separated(door - Vec3::X, door + Vec3::X));
+        assert_eq!(hq.geometry(true).collect::<Vec<_>>(), full);
+        let low = Ray3d::new(door.with_y(centre.y + 0.1) + Vec3::X, Dir3::NEG_X);
+        assert!(hq.occluded(low, 2., false));
+        let high = Ray3d::new(door + Vec3::X, Dir3::NEG_X);
+        assert!(!hq.occluded(high, 2., false));
+        hq.facing_camera = [None; 2];
+        assert!(hq.occluded(high, 2., false));
+        assert_eq!(hq.pick_object(&grid, ray, false, false), None);
     }
 
     #[test]

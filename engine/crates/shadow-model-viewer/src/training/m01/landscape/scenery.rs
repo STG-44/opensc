@@ -451,8 +451,25 @@ pub(super) fn headquarters(
     materials: &mut Assets<StandardMaterial>,
     matte: &Handle<StandardMaterial>,
 ) {
-    let mut trim = Batch::default();
-    let mut glass = Batch::default();
+    use super::super::blockout::Facade;
+    let glazing = materials.add(warm_glass());
+    // Keep the four sides independent so that exterior beams, windows
+    // and shutters follow the same camera cut as their supporting wall.
+    let mut facade = |side, trim: Batch, glass: Batch| {
+        commands.spawn((
+            Name::new("Headquarters joinery"),
+            side,
+            Mesh3d(meshes.add(trim.finish())),
+            MeshMaterial3d(matte.clone()),
+            ExposedSurface::Draining,
+        ));
+        commands.spawn((
+            Name::new("Headquarters glazing"),
+            side,
+            Mesh3d(meshes.add(glass.finish())),
+            MeshMaterial3d(glazing.clone()),
+        ));
+    };
     let mut tiles = Batch::default();
     let centre = site.centre;
     let h = site.wall_height;
@@ -461,6 +478,8 @@ pub(super) fn headquarters(
     let ridge = eaves + Vec3::Y * 1.55;
     let width = site.size.x + 0.76;
     for sign in [-1., 1.] {
+        let mut trim = Batch::default();
+        let mut glass = Batch::default();
         let wall = centre + Vec3::Z * half.y * sign;
         for x in [-3.65, 0., 3.65] {
             trim.window(
@@ -485,6 +504,17 @@ pub(super) fn headquarters(
                 rgb(color),
             );
         }
+        facade(
+            if sign > 0. {
+                Facade::South
+            } else {
+                Facade::North
+            },
+            trim,
+            glass,
+        );
+        let mut trim = Batch::default();
+        let mut glass = Batch::default();
         let end = centre + Vec3::X * sign * half.x;
         for z in [-2.48, 2.48] {
             trim.window(
@@ -525,10 +555,23 @@ pub(super) fn headquarters(
                 rgb(WOOD),
             );
         }
-        trim.solid(
-            centre + Vec3::new(half.x, 1.17, sign * 1.0),
-            Vec3::new(0.18, 2.34, 0.17),
-            rgb(WOOD),
+        if sign > 0. {
+            for jamb in [-1., 1.] {
+                trim.solid(
+                    centre + Vec3::new(half.x, 1.17, jamb),
+                    Vec3::new(0.18, 2.34, 0.17),
+                    rgb(WOOD),
+                );
+            }
+        }
+        facade(
+            if sign > 0. {
+                Facade::East
+            } else {
+                Facade::West
+            },
+            trim,
+            glass,
         );
     }
     let chimney = ridge + Vec3::new(-3.5, 0., 0.79);
@@ -545,17 +588,6 @@ pub(super) fn headquarters(
         MeshMaterial3d(matte.clone()),
         ExposedSurface::Draining,
         ChildOf(roof),
-    ));
-    commands.spawn((
-        Name::new("Headquarters joinery"),
-        Mesh3d(meshes.add(trim.finish())),
-        MeshMaterial3d(matte.clone()),
-        ExposedSurface::Draining,
-    ));
-    commands.spawn((
-        Name::new("Headquarters glazing"),
-        Mesh3d(meshes.add(glass.finish())),
-        MeshMaterial3d(materials.add(warm_glass())),
     ));
 }
 

@@ -409,9 +409,26 @@ Russian and English 1280 × 720 field views and Russian supplies. A low
 camera can still look into the foreground wall. CI skipped at the
 owner's request.
 
+## 2026-12-20 — ZM-014 on main — Cut away near HQ walls and keep interior picking consistent
+
+The independent interior view lowers the foreground walls when looking
+into HQ with the roof open. A low sill marks each obstruction. Door
+panels, frames, windows, beams and exterior fittings follow the visible
+side. Camera picking uses the same cut while collision, shelter, path
+checks and the saved door state keep their full geometry. The cut is
+instant. This fixture covers HQ only. The local damage fixture remains open.
+
+macOS Intel passed formatting, 844 locked workspace tests, strict
+all-target Clippy, the game build, separate-process campaign replay,
+both Legacy return routes, five earlier checkpoints and identical
+training JSON. Inspected both actors in the low east view, the other
+three sides and a corner with the door shut at 1280 × 720. A first
+pass exposed a floating beam from the scenery batch. The corrected
+views hide it with the wall. CI skipped at the owner's request.
+
 ## Current next task
 
-ZM-014. Cut away obstructing HQ walls in the native interior view while keeping navigation and door collision intact.
+ZM-020. Connect native HQ interaction sounds, shared volume and pause to the existing campaign and weather playback.
 
 ## Checks and blockers at the original design handoff
 

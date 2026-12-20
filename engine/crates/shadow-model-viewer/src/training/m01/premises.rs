@@ -145,11 +145,21 @@ pub(super) enum Fixture {
     Lamp { start: Vec3 },
 }
 
-pub(super) fn display(squad: Res<Squad>, mut parts: Query<(&Fixture, &mut Transform)>) {
+pub(super) fn display(
+    squad: Res<Squad>,
+    site: Res<Blockout>,
+    mut parts: Query<(&Fixture, &mut Transform)>,
+) {
     let state = squad.premises;
     for (part, mut pose) in &mut parts {
         let position = match *part {
             Fixture::Door { closed, slide } => {
+                let (middle, size) = site.visible_door();
+                let scale = size.y / site.door_bounds().1.y;
+                if pose.scale.y != scale {
+                    pose.scale.y = scale;
+                }
+                let closed = closed.with_y(middle.y);
                 if state.door_closed {
                     closed
                 } else {
@@ -326,6 +336,7 @@ pub(super) fn spawn(
     furnishings(&site, &mut fixed);
     let (middle, size) = site.door_bounds();
     let width = size.z * 0.5;
+    let mut doorway = Batch::default();
     for side in [-1., 1.] {
         let closed = middle + Vec3::Z * side * width * 0.5;
         let mut leaf = Batch::default();
@@ -360,17 +371,23 @@ pub(super) fn spawn(
             MeshMaterial3d(matte.clone()),
             Transform::from_translation(closed),
         ));
-        fixed.solid(
+        doorway.solid(
             middle + Vec3::Z * (side * (width + 0.04)),
             Vec3::new(0.34, size.y, 0.08),
             frame,
         );
     }
-    fixed.solid(
+    doorway.solid(
         middle + Vec3::Y * (size.y * 0.5),
         Vec3::new(0.34, 0.12, size.z + 0.16),
         frame,
     );
+    commands.spawn((
+        Name::new("HQ door frame"),
+        super::blockout::Facade::East,
+        Mesh3d(meshes.add(doorway.finish())),
+        MeshMaterial3d(matte.clone()),
+    ));
 
     if let Some(c) = site.objects.iter().find(|o| o.action == Action::Inventory) {
         let at = |x, y, z| c.centre + c.size * Vec3::new(x, y, z);
@@ -543,6 +560,7 @@ mod tests {
         assert_eq!(squad.premises, state);
         let mut app = App::new();
         app.insert_resource(squad)
+            .insert_resource(site)
             .add_systems(Update, (headquarters_lights, display));
         let light = app
             .world_mut()
