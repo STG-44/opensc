@@ -553,3 +553,5 @@ fn zero_change_posts_nothing_and_costs_reduce_cash_once() {
         assert_eq!(state.finances().cash_pfennigs, 1000 + delta);
     }
 }
+
+mod hiring;

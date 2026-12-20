@@ -24,6 +24,11 @@ id!(DeploymentId);
 id!(MissionId);
 id!(VehicleId);
 id!(ObligationId);
+id!(OfferId);
+id!(RoleId);
+
+mod hiring;
+pub use hiring::{HiringOffer, HiringPolicy, HiringReply, HiringStatus, Reply};
 
 mod ledger;
 pub use ledger::{Account, Cost, FinancialSummary, Obligation, Posting, Source};
@@ -81,6 +86,8 @@ pub struct CompanyState {
     items: Vec<ItemState>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     vehicles: Vec<VehicleState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hiring: Option<HiringPolicy>,
 }
 
 impl CompanyState {
@@ -90,6 +97,7 @@ impl CompanyState {
             characters,
             items,
             vehicles: vec![],
+            hiring: None,
         }
     }
 
@@ -118,6 +126,7 @@ impl CompanyState {
                 return Err(DomainError::UnknownReference);
             }
         }
+        self.validate_hiring()?;
         self.validate_vehicles()
     }
 }
@@ -173,6 +182,11 @@ pub enum DomainError {
     InvalidMembers,
     InvalidReservation,
     InvalidObligation,
+    InvalidOffer,
+    OfferExpired,
+    StaleOffer,
+    Unauthorized,
+    RosterFull,
     StaleOutcome,
     ConflictingOutcome,
     InvalidHistory,
@@ -192,6 +206,8 @@ impl std::error::Error for DomainError {}
 enum Event {
     Transfer(Transfer),
     Accrue(Obligation),
+    Offer(HiringOffer),
+    Answer(HiringReply),
     Pay(ObligationId),
     Seat(SeatChange),
     Deploy(Deployment),
@@ -223,6 +239,8 @@ pub struct CampaignState {
     active: Option<Deployment>,
     #[serde(skip)]
     obligations: std::collections::BTreeMap<ObligationId, (Obligation, bool)>,
+    #[serde(skip)]
+    offers: std::collections::BTreeMap<OfferId, (HiringOffer, Option<HiringReply>)>,
 }
 
 impl TryFrom<History> for CampaignState {
@@ -236,25 +254,31 @@ impl TryFrom<History> for CampaignState {
         }
         let mut state = Self::new(record.id, record.initial_company)?;
         for event in record.events {
+            let previous = state.revision();
             match event {
+                Event::Offer(offer) => {
+                    state.receive_offer(offer)?;
+                }
+                Event::Answer(reply) => {
+                    state.answer_offer(reply)?;
+                }
                 Event::Accrue(bill) => {
-                    if state.accrue(bill)? != ApplyResult::Applied {
-                        return Err(DomainError::InvalidHistory);
-                    }
+                    state.accrue(bill)?;
                 }
                 Event::Pay(id) => {
-                    if state.pay_due(state.id(), id)? != ApplyResult::Applied {
-                        return Err(DomainError::InvalidHistory);
-                    }
+                    state.pay_due(state.id(), id)?;
                 }
                 Event::Transfer(t) => state.transfer(t)?,
                 Event::Seat(change) => state.change_seat(change)?,
                 Event::Deploy(d) => state.begin_deployment(d)?,
                 Event::Settle(o) => {
-                    if state.apply_outcome(o)? != ApplyResult::Applied {
-                        return Err(DomainError::InvalidHistory);
-                    }
+                    state.apply_outcome(o)?;
                 }
+            }
+            // Repeated commands are safe at the API boundary but each saved
+            // record must reconstruct exactly one accepted event.
+            if state.revision() != previous + 1 {
+                return Err(DomainError::InvalidHistory);
             }
         }
         Ok(state)
@@ -276,6 +300,7 @@ impl CampaignState {
             elapsed_minutes: 0,
             active: None,
             obligations: Default::default(),
+            offers: Default::default(),
         })
     }
 

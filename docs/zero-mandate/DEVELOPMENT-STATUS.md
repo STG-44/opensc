@@ -373,9 +373,27 @@ Russian 1280 × 720 field and supplies, Russian 1920 × 1080 and English
 older checkpoints and the byte-identical training export passed. CI
 skipped at the owner's request.
 
+## 2026-12-20 — ZM-017 on main — Validate fixed hiring offers and post the first wage once
+
+Added an opt-in company hiring policy and immutable proposals from
+candidates in the campaign journal. The designated representative can
+accept or decline at HQ. Expiry uses elapsed campaign minutes. Signing
+rechecks availability, authority, revision, capacity and funds after
+existing commitments. A single event adds the person and a guaranteed
+wage payable on the specified date. Payment, replay and subsequent
+deployment reuse the existing ledger and roster. The six new tests use
+fictional terms. No CH01 money, timeline or people changed. Authored
+recruitment UI, approved candidates and amounts, service negotiation,
+personal relationships and recurring payroll remain open.
+
+macOS Intel passed formatting, 837 locked workspace tests, strict
+all-target Clippy and the locked game build. Separate-process CH01,
+migration, both Legacy routes, five older checkpoints and the identical
+training export passed. CI skipped at the owner's request.
+
 ## Current next task
 
-ZM-017. Exercise a fictional, time-limited hiring offer against the existing campaign ledger. Keep CH01 staffing, money and story intact.
+ZM-011. Equip and remove the issued CH01 work jacket, persist the wearer and update both original actors without duplicating stock.
 
 ## Checks and blockers at the original design handoff
 

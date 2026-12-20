@@ -100,6 +100,12 @@ With `--player-json`, explicitly passing
 For a rendering check use `--campaign continue --campaign-view personnel`
 or set the view to `hq`, `archive`, `finance` or `inventory` with `--window 1280x720 --screenshot OUTPUT.png`.
 
+The recruitment exercise is isolated from CH01. Run it from `engine/`
+with `cargo test --locked -p shadow-model-viewer --lib campaign::tests::hiring`.
+It uses fictional terms to check consent, authority, capacity, expiry,
+the first guaranteed wage and save replay. CH01 has no hiring policy or
+approved starting cash.
+
 ## Content and limits
 
 Keller and Weber use temporary original articulated models and locomotion

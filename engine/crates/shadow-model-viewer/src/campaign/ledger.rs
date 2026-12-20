@@ -50,6 +50,18 @@ pub struct Posting {
 }
 
 impl Posting {
+    fn accrual(bill: &Obligation) -> Self {
+        Self {
+            source: Source::Accrual(bill.id),
+            debit: match bill.reason {
+                Cost::Wages(_) => Account::Wages,
+                Cost::Rent => Account::Rent,
+            },
+            credit: Account::Payable,
+            pfennigs: bill.pfennigs,
+        }
+    }
+
     fn mission(o: &MissionOutcome) -> Option<Self> {
         use Account::*;
         let (debit, credit) = match o.cash_delta_pfennigs.cmp(&0) {
@@ -87,15 +99,11 @@ impl CampaignState {
             .into_iter()
             .chain(self.history.events.iter().filter_map(|event| match event {
                 Event::Settle(o) => Posting::mission(o),
-                Event::Accrue(b) => Some(Posting {
-                    source: Source::Accrual(b.id),
-                    debit: match b.reason {
-                        Cost::Wages(_) => Account::Wages,
-                        Cost::Rent => Account::Rent,
-                    },
-                    credit: Account::Payable,
-                    pfennigs: b.pfennigs,
-                }),
+                Event::Accrue(b) => Some(Posting::accrual(b)),
+                Event::Answer(reply) if reply.choice == Reply::Accept => {
+                    let offer = &self.offers[&reply.offer].0;
+                    Some(Posting::accrual(&self.obligations[&offer.first_wage].0))
+                }
                 Event::Pay(id) => self.obligations.get(id).map(|(b, _)| Posting {
                     source: Source::Payment(*id),
                     debit: Account::Payable,
@@ -136,6 +144,9 @@ impl CampaignState {
             } else {
                 Err(DomainError::DuplicateId)
             };
+        }
+        if self.offers.values().any(|(o, _)| o.first_wage == bill.id) {
+            return Err(DomainError::DuplicateId);
         }
         if let Cost::Wages(person) = bill.reason
             && !self.company.characters.iter().any(|p| p.id == person)
