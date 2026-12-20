@@ -46,6 +46,7 @@ def check(game, data, root):
     contact = first["campaign"]["district"]
     assert contact["contact"] == "NPC_OTTO" and contact["encounters"] == ["arrival"]
     assert contact["remembered_help"] == "CH01.side.01"
+    assert contact["conversation"] == {"speaker": 1, "reply": "accept"}
     before = slot.read_bytes()
     run("continue", revisit=True, failure="completed arrival")
     run("continue", output=slot, failure="separate files")
@@ -108,7 +109,36 @@ def check(game, data, root):
     assert contact["activity"] == "sheltering" and contact["encounters"] == ["arrival_notice"]
     assert rain["mission"]["side_objectives"][0]["status"] == "locked"
     assert run("continue")["campaign"]["district"] == contact
-    print("CH01 settlement, contact availability, return visit, reload and save protection passed")
+
+    later = run("new", 25, "otto:later,otto-lamp")
+    assert later["mission"]["side_objectives"][0]["status"] == "locked"
+    assert later["campaign"]["district"]["conversation"] == {"speaker": 1, "reply": "later"}
+    helped = run("continue", 40, "otto:accept,otto-lamp,otto")
+    assert helped["campaign"]["district"]["remembered_help"] == "CH01.side.01"
+    assert helped["campaign"]["district"]["encounters"] == ["arrival"]
+    refused = run("new", 20, "otto:decline")
+    assert refused["campaign"]["district"]["conversation"] == {"speaker": 1, "reply": "decline"}
+    done = run("continue", 110, "otto,otto-lamp,lease-desk,inventory-cabinet,archive-box,briefing-table")
+    assert done["campaign"]["settlements"] == 1 and done["campaign"]["journal"] == []
+    assert done["campaign"]["district"]["remembered_help"] is None
+    back = run("continue", 25, "otto", revisit=True)
+    assert not back["mission"]["dry_room_offered"]
+    assert back["campaign"]["district"]["conversation"]["reply"] == "decline"
+    assert back["campaign"]["district"]["encounters"] == ["arrival", "return"]
+    assert run("continue")["campaign"] == back["campaign"]
+
+    def tamper_reply(key, value):
+        file = json.loads(saved)
+        payload = json.loads(file["payload"])
+        payload["district"]["exchange"][key] = value
+        file["payload"] = json.dumps(payload)
+        file["sha256"] = hashlib.sha256(file["payload"].encode()).hexdigest()
+        reject(json.dumps(file).encode(), "inconsistent CH01")
+
+    saved = slot.read_bytes()
+    tamper_reply("speaker", 99)
+    tamper_reply("reply", "accept")
+    print("CH01 settlement, contact availability, choices, return visit and save protection passed")
 
 
 if __name__ == "__main__":

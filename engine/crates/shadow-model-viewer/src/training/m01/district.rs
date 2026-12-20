@@ -1,11 +1,14 @@
 //! A small, deterministic projection of the M01 contact. The scene clock
 //! and weather are already checkpointed. Never advance a second NPC clock.
 use super::{
+    campaign::arrival_party,
+    dialogue::{Exchange, Reply},
     interaction::{Action, Feedback},
     mission::Progress,
 };
 use crate::environment::Weather;
 use serde::{Deserialize, Serialize};
+use shadow_model_viewer::campaign::CharacterId;
 use std::{collections::BTreeSet, sync::OnceLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +107,8 @@ pub(super) struct District {
     actor: Contact,
     outfit: Outfit,
     encounters: BTreeSet<Encounter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exchange: Option<Exchange>,
     #[serde(skip)]
     pub activity: Activity,
 }
@@ -115,6 +120,7 @@ impl Default for District {
             actor: r.actor,
             outfit: r.outfit,
             encounters: BTreeSet::new(),
+            exchange: None,
             activity: Activity::Roadside,
         }
     }
@@ -132,11 +138,33 @@ impl District {
         district
     }
 
+    pub fn upgrade_dialogue(&mut self, p: &Progress) -> Result<(), &'static str> {
+        if self.exchange.is_some() {
+            return Err("unexpected exchange in older campaign");
+        }
+        if p.met_otto() {
+            self.exchange = Some(Exchange {
+                speaker: None,
+                reply: Reply::Accept,
+            });
+        }
+        Ok(())
+    }
+
+    pub fn answer(&self) -> Option<Reply> {
+        self.exchange.map(|e| e.reply)
+    }
+
     pub fn valid(&self, p: &Progress) -> bool {
         let has = |event| self.encounters.contains(&event);
         self.actor == routine().actor
             && self.outfit == routine().outfit
-            && (p.met_otto() == has(Encounter::Arrival))
+            && (self.exchange.is_some() == has(Encounter::Arrival))
+            && self.exchange.is_none_or(|e| match e.speaker {
+                Some(id) => arrival_party().contains(&id),
+                None => e.reply == Reply::Accept,
+            })
+            && (p.met_otto() == (self.answer() == Some(Reply::Accept)))
             && (!p.dry_room_offered() || has(Encounter::Return))
             && (p.revisiting() || !(has(Encounter::Return) || has(Encounter::ReturnNotice)))
     }
@@ -151,8 +179,15 @@ impl District {
     // Reading it neither accepts the repair nor grants a later favour.
     pub fn approach(&mut self, returning: bool) -> Option<Feedback> {
         let present = self.activity == Activity::Roadside;
+        if present && !returning {
+            return match self.answer() {
+                None | Some(Reply::Later) => Some(Feedback::OttoQuestion),
+                Some(Reply::Decline) => Some(Feedback::OttoDeclined),
+                Some(Reply::Accept) => None,
+            };
+        }
         self.encounters.insert(match (returning, present) {
-            (false, true) => Encounter::Arrival,
+            (false, true) => unreachable!(),
             (true, true) => Encounter::Return,
             (false, false) => Encounter::ArrivalNotice,
             (true, false) => Encounter::ReturnNotice,
@@ -164,10 +199,37 @@ impl District {
         }
     }
 
+    pub fn reply(
+        &mut self,
+        p: &mut Progress,
+        speaker: CharacterId,
+        reply: Reply,
+    ) -> Option<Feedback> {
+        if !arrival_party().contains(&speaker)
+            || self.activity != Activity::Roadside
+            || p.revisiting()
+            || p.met_otto()
+            || !matches!(self.answer(), None | Some(Reply::Later))
+        {
+            return None;
+        }
+        self.encounters.insert(Encounter::Arrival);
+        self.exchange = Some(Exchange {
+            speaker: Some(speaker),
+            reply,
+        });
+        Some(match reply {
+            Reply::Accept => p.use_action(Action::Otto, None),
+            Reply::Decline => Feedback::OttoDeclined,
+            Reply::Later => Feedback::OttoLater,
+        })
+    }
+
     pub fn report(&self, p: &Progress) -> serde_json::Value {
         serde_json::json!({
             "id":"M01","contact":self.actor,"activity":self.activity,
             "location":match self.activity {Activity::Home=>"home",Activity::IndoorWork=>"workplace",Activity::Sheltering=>"shelter",Activity::Roadside=>"otto"},
+            "conversation":self.exchange,
             "outfit":self.outfit,"vehicle":null,"encounters":self.encounters,
             "remembered_help":p.otto_lamp_repaired().then_some("CH01.side.01"),
             "room_offered":p.dry_room_offered()

@@ -27,8 +27,11 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
    leaving is optional. His roadside hours in this playtest are
    05:15–06:30, 08:00–11:00 and 16:00–18:00 on the HUD clock. Heavy
    precipitation or thunder can interrupt them. Click the notice in his
-   absence. Reading it leaves the repair locked. Once he has asked for
-   help, the lamp remains accessible even if he steps away.
+   absence. Reading it leaves the repair locked. Talk to Otto to pause
+   the scene and answer by clicking or pressing a number. Choose 1 to
+   help, 2 or Escape to speak later, or 3 to decline for this arrival.
+   Acceptance makes the lamp accessible even if he steps away. Only
+   fixing it counts as help. Refusal has no penalty.
 3. Tab opens HQ. The briefing table opens the debrief on success. Use
    1 for the debrief, 2 for personnel, 3 for supplies or 4 for finances.
    Finance shows posted cash, obligations and amounts due. The opening
@@ -47,8 +50,10 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
 
 The default slot is `game/zero-mandate.json` under the OpenSC user data
 directory. Override it with `--campaign-file PATH`. Set `OPENSC_HOME`
-to a disposable directory for isolated playtests. Campaign format 4
-validates the journal and contact history and migrates versions 1–3.
+to a disposable directory for isolated playtests. Campaign format 5
+validates the journal, conversation and contact history and migrates versions 1–4.
+Loading closes an unanswered prompt. Older accepted requests have an
+unknown speaker.
 Older saves retain their assignments and any recorded lamp repair or room
 offer. The roadside contact follows the saved time and weather. A corrupt
 save or unknown version is rejected. Keep backups of development saves.
@@ -61,7 +66,10 @@ python3 engine/scripts/check_zm_campaign.py PATH_TO_SHADOW_GAME
 
 This runs several processes from a temporary directory with an empty user
 profile and no original game path. It exercises settlement, revisit, reload,
-file separation and damaged saves. With `--player-json`, explicitly passing
+file separation, refusal, postponement and damaged saves. Diagnostics
+accept `otto:later`, `otto:decline` or `otto:accept` in the inspection list.
+Plain `otto` keeps the original automated acceptance path when possible.
+With `--player-json`, explicitly passing
 `--campaign-file` also writes the simulation's final snapshot to that path.
 For a rendering check use `--campaign continue --campaign-view personnel`
 or set the view to `hq`, `finance` or `inventory` with `--window 1280x720 --screenshot OUTPUT.png`.

@@ -231,6 +231,14 @@ pub(super) fn interact(
         }
         return progress.use_action(action, visit);
     }
+    if action == Action::RepairLamp
+        && !progress.revisiting()
+        && session
+            .as_ref()
+            .is_some_and(|s| s.district.answer() == Some(super::dialogue::Reply::Decline))
+    {
+        return Feedback::OttoDeclined;
+    }
     if action == Action::Report
         && let Some(session) = session
     {
@@ -268,7 +276,17 @@ mod tests {
             );
             assert_eq!(s.state, start);
             if help {
-                interact(&mut p, Some(&mut s), Action::Otto, visit);
+                assert_eq!(
+                    interact(&mut p, Some(&mut s), Action::Otto, visit),
+                    Feedback::OttoQuestion
+                );
+                s.district
+                    .reply(
+                        &mut p,
+                        arrival_party()[0],
+                        super::super::dialogue::Reply::Accept,
+                    )
+                    .unwrap();
                 interact(&mut p, Some(&mut s), Action::RepairLamp, visit);
             }
             s.mission_minutes = 19;

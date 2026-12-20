@@ -10,6 +10,7 @@ use std::{collections::HashSet, fs::File, io::Read};
 
 mod blockout;
 mod campaign;
+mod dialogue;
 mod district;
 mod hq;
 pub(super) use hq::View;
@@ -441,17 +442,26 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             None
         };
         let mut interactions = std::collections::VecDeque::new();
+        // Plain "otto" retains the historical scripted playtest path.
+        let mut answer = dialogue::Reply::Accept;
         if let Some(id) = &config.m01_inspect {
             let site = site.as_ref().ok_or("M01 inspection requires a layout")?;
             for id in id.split(',') {
+                let (id, choice) = match id {
+                    "otto:later" if config.campaign => ("otto", dialogue::Reply::Later),
+                    "otto:decline" if config.campaign => ("otto", dialogue::Reply::Decline),
+                    "otto:accept" if config.campaign => ("otto", dialogue::Reply::Accept),
+                    _ => (id, dialogue::Reply::Accept),
+                };
                 let index = site
                     .objects
                     .iter()
                     .position(|object| object.id == id)
                     .ok_or_else(|| format!("unknown M01 object: {id}"))?;
-                interactions.push_back(index);
+                interactions.push_back((index, choice));
             }
-            if let Some(index) = interactions.pop_front() {
+            if let Some((index, choice)) = interactions.pop_front() {
+                answer = choice;
                 squad.use_object(index, &scene.grid, site);
             }
         } else if let Some(point) = config.m01_order {
@@ -474,8 +484,9 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
                 .members
                 .iter()
                 .all(|member| member.interaction.is_none())
-                && let (Some(site), Some(index)) = (&site, interactions.pop_front())
+                && let (Some(site), Some((index, choice))) = (&site, interactions.pop_front())
             {
+                answer = choice;
                 squad.use_object(index, &scene.grid, site);
             }
             if let (Some(session), Some(w)) = (&mut squad.campaign, &weather) {
@@ -483,6 +494,11 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
                 session.district.sync(w);
             }
             squad.step(&scene.grid, site.as_ref(), None, 1.0 / 60.0);
+            if matches!(squad.view, View::Dialogue { .. })
+                && let Some(site) = &site
+            {
+                dialogue::respond(&mut squad, site, answer);
+            }
             if let Some(weather) = weather.as_mut()
                 && !squad.paused
             {
@@ -608,15 +624,19 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             .add_systems(Update, menu::refresh.after(save::shortcuts));
     }
     if config.campaign {
-        app.add_systems(Startup, hq::spawn.after(setup))
+        app.add_systems(Startup, (hq::spawn, dialogue::spawn).after(setup))
             .add_systems(Update, crate::ui_controls::sync.before(tactics::input))
             .add_systems(
                 Update,
-                hq::stock_input
+                (hq::stock_input, dialogue::input)
+                    .chain()
                     .after(tactics::input)
                     .before(save::shortcuts),
             )
-            .add_systems(Update, (hq::refresh, hq::stock_display).after(squad::tick));
+            .add_systems(
+                Update,
+                (hq::refresh, hq::stock_display, dialogue::refresh).after(squad::tick),
+            );
     }
     if let Some(state) = saved_weather {
         app.insert_resource(save::StartupWeather(state))

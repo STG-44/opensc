@@ -62,6 +62,9 @@ pub(super) enum Feedback {
     AlreadyReported,
     ReportRejected,
     InCover,
+    OttoQuestion,
+    OttoDeclined,
+    OttoLater,
     OttoRequest,
     OttoAway,
     OttoSheltering,
@@ -113,6 +116,12 @@ impl Feedback {
             (Self::OttoSheltering, false) => {
                 "Otto has taken shelter. Try again when the weather clears."
             }
+            (Self::OttoQuestion, true) => "Отто ждёт ответа.",
+            (Self::OttoQuestion, false) => "Otto is waiting for a reply.",
+            (Self::OttoDeclined, true) => "Вы отказались от ремонта лампы.",
+            (Self::OttoDeclined, false) => "You declined to repair the lamp.",
+            (Self::OttoLater, true) => "Можно вернуться к разговору позже.",
+            (Self::OttoLater, false) => "You can speak to Otto later.",
             (Self::OttoRequest, true) => "Отто просит починить лампу у дороги.",
             (Self::OttoRequest, false) => "Otto asks you to fix the roadside lamp.",
             (Self::OttoThanks, true) => "Отто благодарит за помощь с лампой.",

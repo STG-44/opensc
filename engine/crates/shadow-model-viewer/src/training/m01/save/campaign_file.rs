@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use shadow_model_viewer::campaign::{CampaignId, CampaignState, DeploymentId};
 
 const FORMAT: &str = "zero-mandate-campaign";
-const VERSION: u32 = 4;
+const VERSION: u32 = 5;
 const LIMIT: u64 = 1 << 20;
 
 #[derive(Deserialize, Serialize)]
@@ -122,6 +122,12 @@ impl Envelope {
                 return Err("unexpected district in older campaign".into());
             }
             data.district = Some(District::migrate(&data.scene.mission));
+        }
+        if file.version < 5 {
+            data.district
+                .as_mut()
+                .ok_or("missing district state")?
+                .upgrade_dialogue(&data.scene.mission)?;
         }
         data.check()
     }
@@ -287,7 +293,7 @@ mod tests {
                 7 => payload.scene.party.as_mut().unwrap()[1] = CharacterId::new(99).unwrap(),
                 8 => payload.district = None,
                 9 => {
-                    payload.district.as_mut().unwrap().approach(false);
+                    payload.district.as_mut().unwrap().approach(true);
                 }
                 _ => {}
             }
@@ -312,6 +318,11 @@ mod tests {
         );
         assert_eq!(fs::read(&path).unwrap(), invalid);
         let mut old = decode();
+        let mut v4 = Envelope::encode(&old).unwrap();
+        v4.version = 4;
+        atomic_write(&path, &v4).unwrap();
+        load(&path, &mut squad, &mut orbit, &site, &grid).unwrap();
+        assert_eq!(squad.campaign.as_ref().unwrap().state, original);
         old.district = None;
         let mut v3 = Envelope::encode(&old).unwrap();
         v3.version = 3;

@@ -327,7 +327,7 @@ impl Squad {
             member.step(grid, site, manual, dt);
         }
         if let Some(site) = site {
-            for member in &mut self.members {
+            for (actor, member) in self.members.iter_mut().enumerate() {
                 if let Some(index) = member.interaction
                     && let Some(feedback) = member.finish_interaction(
                         site,
@@ -336,6 +336,14 @@ impl Squad {
                         self.campaign.as_mut(),
                     )
                 {
+                    if feedback == Feedback::OttoQuestion {
+                        self.view = super::View::Dialogue {
+                            member: actor,
+                            object: index,
+                        };
+                        self.feedback = None;
+                        break;
+                    }
                     self.feedback = Some((index, feedback));
                 }
             }

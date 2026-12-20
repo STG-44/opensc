@@ -1,0 +1,16 @@
+{
+  "speaker": { "ru": "Отто", "en": "Otto" },
+  "request": {
+    "ru": "У дороги погасла лампа. В темноте здесь легко оступиться. Посмотрите, что с ней?",
+    "en": "The lamp by the road went out. It’s easy to miss a step here in the dark. Could you take a look?"
+  },
+  "replies": [
+    { "id": "accept", "text": { "ru": "Да, посмотрим.", "en": "We’ll take a look." } },
+    { "id": "later", "text": { "ru": "Давайте позже.", "en": "Let’s talk later." } },
+    { "id": "decline", "text": { "ru": "Простите, не сможем.", "en": "Sorry, we can’t help." } }
+  ],
+  "hint": {
+    "ru": "Esc   Вернуться к разговору позже",
+    "en": "Esc   Leave and come back later"
+  }
+}

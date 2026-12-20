@@ -511,6 +511,9 @@ pub(super) fn shortcuts(
         return;
     }
     if !load && keys.just_pressed(KeyCode::KeyV) {
+        if matches!(squad.view, super::View::Dialogue { .. }) {
+            return;
+        }
         if let Ok(climate) = squad.begin_revisit(&site, &mut orbit) {
             let state = weather.checkpoint(&options).for_visit(climate);
             weather.restore_mission_checkpoint(state, &mut options, Some(climate));
@@ -531,7 +534,7 @@ pub(super) fn shortcuts(
                 site.climate_for(squad.mission.revisiting()),
             );
             *input = TacticalInput::default();
-            if menu {
+            if menu || matches!(squad.view, super::View::Dialogue { .. }) {
                 squad.view = super::View::Field;
             }
             Notice::Loaded

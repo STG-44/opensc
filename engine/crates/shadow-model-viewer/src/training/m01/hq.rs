@@ -16,6 +16,10 @@ use shadow_model_viewer::campaign::ItemLocation;
 pub(crate) enum View {
     #[default]
     Field,
+    Dialogue {
+        member: usize,
+        object: usize,
+    },
     Menu,
     Headquarters,
     Personnel,
@@ -29,7 +33,7 @@ impl View {
     }
 
     pub fn navigate(self, keys: &ButtonInput<KeyCode>, click: Option<Self>) -> Self {
-        if self == Self::Menu {
+        if matches!(self, Self::Menu | Self::Dialogue { .. }) {
             return self;
         }
         if keys.just_pressed(KeyCode::KeyI) {
@@ -241,6 +245,28 @@ fn pages(squad: &Squad, ru: bool) -> [String; 4] {
             )
             .into(),
         );
+    }
+    if let Some(exchange) = session.district.exchange {
+        let name = exchange
+            .speaker
+            .and_then(|id| squad.members.iter().find(|m| m.character == Some(id)))
+            .map(|m| m.actor.display_name.as_str());
+        let line = match exchange.reply {
+            super::dialogue::Reply::Accept => {
+                t("Договорились помочь Отто.", "Agreed to help Otto.")
+            }
+            super::dialogue::Reply::Later => t(
+                "Отложили разговор с Отто.",
+                "Postponed the conversation with Otto.",
+            ),
+            super::dialogue::Reply::Decline => t(
+                "Отказались от ремонта лампы.",
+                "Declined to repair the lamp.",
+            ),
+        };
+        if !mission.lamp_requested() || exchange.reply != super::dialogue::Reply::Accept {
+            details.push(name.map_or_else(|| line.to_owned(), |n| format!("{n} · {line}")));
+        }
     }
     if mission.reported() && !mission.revisiting() {
         details.push(t("V  Вернуться утром", "V  Return in the morning").into());

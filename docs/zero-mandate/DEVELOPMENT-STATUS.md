@@ -304,9 +304,25 @@ and a byte-identical training export. Inspected Russian 1280 × 720 captures
 at 08:02 and 12:02. All 13 profiles passed development screening only.
 Historical and rights review remain open. CI skipped at the owner's request.
 
+## 2026-12-20 — ZM-016 on main — Let the player answer Otto before accepting the repair
+
+Added an authored RU and EN roadside conversation with a paused field,
+clickable answers, number keys and Escape. The reply and actual speaker
+survive reload and appear at HQ. Deferring preserves the choice. Refusal
+has no penalty. Only a completed repair can lead to the dry room offer.
+Campaign format 5 migrates older requests with an unknown speaker. Dialogue
+wording is provisional. Negotiation, voice and other speakers remain open.
+
+macOS Intel passed workspace formatting, 817 locked tests, strict all-target
+Clippy, the locked shadow-game build, both legacy routes, five checkpoint
+migrations and the unchanged training export. The independent process test
+covered each reply, a return after refusal and invalid speaker or decision
+data. Inspected the Russian dialogue at 1280 × 720 after loading an approach
+order. CI skipped at the owner's request.
+
 ## Current next task
 
-ZM-016. Add the optional roadside dialogue and persist the answer through the return visit.
+ZM-038. Record CH01 document sources and team briefing receipts in the HQ archive.
 
 ## Checks and blockers at the original design handoff
 
