@@ -95,6 +95,10 @@ pub(crate) struct EnvironmentSample {
 }
 
 impl EnvironmentSample {
+    pub(crate) fn daylight(&self) -> f32 {
+        self.daylight
+    }
+
     pub(crate) fn ground_conditions(&self) -> (f32, f32) {
         (self.wetness, self.snow_cover)
     }

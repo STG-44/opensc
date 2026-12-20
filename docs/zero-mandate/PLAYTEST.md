@@ -152,6 +152,40 @@ It uses fictional terms to check consent, authority, capacity, expiry,
 the first guaranteed wage and save replay. CH01 has no hiring policy or
 approved starting cash.
 
+## Repeatable M01 rendering checks
+
+Run the local game with a separate test profile and these arguments.
+The camera target, yaw, pitch and distance stay fixed across revisions.
+Use the same resolution, time, weather and language for comparisons.
+
+```sh
+shadow-game --campaign new --language en --window 1280x720 --weather clear --time-of-day 13 --day-length 0 --camera-orbit 1778,6,-2384,2.35,0.55,44 --screenshot arrival.png
+```
+
+| View | Replace the camera values with | Inspect |
+| --- | --- | --- |
+| HQ entrance | `1778,5.6,-2380,2.27,0.26,14` | Shutters, timber grain, ridge caps, chimney courses and porch lamp |
+| Parked van | `1782.5,5,-2376.4,0.96,0.26,8` | Paint, glass, wheels, roof ribs and the gravel edge |
+| Village | `2139,5,-2214,0.8,0.43,47` | Leaf gaps, shadows, trunk position, distant treeline and roof pitch |
+
+Change the output name for each capture. Try rain at 18:00 and snow at
+10:00 with `--weather-quality low`. That switch controls the weather
+effects. A general graphics quality selector remains pending.
+
+In gameplay, enter the HQ, then rotate the camera. The chimney, ridge
+and gables should disappear with the roof. Window frames should follow
+the wall cut. Doors, the lease desk and the exit should stay usable.
+At night, switch the interior lights off and on after taking the lease.
+The lit panes follow the switch. The approach and street lights follow
+twilight independently. Move between the HQ and village, watching for
+missing trees, floating trunks or repeated swapping at the same distance.
+
+The [texture sources and prompts](../../engine/assets/m01/materials/provenance.json)
+record the original albedos. The renderer derives four normal maps from
+local contrast. Glass uses a baked tint gradient. Distant trees use
+crossed cutouts. These are provisional materials. Review asset fidelity,
+LOD transitions and frame times on each target before release.
+
 ## Content and limits
 
 Keller and Weber use temporary original articulated models and locomotion

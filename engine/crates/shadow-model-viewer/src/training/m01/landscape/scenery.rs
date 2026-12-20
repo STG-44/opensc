@@ -60,7 +60,7 @@ impl Roof {
         ]
     }
 
-    fn draw(&self, batch: &mut Batch, gable: Vec3, tile: Vec3) {
+    fn draw(&self, batch: &mut Batch, roofs: &mut Batch, gable: Vec3, tile: Vec3) {
         let axis = self.run.normalize();
         let rows = (self.span.length() * 3.).ceil() as u32;
         for sign in [-1., 1.] {
@@ -69,7 +69,7 @@ impl Roof {
             for i in 1..=rows {
                 let t = i as f32 / rows as f32;
                 let next = (a.lerp(d, t), b.lerp(c, t));
-                batch.face(
+                roofs.face(
                     [last.0, last.1, next.1, next.0],
                     tile * (0.87 + unit(i + 26) * 0.23),
                 );
@@ -81,7 +81,7 @@ impl Roof {
             if self.run == self.top {
                 batch.face(end.map(|p| p - axis * sign * 0.48), gable);
             } else {
-                batch.face(end, tile * 0.95);
+                roofs.face(end, tile * 0.95);
                 batch.solid(
                     (end[0] + end[1]) * 0.5,
                     self.span.abs() * 2. + trim,
@@ -107,8 +107,9 @@ impl Batch {
             );
         };
         panel(self, 0., 0., 0.04, 1.48, 1.55, rgb(WOOD));
+        let first = glass.positions.len();
         panel(
-            if lit { glass } else { self },
+            if lit { &mut *glass } else { self },
             0.,
             0.,
             0.08,
@@ -116,15 +117,42 @@ impl Batch {
             1.3,
             if lit { Vec3::ONE } else { rgb(0x34444a) },
         );
+        for (p, c) in glass.positions[first..]
+            .iter()
+            .zip(&mut glass.colors[first..])
+        {
+            let v = ((p[1] - centre.y) / 1.3 + 0.5).clamp(0., 1.);
+            *c = Vec3::new(0.37, 0.44, 0.37)
+                .lerp(Vec3::new(1.23, 1.34, 1.45), v)
+                .extend(1.)
+                .to_array();
+        }
         panel(self, 0., 0., 0.13, 0.07, 1.35, rgb(WOOD));
         panel(self, 0., 0.19, 0.13, 1.22, 0.07, rgb(WOOD));
         panel(self, 0., -0.76, 0.13, 1.62, 0.09, rgb(0xc2b996));
         for sign in [-1., 1.] {
-            panel(self, sign * 0.96, 0., 0.045, 0.38, 1.45, rgb(0x385348));
+            let x = sign * 0.96;
+            panel(self, x, 0., 0.045, 0.42, 1.45, rgb(0x20332c));
+            for j in 0..4 {
+                panel(
+                    self,
+                    x + (j as f32 - 1.5) * 0.099,
+                    0.,
+                    0.08,
+                    0.093,
+                    1.42,
+                    rgb(0x466456) * (0.86 + 0.28 * unit(j + 23)),
+                );
+            }
+            for y in [-0.49, 0.49] {
+                panel(self, x, y, 0.11, 0.42, 0.084, rgb(0x3c5445));
+                panel(self, x - sign * 0.097, y, 0.14, 0.23, 0.036, rgb(0x2a2923));
+                panel(self, x - sign * 0.205, y, 0.15, 0.036, 0.101, rgb(0x35342b));
+            }
         }
     }
 
-    fn building(&mut self, b: &Building, index: u32, glass: &mut Self) {
+    fn building(&mut self, b: &Building, index: u32, glass: &mut Self, roofs: &mut Self) {
         let Building {
             kind,
             base: p,
@@ -134,7 +162,7 @@ impl Batch {
         let cap = Roof::new(b);
         if let Some(style) = facade {
             let (gable, tile) = style.draw(b, index, self, glass, cap.ridge);
-            cap.draw(self, gable, tile);
+            cap.draw(self, roofs, gable, tile);
             return;
         }
         let utility = matches!(kind, Kind::Garage | Kind::Workshop | Kind::Boathouse);
@@ -181,11 +209,11 @@ impl Batch {
                 Vec3::new(0.61, 0.81, 0.08),
                 rgb(0xe8ddba),
             );
-            cap.draw(self, paint, roof);
+            cap.draw(self, roofs, paint, roof);
             return;
         }
         self.solid(wall, s, paint);
-        cap.draw(self, paint, roof);
+        cap.draw(self, roofs, paint, roof);
         for sign in [-1., 1.] {
             for end in [-1., 1.] {
                 self.solid(
@@ -366,21 +394,23 @@ pub(super) fn spawn(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
-    matte: &Handle<StandardMaterial>,
+    finishes: &Finishes,
 ) {
     let mut village = Batch::default();
+    let mut roofs = Batch::default();
     let mut glass = Batch::default();
     for (index, b) in world.buildings.iter().enumerate() {
-        village.building(b, index as u32, &mut glass);
+        village.building(b, index as u32, &mut glass, &mut roofs);
         if matches!(
             b.kind,
             Kind::LakeHouse | Kind::Inn | Kind::Shop | Kind::Workshop
         ) {
             commands.spawn((
                 Name::new("Porch lantern"),
+                OutdoorLamp(18_000.),
                 PointLight {
                     color: Color::srgb(1., 0.74, 0.43),
-                    intensity: 18_000.,
+                    intensity: 0.,
                     range: 11.,
                     ..default()
                 },
@@ -389,34 +419,116 @@ pub(super) fn spawn(
         }
     }
     waterfront(&mut village, grid, world.water);
-    yard(&mut village, &mut glass, grid, world.water, commands);
+    let shrubs = yard(&mut village, &mut glass, grid, world.water, commands);
+    commands.spawn((
+        Name::new("Lakeside shrubs"),
+        Mesh3d(meshes.add(shrubs.finish())),
+        MeshMaterial3d(finishes.leaves.clone()),
+        ExposedSurface::Draining,
+    ));
     let mut roads = super::roads::build(world, grid, &mut village);
     super::yards::draw(world, grid, &mut village, &mut roads, &mut glass, commands);
+    let mut body = Batch::default();
+    let mut panes = Batch::default();
+    super::parking::draw(world, grid, &mut body, &mut roads);
+    super::van::draw(&mut body, &mut panes, ground(grid, VAN));
+    for (name, batch, roughness) in [
+        ("Parked vehicle bodies", body, 0.49),
+        ("Service van glass", panes, 0.19),
+    ] {
+        commands.spawn((
+            Name::new(name),
+            Mesh3d(meshes.add(batch.finish())),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                perceptual_roughness: roughness,
+                double_sided: true,
+                cull_mode: None,
+                ..default()
+            })),
+            ExposedSurface::Draining,
+        ));
+    }
     let warm = materials.add(warm_glass());
     commands.spawn((
         Name::new("Waldbrück windows"),
+        Glazing::Village,
         Mesh3d(meshes.add(glass.finish())),
         MeshMaterial3d(warm),
     ));
     commands.spawn((
         Name::new("Waldbrück buildings and landing"),
-        Mesh3d(meshes.add(village.finish())),
-        MeshMaterial3d(matte.clone()),
+        Mesh3d(meshes.add(village.textured(Finish::Lime))),
+        MeshMaterial3d(finishes.plaster.clone()),
+        ExposedSurface::Draining,
+    ));
+    commands.spawn((
+        Name::new("Waldbrück pitched roofs"),
+        Mesh3d(meshes.add(roofs.textured(Finish::Roof))),
+        MeshMaterial3d(finishes.tile.clone()),
         ExposedSurface::Draining,
     ));
     commands.spawn((
         Name::new("Village roads and forest paths"),
-        Mesh3d(meshes.add(roads.finish())),
-        MeshMaterial3d(matte.clone()),
+        Mesh3d(meshes.add(roads.textured(Finish::Track))),
+        MeshMaterial3d(finishes.gravel.clone()),
         ExposedSurface::Puddles,
     ));
 }
 
+#[derive(Component, Clone, Copy)]
+pub(in crate::training::m01) enum Glazing {
+    Village,
+    Office,
+    Lamp,
+}
+
+#[derive(Component)]
+pub(in crate::training::m01) struct OutdoorLamp(pub(in crate::training::m01) f32);
+
+impl Glazing {
+    fn emission(self, dusk: f32, office: bool) -> LinearRgba {
+        match self {
+            Self::Lamp => LinearRgba::rgb(14. * dusk, 7. * dusk, 3. * dusk),
+            Self::Office if !office => LinearRgba::BLACK,
+            _ => LinearRgba::rgb(1.27 * dusk, 0.62 * dusk, 0.23 * dusk),
+        }
+    }
+}
+
 fn warm_glass() -> StandardMaterial {
     StandardMaterial {
-        base_color: Color::srgb(0.99, 0.82, 0.48),
-        emissive: LinearRgba::rgb(1.45, 0.64, 0.18),
+        base_color: Color::srgb(0.28, 0.35, 0.39),
+        perceptual_roughness: 0.27,
         ..default()
+    }
+}
+
+pub(in crate::training::m01) fn window_lights(
+    weather: Res<crate::environment::Weather>,
+    squad: Res<super::super::Squad>,
+    windows: Query<(&Glazing, &MeshMaterial3d<StandardMaterial>)>,
+    mut lamps: Query<(&OutdoorLamp, &mut PointLight)>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let dusk = 1. - weather.sample().daylight();
+    let office = squad
+        .mission
+        .documents
+        .contains(&super::super::interaction::Action::Lease)
+        && !squad.premises.lights_off;
+    for (lamp, mut light) in &mut lamps {
+        let intensity = lamp.0 * dusk;
+        if light.intensity != intensity {
+            light.intensity = intensity;
+        }
+    }
+    for (kind, handle) in &windows {
+        let emitted = kind.emission(dusk, office);
+        if materials.get(handle).is_some_and(|m| m.emissive != emitted)
+            && let Some(mut m) = materials.get_mut(handle)
+        {
+            m.emissive = emitted;
+        }
     }
 }
 
@@ -443,13 +555,151 @@ impl Landscape {
     }
 }
 
+// Made to the same ridge and eaves as the rain and cutaway geometry.
+// Every board ends at the rake. Narrow dark gaps reveal the backing.
+fn gable(batch: &mut Batch, foot: Vec3, span: f32, sign: f32) {
+    let out = Vec3::X * sign;
+    let p = |across: f32, y: f32, depth: f32| foot + Vec3::Z * across + Vec3::Y * y + out * depth;
+    let rise = |z: f32| 1.55 * (1. - z.abs() / span);
+    let mut panel = |a: f32, b: f32, depth: f32, tint: Vec3| {
+        let mut face = [
+            p(a, 0., depth),
+            p(a, rise(a), depth),
+            p(b, rise(b), depth),
+            p(b, 0., depth),
+        ];
+        if sign < 0. {
+            face.reverse();
+        }
+        batch.face(face, tint);
+    };
+    let count = (span / 0.16).round() as u32;
+    for i in 0..2 * count {
+        let x = span * (i as f32 / count as f32 - 1.);
+        panel(
+            x + 0.004,
+            x + span / count as f32 - 0.004,
+            0.017,
+            rgb(0x815338) * (0.64 + 0.45 * unit(313 + i)),
+        );
+    }
+    batch.solid(foot, Vec3::new(0.12, 0.18, span * 2.), rgb(WOOD));
+    for side in [-1., 1.] {
+        let a = p(side * (span + 0.05), -0.08, 0.064);
+        let b = p(0., 1.47, 0.064);
+        let edge = Vec3::Y * 0.15;
+        batch.face([a, b, b + edge, a + edge], rgb(0x432f26));
+        batch.face(
+            [
+                a + edge,
+                b + edge,
+                b + edge - out * 0.1,
+                a + edge - out * 0.1,
+            ],
+            rgb(0x604636),
+        );
+    }
+    let vent = p(0., 0.63, 0.046);
+    batch.solid(vent, Vec3::new(0.05, 0.63, 1.04), rgb(0x271e16));
+    for side in [-1., 1.] {
+        batch.solid(
+            vent + Vec3::Z * side * 0.53,
+            Vec3::new(0.12, 0.71, 0.084),
+            rgb(0x513a28),
+        );
+        batch.solid(
+            vent + Vec3::Y * side * 0.32,
+            Vec3::new(0.12, 0.076, 1.14),
+            rgb(0x513a28),
+        );
+    }
+    for i in 0..6 {
+        let a = vent + out * 0.031 + Vec3::Y * (i as f32 * 0.09 - 0.195);
+        let b = a + out * 0.052 - Vec3::Y * 0.064;
+        let z = Vec3::Z * 0.49;
+        batch.face([a - z, a + z, b + z, b - z], rgb(0xa47d55));
+    }
+}
+
+fn ridge_caps(batch: &mut Batch, ridge: Vec3, width: f32) {
+    let count = (width / 0.38).round() as u32;
+    let step = width / count as f32;
+    for i in 0..count {
+        let at = ridge + Vec3::X * (i as f32 * step - width * 0.5);
+        let edge = |j: u32| {
+            let (s, c) = (j as f32 * std::f32::consts::PI / 8.).sin_cos();
+            Vec3::new(0., s - 0.09, c)
+        };
+        for j in 0..8 {
+            let next = at + Vec3::X * (step + 0.018);
+            let (a, b) = (edge(j), edge(j + 1));
+            let color = rgb(0xa95536) * (0.76 + unit(217 + i) * 0.33);
+            batch.face(
+                [
+                    at + a * 0.154,
+                    next + a * 0.126,
+                    next + b * 0.126,
+                    at + b * 0.154,
+                ],
+                color,
+            );
+            if i == 0 || i == count - 1 {
+                let (base, r) = if i == 0 { (at, 0.154) } else { (next, 0.126) };
+                batch.face([base, base + a * r, base + b * r], color * 0.55);
+            }
+        }
+    }
+}
+
+fn chimney_stack(batch: &mut Batch, chimney: Vec3) {
+    batch.solid(chimney, Vec3::new(0.75, 2.42, 0.63), rgb(0x76645a));
+    for course in 0..18 {
+        for (axis, depth, half) in [(Vec3::X, 0.38, 0.32), (Vec3::Z, 0.32, 0.38)] {
+            for side in [-1., 1.] {
+                let start =
+                    chimney + Vec3::Y * (course as f32 * 0.083 - 0.32) + axis * side * depth;
+                let along = Vec3::Y.cross(axis) * side;
+                let mut x: f32 = -half;
+                let mut j = 0;
+                while x < half - 0.005 {
+                    let end = (x + if j == 0 && course % 2 == 1 {
+                        0.126
+                    } else {
+                        0.252
+                    })
+                    .min(half);
+                    let a = start + along * (x + 0.004);
+                    let b = start + along * (end - 0.004);
+                    let up = Vec3::Y * 0.073;
+                    batch.face(
+                        [a, b, b + up, a + up],
+                        rgb(0x98523a) * (0.62 + unit(course * 9 + j) * 0.44),
+                    );
+                    x = end;
+                    j += 1;
+                }
+            }
+        }
+    }
+    batch.solid(
+        chimney + Vec3::Y * 1.22,
+        Vec3::new(0.95, 0.13, 0.84),
+        rgb(STONE),
+    );
+    batch.solid(
+        chimney + Vec3::Y * 1.292,
+        Vec3::new(0.45, 0.014, 0.32),
+        rgb(0x211e19),
+    );
+}
+
 pub(super) fn headquarters(
     site: &Blockout,
     roof: Entity,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
-    matte: &Handle<StandardMaterial>,
+    finishes: &Finishes,
 ) {
     use super::super::blockout::Facade;
     let glazing = materials.add(warm_glass());
@@ -459,18 +709,20 @@ pub(super) fn headquarters(
         commands.spawn((
             Name::new("Headquarters joinery"),
             side,
-            Mesh3d(meshes.add(trim.finish())),
-            MeshMaterial3d(matte.clone()),
+            Mesh3d(meshes.add(trim.textured(Finish::Wood))),
+            MeshMaterial3d(finishes.oak.clone()),
             ExposedSurface::Draining,
         ));
         commands.spawn((
             Name::new("Headquarters glazing"),
+            Glazing::Office,
             side,
             Mesh3d(meshes.add(glass.finish())),
             MeshMaterial3d(glazing.clone()),
         ));
     };
     let mut tiles = Batch::default();
+    let mut joinery = Batch::default();
     let centre = site.centre;
     let h = site.wall_height;
     let half = (site.size + Vec2::splat(super::super::blockout::WALL_DEPTH)) * 0.5;
@@ -487,7 +739,7 @@ pub(super) fn headquarters(
                 wall + Vec3::new(x, 1.58, 0.),
                 Vec3::X,
                 Vec3::Z * sign,
-                x != 0. || sign < 0.,
+                true,
             );
         }
         for x in [-half.x, -1.81, 1.81, half.x] {
@@ -522,7 +774,7 @@ pub(super) fn headquarters(
                 end + Vec3::new(0., 1.54, z),
                 Vec3::Z,
                 Vec3::X * sign,
-                z < 0.,
+                true,
             );
         }
         trim.solid(
@@ -531,31 +783,36 @@ pub(super) fn headquarters(
             rgb(WOOD),
         );
         let edge = eaves + Vec3::Z * sign * (site.size.y / 2. + 0.38);
-        tiles.solid(edge, Vec3::new(width, 0.18, 0.15), rgb(0x4a4036));
-        for j in 0..16 {
-            let row = edge.lerp(ridge, j as f32 / 16.);
-            let upper = edge.lerp(ridge, (j + 1) as f32 / 16.);
-            let x = Vec3::X * sign * (width * 0.5);
-            tiles.face(
-                [row - x, row + x, upper + x, upper - x],
-                rgb(0x893825) * (0.74 + unit(j + 19) * 0.4),
-            );
-            tiles.solid(row, Vec3::new(width, 0.062, 0.075), rgb(0x713220));
-        }
-        tiles.solid(
-            eaves + Vec3::X * sign * width * 0.5,
-            Vec3::new(0.09, 0.24, site.size.y + 0.76),
-            rgb(WOOD),
-        );
-        for z in [-2.0_f32, 0., 2.] {
-            let height = 1.54 * (1. - z.abs() / (site.size.y * 0.5 + 0.38));
-            tiles.solid(
-                eaves + Vec3::new(sign * width * 0.5, height * 0.5, z),
-                Vec3::new(0.1, height, 0.13),
-                rgb(WOOD),
+        let x = Vec3::X * sign * (width * 0.5);
+        tiles.face([edge - x, edge + x, ridge + x, ridge - x], rgb(0x90412c));
+        joinery.solid(edge, Vec3::new(width, 0.135, 0.12), rgb(0x493a32));
+        gable(&mut joinery, eaves + x, site.size.y * 0.5 + 0.38, sign);
+        for corner in [-1., 1.] {
+            let at = end + Vec3::Z * corner * (half.y - 0.03);
+            trim.solid(at + Vec3::Y * h * 0.5, Vec3::new(0.21, h, 0.18), rgb(WOOD));
+            let base = end + Vec3::Z * corner * (half.y + 1.04) * 0.5;
+            trim.solid(
+                base + Vec3::Y * 0.13,
+                Vec3::new(0.25, 0.29, half.y - 1.04),
+                rgb(STONE),
             );
         }
         if sign > 0. {
+            let lamp = centre + Vec3::new(site.size.x / 2. + 0.32, 2.45, 0.);
+            for d in [-1., 1.] {
+                trim.solid(
+                    lamp + Vec3::Y * d * 0.117,
+                    Vec3::new(0.254, 0.025, 0.254),
+                    rgb(0x2d342f),
+                );
+                for z in [-0.089, 0.089] {
+                    trim.solid(
+                        lamp + Vec3::new(d * 0.089, 0., z),
+                        Vec3::new(0.015, 0.22, 0.015),
+                        rgb(0x2d342f),
+                    );
+                }
+            }
             for jamb in [-1., 1.] {
                 trim.solid(
                     centre + Vec3::new(half.x, 1.17, jamb),
@@ -575,17 +832,27 @@ pub(super) fn headquarters(
         );
     }
     let chimney = ridge + Vec3::new(-3.5, 0., 0.79);
-    tiles.solid(ridge, Vec3::new(width + 0.12, 0.17, 0.23), rgb(0x9f4832));
-    tiles.solid(chimney, Vec3::new(0.78, 2.42, 0.65), rgb(0x87492f));
-    tiles.solid(
-        chimney + Vec3::Y * 1.18,
-        Vec3::new(0.96, 0.22, 0.86),
-        rgb(STONE),
-    );
+    let mut masonry = Batch::default();
+    ridge_caps(&mut masonry, ridge, width);
+    chimney_stack(&mut masonry, chimney);
+    commands.spawn((
+        Name::new("Headquarters fired clay ridge and chimney"),
+        Mesh3d(meshes.add(masonry.textured(Finish::Lime))),
+        MeshMaterial3d(finishes.plaster.clone()),
+        ExposedSurface::Draining,
+        ChildOf(roof),
+    ));
+    commands.spawn((
+        Name::new("Headquarters timber gables"),
+        Mesh3d(meshes.add(joinery.textured(Finish::Wood))),
+        MeshMaterial3d(finishes.oak.clone()),
+        ExposedSurface::Draining,
+        ChildOf(roof),
+    ));
     commands.spawn((
         Name::new("Headquarters roof fittings"),
-        Mesh3d(meshes.add(tiles.finish())),
-        MeshMaterial3d(matte.clone()),
+        Mesh3d(meshes.add(tiles.textured(Finish::Roof))),
+        MeshMaterial3d(finishes.tile.clone()),
         ExposedSurface::Draining,
         ChildOf(roof),
     ));
@@ -607,7 +874,8 @@ fn yard(
     grid: &TerrainGrid,
     water: f32,
     commands: &mut Commands,
-) {
+) -> canopy::Surface {
+    let mut shrubs = canopy::Surface::default();
     let bench = ground(grid, BENCH);
     let fence = ground(grid, RAIL);
     for x in [-0.85, 0.85] {
@@ -662,8 +930,9 @@ fn yard(
     );
     commands.spawn((
         Name::new("Landing light"),
+        OutdoorLamp(22_000.),
         PointLight {
-            intensity: 22_000.,
+            intensity: 0.,
             range: 10.,
             color: Color::srgb(1., 0.77, 0.45),
             ..default()
@@ -686,17 +955,7 @@ fn yard(
         }
         let color = rgb([0x768739, 0x736932, 0x827338, 0x586636][j as usize % 4]);
         if j % 13 == 0 && !shoreline {
-            for sub in 0..4 {
-                let a = at + Vec3::new(unit(j ^ sub) - 0.5, -0.22, unit(j ^ sub ^ 12) - 0.5);
-                batch.crown(
-                    a,
-                    0.38 + unit(j) * 0.27,
-                    0.68 + unit(j ^ 7) * 0.69,
-                    color * 0.67,
-                    6,
-                    true,
-                );
-            }
+            shrubs.shrub(at - Vec3::Y * 0.08, j);
         }
         for k in 0..11 {
             let a = at + Vec3::new(unit(j ^ k) - 0.5, -0.07, unit(j ^ k ^ 40) - 0.5) * 0.69;
@@ -708,78 +967,7 @@ fn yard(
             );
         }
     }
-    service_van(batch, ground(grid, VAN));
-}
-
-// Original non-interactive service vehicle, intentionally free of logos.
-fn service_van(batch: &mut Batch, p: Vec3) {
-    let paint = rgb(0x527677);
-    let trim = rgb(0x282b29);
-    let pane = rgb(0x233442);
-    let cream = rgb(0xe1d6b8);
-    batch.solid(p + Vec3::Y * 0.8, Vec3::new(4.34, 0.82, 1.83), paint);
-    batch.solid(
-        p + Vec3::new(-0.56, 1.49, 0.),
-        Vec3::new(3.17, 1.02, 1.82),
-        cream,
-    );
-    batch.solid(
-        p + Vec3::new(1.43, 1.46, 0.),
-        Vec3::new(0.94, 0.76, 1.76),
-        pane,
-    );
-    batch.solid(
-        p + Vec3::new(-0.1, 1.93, 0.),
-        Vec3::new(4.12, 0.17, 1.86),
-        cream,
-    );
-    for side in [-1., 1.] {
-        batch.solid(
-            p + Vec3::new(0., 1.1, side * 0.92),
-            Vec3::new(4.35, 0.1, 0.05),
-            cream,
-        );
-        batch.solid(
-            p + Vec3::new(1.37, 1.51, side * 0.89),
-            Vec3::new(0.86, 0.6, 0.04),
-            pane,
-        );
-        batch.solid(
-            p + Vec3::new(1.89, 1.51, side * 0.87),
-            Vec3::new(0.10, 0.69, 0.08),
-            cream,
-        );
-        batch.solid(
-            p + Vec3::new(2.18, 0.81, side * 0.66),
-            Vec3::new(0.09, 0.22, 0.37),
-            cream,
-        );
-        batch.solid(
-            p + Vec3::new(2.17 * side, 0.48, 0.),
-            Vec3::new(0.16, 0.19, 1.92),
-            trim,
-        );
-        for x in [-1.41, 1.4] {
-            let hub = p + Vec3::new(x, 0.36, side * 0.94);
-            for j in 0..12 {
-                let point = |k: u32| {
-                    let (s, c) = (k as f32 * std::f32::consts::TAU / 12.).sin_cos();
-                    hub + Vec3::new(s, c, 0.) * 0.365
-                };
-                let a = point(j);
-                let b = point(j + 1);
-                let inset = Vec3::Z * side * 0.23;
-                batch.face([a, b, b - inset, a - inset], trim);
-                batch.face([a, b, hub], trim);
-            }
-            batch.solid(hub, Vec3::new(0.26, 0.26, 0.07), rgb(STONE));
-        }
-    }
-    batch.solid(
-        p + Vec3::new(2.19, 0.81, 0.),
-        Vec3::new(0.07, 0.29, 0.83),
-        trim,
-    );
+    shrubs
 }
 
 #[cfg(test)]
@@ -787,6 +975,18 @@ mod tests {
     use super::super::super::{WORLD_TERRAIN, decode};
     use super::*;
     use houses::Facade::*;
+
+    #[test]
+    fn exterior_lighting_follows_twilight_and_office_power() {
+        for pane in [Glazing::Village, Glazing::Office, Glazing::Lamp] {
+            assert_eq!(pane.emission(0., true), LinearRgba::BLACK);
+            let dusk = pane.emission(0.5, true);
+            assert!(dusk.red > 0. && dusk.red < pane.emission(1., true).red);
+            assert!(dusk.red > dusk.green && dusk.green > dusk.blue);
+        }
+        assert_eq!(Glazing::Office.emission(1., false), LinearRgba::BLACK);
+        assert_ne!(Glazing::Village.emission(1., false), LinearRgba::BLACK);
+    }
 
     #[test]
     fn cottage_roofs_shelter_both_gables_and_hips() {
@@ -812,7 +1012,7 @@ mod tests {
                 let roof = Roof::new(home);
                 assert_eq!(roof.top != roof.run, matches!(style, Brick | Limewash));
                 let mut mesh = Batch::default();
-                roof.draw(&mut mesh, Vec3::ONE, Vec3::ONE);
+                roof.draw(&mut Batch::default(), &mut mesh, Vec3::ONE, Vec3::ONE);
                 let covered = shelter
                     .iter()
                     .filter(|tri| {

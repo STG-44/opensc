@@ -398,7 +398,6 @@ pub(super) fn draw(
             garden(yard, detail, paving, grid);
         }
     }
-    super::parking::draw(world, grid, detail, paving);
     street(world, grid, detail, glass, commands);
 }
 
@@ -418,9 +417,10 @@ fn street(
         batch.solid(p + Vec3::Y * 4.78, Vec3::new(0.51, 0.09, 0.51), metal);
         commands.spawn((
             Name::new("Waldbrück street light"),
+            OutdoorLamp(36_000.),
             PointLight {
                 color: Color::srgb(1., 0.77, 0.45),
-                intensity: 36_000.,
+                intensity: 0.,
                 range: 15.,
                 ..default()
             },

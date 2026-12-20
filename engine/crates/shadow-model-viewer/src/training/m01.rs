@@ -19,6 +19,7 @@ mod hq;
 pub(super) use hq::View;
 mod interaction;
 mod landscape;
+pub(crate) use landscape::finishes::Finishes;
 mod menu;
 mod mission;
 mod premises;
@@ -305,7 +306,7 @@ fn prepare(
             terrain: if config.scene_json.is_some() || config.player_json.is_some() {
                 Vec::new()
             } else if world.is_some() {
-                landscape::terrain_tiles(&grid)
+                landscape::terrain_tiles(&grid, texture.data.as_deref().expect("M01 terrain tints"))
             } else {
                 vec![map_scene::terrain_mesh(&grid)]
             },
@@ -733,6 +734,7 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
                     tactics::briefing,
                     landscape::woodland::detail.after(CameraUpdate),
                     landscape::water::ripples,
+                    landscape::window_lights.after(crate::environment::WeatherPlayback),
                 )
                     .after(squad::tick),
             );

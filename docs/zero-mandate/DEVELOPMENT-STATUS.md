@@ -489,9 +489,41 @@ door distance, pause, mute, restore and the 1280 × 720 arrival view.
 Physical speaker checks, the final mix and other platforms remain open.
 CI skipped at the owner's request.
 
+## 2026-12-21 — ZM-024 on main — Detail the M01 headquarters, service van and autumn woodland
+
+The first ZM-024 art pass covers the M01 approach, the rented HQ and
+the surrounding village. The owner set AAA visual quality as the target
+and prioritized environment models and textures before further audio
+work. Four new original source images and two independently generated
+shared images feed nine raster materials and four contrast-derived
+normal maps. The full filtered pixel data is about 59 MiB before GPU
+allocation overhead. Native compute tasks prepare the maps at startup.
+
+Timber joinery, shutters, ridge caps and masonry follow the existing
+cutaway. Outdoor lights follow solar twilight. Office glazing also
+respects lease and interior power. The parked service van has a new
+body, glazing and wheel geometry. Eight shared near-tree variants and
+distant silhouettes use the existing tree placements, with separate
+switching distances on entry and exit. Navigation and saves are unchanged.
+See [rendering checks](PLAYTEST.md#repeatable-m01-rendering-checks)
+and [art sources](../../engine/assets/m01/materials/provenance.json).
+
+On Intel macOS 15.8.4, formatting, 886 locked workspace tests, strict
+all-target Clippy, the locked game build, separate-process CH01, v3
+and v7 migration, both Legacy routes, five older checkpoints and
+byte-identical training JSON passed. Python 3.12 passed 12 publication
+tests locally. Two Linux-only signing tests were skipped. Reviewed
+1280 × 720 captures of the village, HQ approach, van, interior cutaway,
+evening rain and snow with weather quality set to Low. CI skipped at the owner's request.
+
+This pass is provisional. Glass has baked color gradients. Ground and
+building surfaces still repeat, and vegetation can switch visibly.
+Final authored PBR maps, close-up detail, release frame times and
+loading budgets, Windows, Linux and Apple Silicon validation remain open.
+
 ## Current next task
 
-ZM-024. Prioritize the M01 environment, models and material textures at the owner's request. Start at the rented HQ and its approach. Opening briefing and sound replacement remain pending.
+ZM-024. Continue the M01 environment pass at the lakefront. Refine the shoreline, ground transitions, pier, cargo and glass, and profile the forest transitions and startup cost. Opening briefing and sound replacement remain pending.
 
 ## Checks and blockers at the original design handoff
 

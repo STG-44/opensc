@@ -689,11 +689,13 @@ pub(super) struct HeadquartersLights;
 
 const HEADQUARTERS_LIGHT_INTENSITY: f32 = 18_000.;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn spawn(
     mut commands: Commands,
     site: Res<Blockout>,
     squad: Res<super::Squad>,
     preview: Res<Preview>,
+    finishes: Option<Res<super::Finishes>>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -738,14 +740,24 @@ pub(super) fn spawn(
             MeshMaterial3d(material(Color::srgb(0.29, 0.26, 0.208))),
         ));
     }
-    let plaster = material(Color::srgb(0.71, 0.63, 0.47));
+    let plaster = finishes.as_ref().map_or_else(
+        || material(Color::srgb(0.71, 0.63, 0.47)),
+        |f| f.plaster.clone(),
+    );
     for wall in &site.walls {
+        let mesh = if finishes.is_some() {
+            let mut batch = super::landscape::Batch::default();
+            batch.solid(Vec3::ZERO, wall.size, super::landscape::rgb(0xb8ab8f));
+            batch.textured(super::landscape::finishes::Finish::Lime)
+        } else {
+            Mesh::from(Cuboid::from_size(wall.size))
+        };
         commands.spawn((
             Name::new("Headquarters wall"),
             wall.side(site.centre),
             *wall,
             environment::ExposedSurface::Draining,
-            Mesh3d(meshes.add(Cuboid::from_size(wall.size))),
+            Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(plaster.clone()),
             Transform::from_translation(wall.centre),
         ));
@@ -810,20 +822,22 @@ pub(super) fn spawn(
             MeshMaterial3d(metal),
             Transform::from_translation(door - Vec3::X * 0.13),
         ));
-        let glow = materials.add(StandardMaterial {
+        let glow = StandardMaterial {
             base_color: Color::srgb(0.98, 0.73, 0.43),
             emissive: LinearRgba::rgb(14., 7., 3.),
             ..default()
-        });
+        };
+        let exterior = materials.add(glow.clone());
         for (name, position, intensity, range) in [
             ("Entrance lamp", door, 32_000., 12.),
             ("Approach lamp", path_lamp, 27_000., 10.),
         ] {
             commands.spawn((
                 Name::new(name),
+                super::landscape::OutdoorLamp(intensity),
                 PointLight {
                     color: Color::srgb(1., 0.78, 0.52),
-                    intensity,
+                    intensity: 0.,
                     range,
                     ..default()
                 },
@@ -832,7 +846,8 @@ pub(super) fn spawn(
             // Hide the foreground housing without switching off its light.
             let mut housing = commands.spawn((
                 Mesh3d(meshes.add(Cuboid::new(0.17, 0.22, 0.17))),
-                MeshMaterial3d(glow.clone()),
+                MeshMaterial3d(exterior.clone()),
+                super::landscape::Glazing::Lamp,
                 Transform::from_translation(position),
             ));
             if position == door {
@@ -854,7 +869,7 @@ pub(super) fn spawn(
                     ..default()
                 },
                 Mesh3d(meshes.add(Cuboid::new(0.12, 0.09, 0.12))),
-                MeshMaterial3d(glow),
+                MeshMaterial3d(materials.add(glow)),
                 Transform::from_translation(
                     lease.centre + Vec3::new(0.22, lease.size.y / 2. + 0.32, 0.),
                 ),

@@ -1255,11 +1255,18 @@ pub(crate) fn setup(
             Visibility::default(),
         ))
         .id();
-    let ground_material = materials.add(StandardMaterial {
-        base_color_texture: Some(images.add(scene.texture)),
-        perceptual_roughness: 1.0,
-        ..default()
-    });
+    let ground_material = if site.as_ref().is_some_and(|s| s.has_landscape()) {
+        let finishes = m01::Finishes::load(&mut images, &mut materials);
+        let ground = finishes.ground.clone();
+        commands.insert_resource(finishes);
+        ground
+    } else {
+        materials.add(StandardMaterial {
+            base_color_texture: Some(images.add(scene.texture)),
+            perceptual_roughness: 1.0,
+            ..default()
+        })
+    };
     for tile in scene.terrain {
         commands.spawn((
             Name::new(if preview.first_area {

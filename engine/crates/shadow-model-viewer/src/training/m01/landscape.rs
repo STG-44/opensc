@@ -7,12 +7,17 @@ use bevy::{
 use serde::Deserialize;
 use shadow_formats::TerrainGrid;
 
+pub(super) mod finishes;
+use finishes::{Finish, Finishes};
+mod canopy;
 mod footing;
 pub(super) use footing::{Footing, Ground};
 mod houses;
 mod parking;
 mod roads;
 mod scenery;
+pub(super) use scenery::{Glazing, OutdoorLamp, window_lights};
+mod van;
 pub(super) mod water;
 pub(super) mod woodland;
 mod yards;
@@ -325,7 +330,7 @@ impl Landscape {
 }
 
 // Use global neighbours for normals on both sides of each tile seam.
-pub(super) fn terrain_tiles(grid: &TerrainGrid) -> Vec<Mesh> {
+pub(super) fn terrain_tiles(grid: &TerrainGrid, tint: &[u8]) -> Vec<Mesh> {
     let edge = grid.config.edge;
     let mut indices = Vec::with_capacity(6 * CELLS * CELLS);
     for y in 0..CELLS {
@@ -342,13 +347,24 @@ pub(super) fn terrain_tiles(grid: &TerrainGrid) -> Vec<Mesh> {
             let mut positions = Vec::with_capacity(count);
             let mut normals = Vec::with_capacity(count);
             let mut uv = Vec::with_capacity(count);
+            let mut colors = Vec::with_capacity(count);
             for y in row * CELLS..=(row + 1) * CELLS {
                 for x in col * CELLS..=(col + 1) * CELLS {
                     let dx = grid.sample(x.saturating_sub(1), y) - grid.sample(x + 1, y);
                     let dz = grid.sample(x, y + 1) - grid.sample(x, y.saturating_sub(1));
                     positions.push([x as f32 * edge, grid.sample(x, y), -(y as f32) * edge]);
                     normals.push(Vec3::new(dx, edge * 2., dz).normalize().to_array());
-                    uv.push([(x as f32 + 0.5) / 1000., (y as f32 + 0.5) / 1000.]);
+                    // Continuous UVs in metres across all 400 sectors. Preserve
+                    // altitude, bank and slope tints at the survey vertices.
+                    let p = Vec2::new(x as f32, y as f32) * edge * WORLD_SCALE;
+                    let offset = Vec2::new((p.y * 0.21).sin(), (p.x * 0.26).cos()) * 0.38;
+                    uv.push(((p + offset) / 4.7).to_array());
+                    let i = (y.min(grid.config.height - 1) * grid.config.width
+                        + x.min(grid.config.width - 1))
+                        * 4;
+                    let color = Vec3::new(tint[i] as f32, tint[i + 1] as f32, tint[i + 2] as f32)
+                        / Vec3::new(119., 110., 79.);
+                    colors.push((color * color).extend(1.).to_array());
                 }
             }
             tiles.push(
@@ -359,6 +375,7 @@ pub(super) fn terrain_tiles(grid: &TerrainGrid) -> Vec<Mesh> {
                 .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
                 .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
                 .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+                .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
                 .with_inserted_indices(Indices::U32(indices.clone())),
             );
         }
@@ -427,24 +444,20 @@ pub(super) fn spawn(
     site: Res<Blockout>,
     preview: Res<Preview>,
     roof: Single<Entity, With<super::blockout::Roof>>,
+    finishes: Option<Res<Finishes>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let Some(world) = &site.landscape else { return };
     let Some(grid) = &preview.grid else { return };
-    let matte = materials.add(StandardMaterial {
-        cull_mode: None,
-        double_sided: true,
-        perceptual_roughness: 0.92,
-        ..default()
-    });
+    let finishes = finishes.expect("bundled M01 finishes");
     scenery::headquarters(
         &site,
         *roof,
         &mut commands,
         &mut meshes,
         &mut materials,
-        &matte,
+        &finishes,
     );
     scenery::spawn(
         world,
@@ -452,9 +465,9 @@ pub(super) fn spawn(
         &mut commands,
         &mut meshes,
         &mut materials,
-        &matte,
+        &finishes,
     );
-    woodland::spawn(world, &mut commands, &mut meshes, &matte);
+    woodland::spawn(world, &mut commands, &mut meshes, &finishes);
 }
 
 #[cfg(test)]
@@ -472,23 +485,36 @@ mod tests {
                 assert_eq!(core.sample(x, y), grid.sample(x + 375, y + 375));
             }
         }
-        let tiles = terrain_tiles(&grid);
-        let vertices =
-            |i: usize, attribute| tiles[i].attribute(attribute).unwrap().as_float3().unwrap();
+        let tint: Vec<u8> = (0..grid.heights.len())
+            .flat_map(|i| [i as u8, (i / 256) as u8, 79, 255])
+            .collect();
+        let tiles = terrain_tiles(&grid, &tint);
         assert_eq!(tiles.len(), 400);
         let side = CELLS + 1;
+        let field = |i: usize, attr| tiles[i].attribute(attr).unwrap().get_bytes();
         for i in 0..tiles.len() {
             assert_eq!(tiles[i].indices().unwrap().len(), CELLS * CELLS * 6);
-            for attribute in [Mesh::ATTRIBUTE_POSITION, Mesh::ATTRIBUTE_NORMAL] {
-                let v = vertices(i, attribute);
+            for (attribute, size) in [
+                (Mesh::ATTRIBUTE_POSITION, 12),
+                (Mesh::ATTRIBUTE_NORMAL, 12),
+                (Mesh::ATTRIBUTE_UV_0, 8),
+                (Mesh::ATTRIBUTE_COLOR, 16),
+            ] {
+                let v = field(i, attribute);
+                assert_eq!(v.len(), side * side * size);
                 if i % ACROSS != ACROSS - 1 {
-                    let right = vertices(i + 1, attribute);
+                    let right = field(i + 1, attribute);
                     for j in 0..side {
-                        assert_eq!(v[j * side + CELLS], right[j * side]);
+                        let a = (j * side + CELLS) * size;
+                        let b = j * side * size;
+                        assert_eq!(&v[a..a + size], &right[b..b + size]);
                     }
                 }
                 if i + ACROSS < tiles.len() {
-                    assert_eq!(&v[CELLS * side..], &vertices(i + ACROSS, attribute)[..side]);
+                    assert_eq!(
+                        &v[CELLS * side * size..],
+                        &field(i + ACROSS, attribute)[..side * size]
+                    );
                 }
             }
         }

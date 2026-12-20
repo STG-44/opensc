@@ -130,111 +130,39 @@ impl Batch {
             }
         }
     }
-    fn forest(trees: &[Tree], near: bool) -> Mesh {
+    // Two intersecting vertical planes per distant tree. Shift the top and
+    // base slightly in opposite directions so the canopy also reads overhead.
+    fn distant_forest(trees: &[Tree]) -> Mesh {
         let mut batch = Self::default();
-        for t in trees {
-            let h = t.height;
-            let broadleaf = t.form % 10 < 3;
-            let pine = t.form % 10 >= 8;
-            let leaf = if broadleaf {
-                [0x94602e, 0x626539, 0x9e4322, 0x847432][(t.form % 4) as usize]
-            } else if pine {
-                0x465739
-            } else {
-                0x244837
+        let mut uv = Vec::with_capacity(trees.len() * 8);
+        for tree in trees {
+            let h = tree.height;
+            let (cell, tint) = match tree.form % 10 {
+                0..=2 => match tree.form % 4 {
+                    0 => (0, Vec3::new(0.78, 0.74, 0.53)),
+                    1 => (0, Vec3::new(0.37, 0.9, 0.59)),
+                    2 => (1, Vec3::new(0.84, 0.79, 0.61)),
+                    _ => (0, Vec3::new(1.03, 1.07, 0.75)),
+                },
+                3..=7 => (2, Vec3::new(0.51, 0.87, 0.87)),
+                _ => (3, Vec3::new(0.79, 0.92, 0.78)),
             };
-            let tint = rgb(leaf) * (0.70 + unit(t.form) * 0.64);
-            let p = t.foot;
-            if !near {
-                if broadleaf || pine {
-                    let belt = p + Vec3::Y * h * if pine { 0.72 } else { 0.63 };
-                    let radius = h * if pine { 0.19 } else { 0.265 };
-                    let ring = [Vec3::X, -Vec3::Z, -Vec3::X, Vec3::Z].map(|d| belt + d * radius);
-                    for i in 0..4 {
-                        let (a, b) = (ring[i], ring[(i + 1) % 4]);
-                        batch.face([a, b, p + Vec3::Y * h], tint);
-                        batch.face([b, a, p + Vec3::Y * h * 0.28], tint * 0.76);
-                    }
-                    for axis in [Vec3::X, Vec3::Z] {
-                        batch.face(
-                            [p - axis * h * 0.022, p + axis * h * 0.022, belt],
-                            rgb(0x4f3927),
-                        );
-                    }
-                } else {
-                    batch.crown(p - Vec3::Y * 0.8, h * 0.185, h + 0.8, tint, 6, false);
-                }
-                continue;
-            }
-            batch.solid(
-                p + Vec3::Y * (h * 0.31 - 0.55),
-                Vec3::new(h * 0.024, h * 0.62 + 1.2, h * 0.024),
-                rgb(if t.form % 7 == 1 && broadleaf {
-                    0xc9baa0
-                } else {
-                    0x574034
-                }),
-            );
-            if broadleaf || pine {
-                let spread = if pine { 0.118 } else { 0.161 };
-                for i in 0..8 {
-                    let (s, c) = (i as f32 * 2.4 + unit(t.form) * 6.).sin_cos();
-                    let radius = (7 - i) as f32 * 0.015 + 0.056;
-                    let y = if pine {
-                        0.46 + i as f32 * 0.033
-                    } else {
-                        0.26 + i as f32 * 0.055
-                    };
-                    let centre = Vec3::new(s * radius, y + unit(t.form ^ i) * 0.06, c * radius);
-                    batch.crown(
-                        p + centre * h,
-                        spread * h,
-                        h * (0.28 + unit(t.form ^ i ^ 7) * 0.11),
-                        tint * (0.7 + i as f32 * 0.063),
-                        5,
-                        true,
-                    );
-                }
-            } else {
-                for i in 0..8 {
-                    let centre = p + Vec3::Y * h * (0.15 + 0.09 * i as f32);
-                    let spread = h * (0.185 - i as f32 * 0.019);
-                    let tip = centre + Vec3::Y * h * (0.34 - 0.017 * i as f32);
-                    let branch = |j: u32| {
-                        let j = j % 16;
-                        let (s, c) = (j as f32 * std::f32::consts::FRAC_PI_8 + i as f32).sin_cos();
-                        let length = if j.is_multiple_of(2) {
-                            0.82 + unit(t.form ^ j ^ i) * 0.31
-                        } else {
-                            0.68
-                        };
-                        centre + Vec3::new(c, 1. - length, -s) * spread * length
-                    };
-                    for j in 0..16 {
-                        batch.face(
-                            [branch(j), branch(j + 1), tip],
-                            tint * (0.69 + 0.055 * i as f32 + 0.23 * unit(j + t.form % 100)),
-                        );
-                    }
-                }
-            }
-            if t.form % 3 == 1 {
-                for j in 0..3 {
-                    let at =
-                        p + Vec3::new(unit(t.form ^ j) - 0.5, -0.32, unit(t.form ^ j ^ 32) - 0.5)
-                            * 1.7;
-                    batch.crown(
-                        at,
-                        0.56 + unit(t.form ^ j),
-                        1. + unit(t.form ^ j ^ 13),
-                        rgb(0x53602b),
-                        5,
-                        true,
-                    );
-                }
+            let u = 0.5 * (cell % 2) as f32 + 0.005;
+            let v = 0.5 * (cell / 2) as f32 + 0.005;
+            let color = tint * (0.73 + unit(tree.form) * 0.52);
+            let (s, c) = (unit(tree.form ^ 72) * std::f32::consts::TAU).sin_cos();
+            let spread = h * (0.315 + unit(tree.form ^ 52) * 0.085);
+            let base = tree.foot - Vec3::Y * h * 0.045;
+            for dir in [Vec3::new(c, 0., s), Vec3::new(-s, 0., c)] {
+                let edge = dir * spread;
+                let top = tree.foot + (Vec3::Y + dir.cross(Vec3::Y) * 0.105) * h;
+                batch.face([base - edge, base + edge, top + edge, top - edge], color);
+                uv.extend([[u, v + 0.489], [u + 0.49, v + 0.489], [u + 0.49, v], [u, v]]);
             }
         }
-        batch.finish()
+        batch
+            .finish()
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
     }
 }
 
@@ -242,19 +170,20 @@ pub(super) fn spawn(
     world: &Landscape,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
-    matte: &Handle<StandardMaterial>,
+    finishes: &Finishes,
 ) {
+    commands.insert_resource(canopy::Models::new(meshes, finishes));
     for (index, trees) in world
         .woods
         .iter()
         .enumerate()
         .filter(|(_, t)| !t.is_empty())
     {
-        let far = meshes.add(Batch::forest(trees, false));
+        let far = meshes.add(Batch::distant_forest(trees));
         commands.spawn((
             Name::new("Harz woodland"),
             Mesh3d(far.clone()),
-            MeshMaterial3d(matte.clone()),
+            MeshMaterial3d(finishes.woodland.clone()),
             ExposedSurface::Draining,
             Grove {
                 index,
@@ -268,32 +197,118 @@ pub(super) fn spawn(
 pub(in crate::training::m01) fn detail(
     site: Res<Blockout>,
     camera: Single<&Transform, With<crate::training::MapCamera>>,
-    mut groves: Query<(&mut Mesh3d, &mut Grove)>,
-    mut meshes: ResMut<Assets<Mesh>>,
+    mut groves: Query<(Entity, &mut Grove)>,
+    models: Option<Res<canopy::Models>>,
+    mut commands: Commands,
 ) {
     let Some(world) = &site.landscape else { return };
-    for (mut mesh, mut grove) in &mut groves {
+    let Some(models) = models else { return };
+    for (entity, mut grove) in &mut groves {
         let p = Vec3::new(
             (grove.index % ACROSS) as f32 + 0.5,
             0.,
             -((grove.index / ACROSS) as f32 + 0.5),
         ) * SECTOR;
-        // Hysteresis prevents constant remeshing along a sector boundary.
+        // Hysteresis prevents constant switching along a sector boundary.
         let distance =
             ((p - camera.translation).xz().abs() - Vec2::splat(SECTOR * 0.5)).max(Vec2::ZERO);
         let near = distance.length_squared()
             < if grove.detailed {
-                250. * 250.
+                165. * 165.
             } else {
-                190. * 190.
+                125. * 125.
             };
-        if near != grove.detailed {
-            mesh.0 = if near {
-                meshes.add(Batch::forest(&world.woods[grove.index], true))
+        if near == grove.detailed {
+            continue;
+        }
+        // Only nearby sectors own instances. The sector retains its far mesh
+        // and material while the children share a small library of models.
+        if near {
+            commands.entity(entity).remove::<Mesh3d>();
+            for tree in &world.woods[grove.index] {
+                models.spawn(tree, entity, &mut commands);
+            }
+        } else {
+            commands
+                .entity(entity)
+                .despawn_children()
+                .insert(Mesh3d(grove.far.clone()));
+        }
+        grove.detailed = near;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::{WORLD_TERRAIN, decode};
+    use super::*;
+
+    #[test]
+    fn camera_crossing_the_forest_margin_reuses_the_far_mesh_and_drops_near_instances() {
+        let (mut grid, _) = decode(WORLD_TERRAIN).unwrap();
+        let site = Blockout::world(&mut grid).unwrap();
+        let world = site.landscape.as_ref().unwrap();
+        let index = world
+            .woods
+            .iter()
+            .position(|trees| !trees.is_empty())
+            .unwrap();
+        let trees = &world.woods[index];
+        let mut meshes = Assets::<Mesh>::default();
+        let far = meshes.add(Batch::distant_forest(trees));
+        let models = canopy::Models::new(&mut meshes, &Finishes::default());
+        let instances = trees.len() * 2;
+        let edge = Vec3::new(
+            (index % ACROSS + 1) as f32,
+            0.,
+            -((index / ACROSS) as f32 + 0.5),
+        ) * SECTOR;
+        let mut app = App::new();
+        app.insert_resource(site)
+            .insert_resource(models)
+            .add_systems(Update, detail);
+        let camera = app
+            .world_mut()
+            .spawn((
+                crate::training::MapCamera,
+                Transform::from_translation(edge),
+            ))
+            .id();
+        let sector = app
+            .world_mut()
+            .spawn((
+                Mesh3d(far.clone()),
+                Grove {
+                    index,
+                    far: far.clone(),
+                    detailed: false,
+                },
+            ))
+            .id();
+        for (d, near) in [
+            (200., false),
+            (100., true),
+            (145., true),
+            (170., false),
+            (145., false),
+            (90., true),
+            (190., false),
+        ] {
+            app.world_mut()
+                .get_mut::<Transform>(camera)
+                .unwrap()
+                .translation = edge + Vec3::X * d;
+            app.update();
+            if near {
+                assert!(app.world().get::<Mesh3d>(sector).is_none());
+                assert_eq!(
+                    app.world().get::<Children>(sector).unwrap().len(),
+                    instances
+                );
             } else {
-                grove.far.clone()
-            };
-            grove.detailed = near;
+                assert_eq!(app.world().get::<Mesh3d>(sector).unwrap().0, far);
+                assert!(app.world().get::<Children>(sector).is_none());
+            }
         }
     }
 }
