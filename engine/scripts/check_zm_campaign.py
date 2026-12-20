@@ -66,6 +66,10 @@ def check(game, data, root):
     assert result["outcome"]["cash_delta_pfennigs"] == 0
     assert result["journal"] == [] and result["finances"]["postings"] == 0
     assert result["outcome"]["elapsed_minutes"] > 0
+    assert first["campaign"]["premises"] == {
+        "door_closed": False, "cabinet_open": False, "lights_off": False, "lamp_moved": False,
+    }
+    assert result["premises"]["cabinet_open"]
     archive = result["archive"]
     assert archive["history"]["briefing"] == {
         "speaker": 1, "recipients": [2], "minute": result["outcome"]["elapsed_minutes"],
@@ -81,6 +85,7 @@ def check(game, data, root):
     assert after["campaign"]["outcome"] == result["outcome"]
     assert after["campaign"]["items"] == result["items"]
     assert after["campaign"]["archive"] == archive
+    assert after["campaign"]["premises"] == result["premises"]
     again = run("continue")
     for field in ("mission", "campaign", "clock"):
         assert again[field] == after[field], field
@@ -158,7 +163,21 @@ def check(game, data, root):
     tamper(lambda p: p["archive"]["readings"].pop())
     tamper(lambda p: p["archive"]["readings"][0].update(reader=99))
     tamper(lambda p: p["archive"]["briefing"].update(minute=999))
-    print("CH01 settlement, choices, archive receipts, return visit and save protection passed")
+
+    # Load a snapshot with every fixture changed while the actors are clear of the door.
+    file = json.loads(saved)
+    payload = json.loads(file["payload"])
+    changed = {"door_closed": True, "cabinet_open": False, "lights_off": True, "lamp_moved": True}
+    payload["scene"]["premises"] = changed
+    file["payload"] = json.dumps(payload)
+    file["sha256"] = hashlib.sha256(file["payload"].encode()).hexdigest()
+    slot.write_bytes(json.dumps(file).encode())
+    assert run("continue")["campaign"]["premises"] == changed
+    blocked = run("continue", 15, "lease-desk")
+    assert blocked["last_context"]["result"].startswith("HQ door closed")
+    assert blocked["campaign"]["premises"] == changed
+    assert blocked["campaign"]["archive"]["history"] == payload["archive"]
+    print("CH01 settlement, choices, archive, HQ objects, return visit and save protection passed")
 
 
 if __name__ == "__main__":

@@ -32,6 +32,16 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
    help, 2 or Escape to speak later, or 3 to decline for this arrival.
    Acceptance makes the lamp accessible even if he steps away. Only
    fixing it counts as help. Refusal has no penalty.
+
+   Stop the selected character near the HQ entrance and press E to close
+   or open the door. Keep the doorway clear of other members. If an order
+   fails while the door is shut, move near the entrance, press E and give
+   the order again. At the lease desk after reading the document, E
+   switches the ceiling lights and L moves the reading lamp between two
+   positions. Inspecting the cabinet opens it. Press E there to slide the
+   panel closed or open. The stockroom inventory is available through HQ
+   regardless of the panel position.
+
 3. Tab opens HQ. The briefing table opens the debrief on success. Use
    1 for the debrief, 2 for personnel, 3 for supplies, 4 for finances or
    5 for the archive. The archive lists discovered records, where to
@@ -54,9 +64,11 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
 
 The default slot is `game/zero-mandate.json` under the OpenSC user data
 directory. Override it with `--campaign-file PATH`. Set `OPENSC_HOME`
-to a disposable directory for isolated playtests. Campaign format 6
+to a disposable directory for isolated playtests. Campaign format 7
 validates the journal, conversation, archive and contact history and
-migrates versions 1–5. Documents from older saves have no attributed
+migrates versions 1–6. The entrance, light switch, cabinet and lamp are
+saved for the next visit. Earlier saves start with the entrance open,
+cabinet shut and lighting controlled by the lease. Documents from older saves have no attributed
 readers until inspected again. Prior reports retain the settlement time.
 Loading closes an unanswered prompt. Older accepted requests have an
 unknown speaker.

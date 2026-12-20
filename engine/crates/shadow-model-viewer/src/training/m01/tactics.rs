@@ -444,6 +444,12 @@ pub(super) fn status(
     if let Some(site) = site.as_ref().filter(|site| site.has_chapter()) {
         text.push_str("\n\n");
         text.push_str(&squad.mission.journal(russian, site.revisit.is_some()));
+        if !squad.frozen()
+            && let Some(hint) = super::premises::hint(&squad, site, russian)
+        {
+            text.push('\n');
+            text.push_str(hint);
+        }
     }
     if let Some(notice) = slot.as_ref().and_then(|slot| slot.notice) {
         text.push('\n');

@@ -42,6 +42,7 @@ pub(crate) struct Squad {
     pub(crate) paused: bool,
     pub(super) view: super::View,
     pub(super) mission: Progress,
+    pub(super) premises: super::premises::Premises,
     pub(super) campaign: Option<super::campaign::Session>,
     pub(super) feedback: Option<(usize, Feedback)>,
 }
@@ -68,6 +69,7 @@ impl Squad {
             paused: false,
             view: super::View::Field,
             mission: Progress::default(),
+            premises: Default::default(),
             campaign: None,
             feedback: None,
         }
@@ -336,6 +338,15 @@ impl Squad {
                         self.campaign.as_mut(),
                     )
                 {
+                    if self.campaign.is_some()
+                        && site.objects[index].action == Action::Inventory
+                        && matches!(
+                            feedback,
+                            Feedback::Read(Action::Inventory) | Feedback::AlreadyRead
+                        )
+                    {
+                        self.premises.cabinet_open = true;
+                    }
                     if feedback == Feedback::OttoQuestion {
                         self.view = super::View::Dialogue {
                             member: actor,
@@ -381,7 +392,11 @@ impl Member {
             || site.blocks_step(actor.position, object.approach, actor.body_height(), grid)
         {
             self.interaction = None;
-            return Some(Feedback::Unreachable);
+            return Some(if site.separated(actor.position, object.approach) {
+                Feedback::DoorClosed
+            } else {
+                Feedback::Unreachable
+            });
         }
         let feedback = if object.action == Action::Cover {
             if actor.changing_posture()

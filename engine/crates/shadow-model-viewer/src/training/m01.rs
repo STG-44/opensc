@@ -19,6 +19,7 @@ mod interaction;
 mod landscape;
 mod menu;
 mod mission;
+mod premises;
 mod save;
 mod squad;
 mod tactics;
@@ -315,7 +316,7 @@ fn prepare(
 }
 
 pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(), Box<dyn Error>> {
-    let (scene, spawn, site) = prepare(config)?;
+    let (scene, spawn, mut site) = prepare(config)?;
     if let Some(output) = &config.scene_json {
         std::fs::write(output, serde_json::to_string_pretty(&scene.report)? + "\n")?;
         return Ok(());
@@ -423,6 +424,10 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
     } else {
         None
     };
+    if let Some(site) = &mut site {
+        site.door_closed = squad.premises.door_closed;
+    }
+    let chapter = site.as_ref().filter(|site| site.has_chapter());
     let mut options = config.environment.clone();
     if let Some(state) = saved_weather {
         state.set_options(&mut options);
@@ -542,6 +547,7 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
         });
         if let Some(session) = &squad.campaign {
             report["campaign"] = session.report(&squad.mission);
+            report["campaign"]["premises"] = serde_json::json!(squad.premises);
             report["campaign"]["commander"] =
                 serde_json::json!(squad.members[squad.commander].character);
             report["campaign"]["selected"] = serde_json::json!(
@@ -625,19 +631,27 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             .add_systems(Update, menu::refresh.after(save::shortcuts));
     }
     if config.campaign {
-        app.add_systems(Startup, (hq::spawn, dialogue::spawn).after(setup))
-            .add_systems(Update, crate::ui_controls::sync.before(tactics::input))
-            .add_systems(
-                Update,
-                (hq::dossier_input, dialogue::input)
-                    .chain()
-                    .after(tactics::input)
-                    .before(save::shortcuts),
-            )
-            .add_systems(
-                Update,
-                (hq::refresh, hq::stock_display, dialogue::refresh).after(squad::tick),
-            );
+        app.add_systems(
+            Startup,
+            (hq::spawn, dialogue::spawn, premises::spawn).after(setup),
+        )
+        .add_systems(
+            Update,
+            premises::input.after(save::shortcuts).before(squad::tick),
+        )
+        .add_systems(Update, premises::display.after(squad::tick))
+        .add_systems(Update, crate::ui_controls::sync.before(tactics::input))
+        .add_systems(
+            Update,
+            (hq::dossier_input, dialogue::input)
+                .chain()
+                .after(tactics::input)
+                .before(save::shortcuts),
+        )
+        .add_systems(
+            Update,
+            (hq::refresh, hq::stock_display, dialogue::refresh).after(squad::tick),
+        );
     }
     if let Some(state) = saved_weather {
         app.insert_resource(save::StartupWeather(state))
@@ -752,6 +766,16 @@ fn prepare_member(
 }
 
 pub(super) fn prepare_order(actor: &mut player::Player, grid: &TerrainGrid, site: &Blockout) {
+    if actor
+        .destination
+        .is_some_and(|goal| site.separated(actor.position, goal))
+    {
+        actor.route.clear();
+        actor.route.failed = true;
+        actor.destination = None;
+        actor.playback.select(&actor.clips, actor.idle_clip());
+        return;
+    }
     let height = actor.body_height() * [1.0, 0.65, 0.25][actor.posture.index()];
     crate::navigation::prepare(
         actor,

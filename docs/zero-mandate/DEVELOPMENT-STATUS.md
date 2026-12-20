@@ -337,9 +337,27 @@ routes, five older checkpoints and unchanged training JSON. Inspected the
 Russian 1280 × 720 archive and shortened the tabs to fit on one line.
 CI skipped at the owner's request.
 
+## 2026-12-20 — ZM-014 on main — Persist interactive HQ fittings and respect closed entrances
+
+Added the ordinary interaction fixture for M01. Door panels, movement,
+route checks and picking use the same passage state. The door cannot close
+on either member. A closed entrance rejects orders across the threshold
+before pathfinding. The desk controls ceiling lights and a movable lamp.
+Reading the inventory opens a sliding cabinet. Original furniture and floor
+details share the landscape mesh builder. Campaign format 7 migrates six
+earlier versions. The lamp has two positions. The isolated environment
+damage fixture and animated transitions remain open. CH01 stays peaceful.
+
+macOS Intel passed workspace formatting, 825 locked tests, strict all-target
+Clippy, the locked shadow-game build, separate-process CH01 including closed
+entry after reload, both legacy routes, five older checkpoints and identical
+training JSON. Inspected the Russian 1280 × 720 interior after reload.
+All 13 historical profiles passed development screening only. CI skipped
+at the owner's request.
+
 ## Current next task
 
-ZM-014. Persist ordinary entrance, lighting, cabinet and movable lamp interactions inside M01.
+ZM-011. Share an adaptive squad roster across the field and inventory views.
 
 ## Checks and blockers at the original design handoff
 

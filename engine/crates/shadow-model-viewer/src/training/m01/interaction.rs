@@ -75,6 +75,7 @@ pub(super) enum Feedback {
     LampAlreadyFixed,
     LampDark,
     AskOtto,
+    DoorClosed,
     Unreachable,
 }
 
@@ -142,6 +143,8 @@ impl Feedback {
             (Self::AskOtto, false) => "Speak to Otto first.",
             (Self::Read(_), true) => "Действие выполнено.",
             (Self::Read(_), false) => "Action complete.",
+            (Self::DoorClosed, true) => "Дверь штаба закрыта. Подойдите к входу и нажмите E.",
+            (Self::DoorClosed, false) => "HQ door closed. Move to the entrance and press E.",
             (Self::Unreachable, true) => "Нет подхода к объекту.",
             (Self::Unreachable, false) => "No path to the object.",
         }
@@ -274,8 +277,17 @@ pub(super) fn spawn_objects(
     objects: &[Object],
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
+    campaign: bool,
 ) {
     for object in objects {
+        if campaign
+            && matches!(
+                object.action,
+                Action::Inventory | Action::Lease | Action::Report | Action::Manifest
+            )
+        {
+            continue;
+        }
         let mut part = |name: String, centre, size, color| {
             commands.spawn((
                 Name::new(name),
@@ -673,7 +685,13 @@ mod tests {
                  site: Res<Blockout>,
                  mut meshes: ResMut<Assets<Mesh>>,
                  mut materials: ResMut<Assets<StandardMaterial>>| {
-                    spawn_objects(&mut commands, &site.objects, &mut meshes, &mut materials);
+                    spawn_objects(
+                        &mut commands,
+                        &site.objects,
+                        &mut meshes,
+                        &mut materials,
+                        false,
+                    );
                 },
             )
             .add_systems(Update, lamp_light);

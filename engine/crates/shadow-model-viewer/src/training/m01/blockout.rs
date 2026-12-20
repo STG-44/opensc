@@ -60,6 +60,8 @@ pub(crate) struct Blockout {
     road: Vec<Vec2>,
     walls: Vec<Wall>,
     triangles: Vec<[Vec3; 3]>,
+    pub(super) door_closed: bool,
+    door_faces: [[Vec3; 3]; 12],
 }
 
 pub(super) const WALL_DEPTH: f32 = 0.28;
@@ -276,6 +278,11 @@ impl Blockout {
             road,
             walls,
             triangles,
+            door_closed: false,
+            door_faces: interaction::box_triangles(
+                floor + Vec3::new(hx, DOOR_HEIGHT * 0.5, 0.),
+                Vec3::new(0.07, DOOR_HEIGHT, door_width),
+            ),
         };
         if layout.objects.len() > 16 {
             return Err("too many M01 contextual objects".into());
@@ -367,10 +374,29 @@ impl Blockout {
         self.chapter.is_some()
     }
 
-    pub(super) fn occluded(&self, ray: Ray3d, distance: f32, roof_visible: bool) -> bool {
+    // The playtest HQ has one entrance. Avoid a map-wide search across
+    // a sealed doorway, including when a follower is on the other side.
+    pub(super) fn separated(&self, a: Vec3, b: Vec3) -> bool {
+        let indoors = |p: Vec3| (p - self.centre).xz().abs().cmplt(self.size * 0.5).all();
+        self.door_closed && indoors(a) != indoors(b)
+    }
+
+    pub(super) fn door_bounds(&self) -> (Vec3, Vec3) {
+        (
+            self.centre + Vec3::new(self.size.x * 0.5, DOOR_HEIGHT * 0.5, 0.),
+            Vec3::new(0.07, DOOR_HEIGHT, self.door_width),
+        )
+    }
+
+    fn geometry(&self, closed: bool) -> impl Iterator<Item = [Vec3; 3]> {
         self.triangles
             .iter()
+            .chain(self.door_faces.iter().take(if closed { 12 } else { 0 }))
             .copied()
+    }
+
+    pub(super) fn occluded(&self, ray: Ray3d, distance: f32, roof_visible: bool) -> bool {
+        self.geometry(self.door_closed)
             .chain(
                 roof_visible
                     .then(|| self.roof_triangles())
@@ -402,12 +428,16 @@ impl Blockout {
     }
 
     pub(crate) fn free(&self, point: Vec3, height: f32) -> bool {
+        self.free_with_door(point, height, self.door_closed)
+    }
+
+    pub(super) fn free_with_door(&self, point: Vec3, height: f32, closed: bool) -> bool {
         point.y > self.water
             && self
                 .landscape
                 .as_ref()
                 .is_none_or(|world| !world.blocked(point, point))
-            && !obstacles::occupied(point, height, self.triangles.iter().copied())
+            && !obstacles::occupied(point, height, self.geometry(closed))
     }
 
     pub(crate) fn blocks_step(
@@ -420,7 +450,7 @@ impl Blockout {
         self.landscape
             .as_ref()
             .is_some_and(|world| world.blocked(from, to))
-            || obstacles::sweep(from, to, height, self.triangles.iter().copied()).is_some()
+            || obstacles::sweep(from, to, height, self.geometry(self.door_closed)).is_some()
             || self.last_dry(from, to, grid).is_some()
     }
 
@@ -428,7 +458,7 @@ impl Blockout {
         if previous == actor.position {
             return;
         }
-        obstacles::guard(actor, previous, grid, self.triangles.iter().copied());
+        obstacles::guard(actor, previous, grid, self.geometry(self.door_closed));
         let stopped = if self
             .landscape
             .as_ref()
@@ -559,6 +589,7 @@ const HEADQUARTERS_LIGHT_INTENSITY: f32 = 18_000.;
 pub(super) fn spawn(
     mut commands: Commands,
     site: Res<Blockout>,
+    squad: Res<super::Squad>,
     preview: Res<Preview>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -646,7 +677,13 @@ pub(super) fn spawn(
             ),
         ));
     }
-    interaction::spawn_objects(&mut commands, &site.objects, &mut meshes, &mut materials);
+    interaction::spawn_objects(
+        &mut commands,
+        &site.objects,
+        &mut meshes,
+        &mut materials,
+        squad.campaign.is_some(),
+    );
     if site.has_chapter() {
         let door = site.centre + Vec3::new(site.size.x / 2. + 0.32, 2.45, 0.);
         let approach = ground(grid, site.arrival).expect("validated arrival point");
@@ -688,10 +725,11 @@ pub(super) fn spawn(
                 Transform::from_translation(position),
             ));
         }
-        if let Some(lease) = site
-            .objects
-            .iter()
-            .find(|object| object.action == interaction::Action::Lease)
+        if squad.campaign.is_none()
+            && let Some(lease) = site
+                .objects
+                .iter()
+                .find(|object| object.action == interaction::Action::Lease)
         {
             commands.spawn((
                 Name::new("Lease desk lamp"),
@@ -734,7 +772,7 @@ pub(super) fn headquarters_lights(
         .mission
         .documents
         .contains(&interaction::Action::Lease);
-    let intensity = if leased {
+    let intensity = if leased && !squad.premises.lights_off {
         HEADQUARTERS_LIGHT_INTENSITY
     } else {
         0.

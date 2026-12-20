@@ -81,6 +81,15 @@
       "accessed_on": "2026-12-20",
       "evidence_scope": "Original procedural innkeeper, hand lantern and roadside notice for the playtest. No period claim.",
       "rights": "Generated locally from project code. No external textures."
+    },
+    {
+      "id": "FURNITURE",
+      "locator": "engine/crates/shadow-model-viewer/src/training/m01/premises.rs",
+      "title": "M01 rented HQ fittings",
+      "organization": "ZAIKIN Interactive",
+      "accessed_on": "2026-12-20",
+      "evidence_scope": "Procedural sliding entrance, steel cabinet and desk light for playtesting. No claim of typical local furnishings.",
+      "rights": "Generated locally from project code. No external textures."
     }
   ],
   "profiles": [
@@ -183,12 +192,13 @@
       "scenario": "CH01",
       "references": [
         "CANON",
-        "SCENE"
+        "SCENE",
+        "FURNITURE"
       ],
       "authenticity_status": "pending",
       "license_status": "pending",
       "naming_clearance": "pending",
-      "notes": "Review rental furniture, lighting, fittings and desk props."
+      "notes": "Review rental furniture, sliding entrance hardware, cabinet, ceiling and desk lighting."
     },
     {
       "asset_id": "m01-records",

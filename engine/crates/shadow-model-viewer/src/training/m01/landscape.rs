@@ -123,7 +123,7 @@ fn hash(mut seed: u32) -> u32 {
     seed = seed.wrapping_mul(0x846ca68b);
     seed ^ (seed >> 16)
 }
-fn unit(seed: u32) -> f32 {
+pub(super) fn unit(seed: u32) -> f32 {
     (hash(seed) >> 8) as f32 / 16_777_216.
 }
 
@@ -365,14 +365,14 @@ pub(super) fn terrain_tiles(grid: &TerrainGrid) -> Vec<Mesh> {
 }
 
 #[derive(Default)]
-struct Batch {
+pub(super) struct Batch {
     positions: Vec<[f32; 3]>,
     colors: Vec<[f32; 4]>,
     normals: Vec<[f32; 3]>,
     indices: Vec<u32>,
 }
 
-fn rgb(value: u32) -> Vec3 {
+pub(super) fn rgb(value: u32) -> Vec3 {
     let c = Vec3::new(
         (value >> 16) as f32,
         ((value >> 8) & 255) as f32,
@@ -382,7 +382,7 @@ fn rgb(value: u32) -> Vec3 {
 }
 
 impl Batch {
-    fn face<const N: usize>(&mut self, vertices: [Vec3; N], color: Vec3) {
+    pub(super) fn face<const N: usize>(&mut self, vertices: [Vec3; N], color: Vec3) {
         let n = (vertices[1] - vertices[0])
             .cross(vertices[2] - vertices[0])
             .normalize_or(Vec3::Y);
@@ -394,7 +394,7 @@ impl Batch {
             self.indices.extend([start, start + i - 1, start + i]);
         }
     }
-    fn solid(&mut self, centre: Vec3, size: Vec3, color: Vec3) {
+    pub(super) fn solid(&mut self, centre: Vec3, size: Vec3, color: Vec3) {
         let [x, y, z] = [
             Vec3::X * size.x * 0.5,
             Vec3::Y * size.y * 0.5,
@@ -408,7 +408,7 @@ impl Batch {
             }
         }
     }
-    fn finish(self) -> Mesh {
+    pub(super) fn finish(self) -> Mesh {
         Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,

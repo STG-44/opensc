@@ -69,6 +69,8 @@ pub(super) struct Checkpoint {
     #[serde(default)]
     full_map: bool,
     mission: Progress,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    premises: Option<super::premises::Premises>,
     members: Vec<MemberState>,
     commander: usize,
     selection: Selection,
@@ -128,6 +130,7 @@ impl Checkpoint {
             version: VERSION,
             full_map: site.landscape.is_some(),
             mission: squad.mission.clone(),
+            premises: squad.campaign.as_ref().map(|_| squad.premises),
             members: squad
                 .members
                 .iter()
@@ -282,6 +285,7 @@ impl Checkpoint {
         squad.following = self.following;
         squad.trail = self.trail.iter().copied().map(Vec3::from_array).collect();
         squad.mission = self.mission.clone();
+        squad.premises = self.premises.unwrap_or_default();
         squad.paused = self.paused;
         squad.feedback = None;
         *orbit = Orbit {
@@ -334,6 +338,8 @@ impl Checkpoint {
             || !(0.08..=1.5).contains(&self.camera.pitch)
             || !(0.1..=max_distance.max(10_000.)).contains(&self.camera.distance)
             || !self.mission.is_valid()
+            || self.premises.is_some() != squad.campaign.is_some()
+            || self.premises.is_some_and(|p| !p.valid(&self.mission))
             || self.mission.revisiting() && site.revisit.is_none()
             || !self.weather.is_valid()
         {
@@ -352,7 +358,11 @@ impl Checkpoint {
                 if saved.name != member.actor.name
                     || !saved.heading.is_finite()
                     || !(0. ..=0.5).contains(&(saved.position[1] - ground).abs())
-                    || !site.free(position, height)
+                    || !site.free_with_door(
+                        position,
+                        height,
+                        self.premises.is_some_and(|p| p.door_closed),
+                    )
                     || saved.queued.len() > 16
                     || !saved.queued.iter().copied().all(in_map)
                     || saved.destination.is_some_and(|point| !in_map(point))

@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use shadow_model_viewer::campaign::{CampaignId, CampaignState, DeploymentId};
 
 const FORMAT: &str = "zero-mandate-campaign";
-const VERSION: u32 = 6;
+const VERSION: u32 = 7;
 const LIMIT: u64 = 1 << 20;
 
 #[derive(Deserialize, Serialize)]
@@ -67,6 +67,7 @@ impl Payload {
             || scene.version != super::VERSION
             || !scene.full_map
             || !scene.mission.is_valid()
+            || scene.premises.is_none_or(|p| !p.valid(&scene.mission))
             || !district.valid(&scene.mission)
             || !archive.valid(
                 &scene.mission,
@@ -148,6 +149,12 @@ impl Envelope {
                 &data.scene.mission,
                 data.state.elapsed_minutes(),
             ));
+        }
+        if file.version < 7 {
+            if data.scene.premises.is_some() {
+                return Err("unexpected premises in older campaign".into());
+            }
+            data.scene.premises = Some(Default::default());
         }
         data.check()
     }
@@ -339,6 +346,12 @@ mod tests {
         );
         assert_eq!(fs::read(&path).unwrap(), invalid);
         let mut old = decode();
+        old.scene.premises = None;
+        let mut v6 = Envelope::encode(&old).unwrap();
+        v6.version = 6;
+        atomic_write(&path, &v6).unwrap();
+        load(&path, &mut squad, &mut orbit, &site, &grid).unwrap();
+        assert_eq!(squad.campaign.as_ref().unwrap().state, original);
         old.archive = None;
         let mut v5 = Envelope::encode(&old).unwrap();
         v5.version = 5;
