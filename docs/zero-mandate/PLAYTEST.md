@@ -24,7 +24,11 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
 2. Click to move or inspect. R toggles the roof. Read the lease at the
    desk, register property at the cabinet, compare the archive records
    and report at the briefing table. Helping Otto with his lamp before
-   leaving is optional.
+   leaving is optional. His roadside hours in this playtest are
+   05:15–06:30, 08:00–11:00 and 16:00–18:00 on the HUD clock. Heavy
+   precipitation or thunder can interrupt them. Click the notice in his
+   absence. Reading it leaves the repair locked. Once he has asked for
+   help, the lamp remains accessible even if he steps away.
 3. Tab opens HQ. The briefing table opens the debrief on success. Use
    1 for the debrief, 2 for personnel, 3 for supplies or 4 for finances.
    Finance shows posted cash, obligations and amounts due. The opening
@@ -43,8 +47,10 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
 
 The default slot is `game/zero-mandate.json` under the OpenSC user data
 directory. Override it with `--campaign-file PATH`. Set `OPENSC_HOME`
-to a disposable directory for isolated playtests. Campaign format 3 validates the old journal and migrates both previous
-formats, preserving assignments and restoring the two cabinet items. A corrupt
+to a disposable directory for isolated playtests. Campaign format 4
+validates the journal and contact history and migrates versions 1–3.
+Older saves retain their assignments and any recorded lamp repair or room
+offer. The roadside contact follows the saved time and weather. A corrupt
 save or unknown version is rejected. Keep backups of development saves.
 
 ## Diagnostics

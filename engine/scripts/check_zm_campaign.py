@@ -15,7 +15,7 @@ def check(game, data, root):
     env = dict(os.environ, OPENSC_HOME=str(root / "profile"))
     env.pop("SHADOW_GAME_DIR", None)
 
-    def run(mode, seconds=0, inspect=None, *, revisit=False, failure=None, output=report):
+    def run(mode, seconds=0, inspect=None, *, revisit=False, failure=None, output=report, extra=()):
         args = [game, "--campaign", mode, "--campaign-file", slot,
                 "--player-json", output, "--player-seconds", str(seconds)]
         if data:
@@ -24,6 +24,7 @@ def check(game, data, root):
             args.extend(["--m01-inspect", inspect])
         if revisit:
             args.extend(["--m01-revisit", "on"])
+        args.extend(extra)
         report.unlink(missing_ok=True)
         proc = subprocess.run(args, cwd=root, env=env, capture_output=True,
                               encoding="utf-8", timeout=120)
@@ -42,6 +43,9 @@ def check(game, data, root):
     key = first["campaign"]["id"]
     assert first["campaign"]["settlements"] == 0
     assert first["mission"]["side_objectives"][0]["status"] == "completed"
+    contact = first["campaign"]["district"]
+    assert contact["contact"] == "NPC_OTTO" and contact["encounters"] == ["arrival"]
+    assert contact["remembered_help"] == "CH01.side.01"
     before = slot.read_bytes()
     run("continue", revisit=True, failure="completed arrival")
     run("continue", output=slot, failure="separate files")
@@ -58,6 +62,7 @@ def check(game, data, root):
     assert mid["last_context"]["result"] == "The team already received the report."
     after = run("continue", 45, "otto,briefing-table", revisit=True)
     assert after["mission"]["dry_room_offered"]
+    assert after["campaign"]["district"]["encounters"] == ["arrival", "return"]
     assert after["campaign"]["outcome"] == result["outcome"]
     assert after["campaign"]["items"] == result["items"]
     again = run("continue")
@@ -86,7 +91,24 @@ def check(game, data, root):
     reject(json.dumps(file).encode(), "inconsistent CH01")
     run("new", failure="cannot replace")
     assert slot.read_bytes() == json.dumps(file).encode()
-    print("CH01 settlement, return visit, reload and save protection passed")
+
+    slot.unlink()
+    night = run("new", 110, "otto,otto,lease-desk,inventory-cabinet,archive-box,briefing-table",
+                extra=("--time-of-day", "23", "--weather", "clear"))
+    assert night["campaign"]["settlements"] == 1
+    district = night["campaign"]["district"]
+    assert district["location"] == "home" and district["encounters"] == ["arrival_notice"]
+    assert district["remembered_help"] is None
+    assert run("continue")["campaign"]["district"] == district
+    visit = run("continue", 40, "otto,otto", revisit=True)["campaign"]["district"]
+    assert visit["location"] == "otto" and not visit["room_offered"]
+    assert visit["encounters"] == ["return", "arrival_notice"]
+    rain = run("new", 30, "otto,otto-lamp", extra=("--time-of-day", "8", "--weather", "downpour"))
+    contact = rain["campaign"]["district"]
+    assert contact["activity"] == "sheltering" and contact["encounters"] == ["arrival_notice"]
+    assert rain["mission"]["side_objectives"][0]["status"] == "locked"
+    assert run("continue")["campaign"]["district"] == contact
+    print("CH01 settlement, contact availability, return visit, reload and save protection passed")
 
 
 if __name__ == "__main__":

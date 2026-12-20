@@ -72,6 +72,15 @@
       "accessed_on": "2026-12-19",
       "evidence_scope": "Interface font provenance. Not a reference for period signage.",
       "rights": "Retain notice. Packaging review pending."
+    },
+    {
+      "id": "ROADSIDE",
+      "locator": "engine/crates/shadow-model-viewer/src/training/m01/interaction.rs",
+      "title": "M01 roadside contact and props",
+      "organization": "ZAIKIN Interactive",
+      "accessed_on": "2026-12-20",
+      "evidence_scope": "Original procedural innkeeper, hand lantern and roadside notice for the playtest. No period claim.",
+      "rights": "Generated locally from project code. No external textures."
     }
   ],
   "profiles": [
@@ -270,6 +279,42 @@
       "license_status": "pending",
       "naming_clearance": "pending",
       "notes": "Non-diegetic menu. Verify font notices and title clearance."
+    },
+    {
+      "asset_id": "NPC_OTTO",
+      "variant_id": "work_coat",
+      "content_kind": "person",
+      "display_name_key": "NPC_OTTO.work_coat",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "CANON",
+        "ROADSIDE"
+      ],
+      "authenticity_status": "fictional",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Review work coat, cap and hand lantern before release."
+    },
+    {
+      "asset_id": "m01-notice",
+      "variant_id": "roadside",
+      "content_kind": "street",
+      "display_name_key": "m01-notice.roadside",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "CANON",
+        "ROADSIDE"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Review proportions, timber and pinned note. Placeholder strokes carry no printed text."
     }
   ]
 }

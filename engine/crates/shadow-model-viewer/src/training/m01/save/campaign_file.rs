@@ -1,12 +1,13 @@
 //! The scene and its journal are a single atomic unit. Never fall back to a
 //! Legacy checkpoint or silently start over on a failed campaign load.
 use super::super::campaign::{Session, arrival_party};
+use super::super::district::District;
 use super::*;
 use sha2::{Digest, Sha256};
 use shadow_model_viewer::campaign::{CampaignId, CampaignState, DeploymentId};
 
 const FORMAT: &str = "zero-mandate-campaign";
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 const LIMIT: u64 = 1 << 20;
 
 #[derive(Deserialize, Serialize)]
@@ -43,16 +44,25 @@ struct Payload {
     link: Link,
     state: CampaignState,
     scene: Checkpoint,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    district: Option<District>,
 }
 
 impl Payload {
     fn check(self) -> SaveResult<(Session, Checkpoint)> {
-        let Self { link, state, scene } = self;
+        let Self {
+            link,
+            state,
+            scene,
+            district,
+        } = self;
+        let district = district.ok_or("missing district state")?;
         if link != Link::from(&state)
             || scene.format != super::FORMAT
             || scene.version != super::VERSION
             || !scene.full_map
             || !scene.mission.is_valid()
+            || !district.valid(&scene.mission)
             || scene.members.len() != arrival_party().len()
             || scene.party.as_ref().is_none_or(|ids| {
                 ids.len() != scene.members.len()
@@ -61,7 +71,8 @@ impl Payload {
         {
             return Err("inconsistent CH01 campaign checkpoint".into());
         }
-        let session = Session::restore(state, &scene.mission, scene.members.len())?;
+        let mut session = Session::restore(state, &scene.mission, scene.members.len())?;
+        session.district = district;
         Ok((session, scene))
     }
 }
@@ -106,6 +117,12 @@ impl Envelope {
             data.state =
                 Session::upgrade_stock(data.state, &data.scene.mission, data.scene.members.len())?;
         }
+        if file.version < 4 {
+            if data.district.is_some() {
+                return Err("unexpected district in older campaign".into());
+            }
+            data.district = Some(District::migrate(&data.scene.mission));
+        }
         data.check()
     }
 }
@@ -114,6 +131,7 @@ pub(super) fn store(path: &Path, scene: Checkpoint, session: &Session) -> SaveRe
     let data = Payload {
         link: Link::from(&session.state),
         state: session.state.clone(),
+        district: Some(session.district.clone()),
         scene,
     };
     let file = Envelope::encode(&data)?;
@@ -254,7 +272,7 @@ mod tests {
         orbit.distance += 3.;
         let distance = orbit.distance;
         let current = squad.campaign.as_ref().unwrap().state.clone();
-        for i in 0..8 {
+        for i in 0..10 {
             let mut payload = decode();
             match i {
                 0 => payload.link.revision += 1,
@@ -267,6 +285,10 @@ mod tests {
                 3 => payload.scene.members[0].name.push('!'),
                 6 => payload.scene.party.as_mut().unwrap()[1] = arrival_party()[0],
                 7 => payload.scene.party.as_mut().unwrap()[1] = CharacterId::new(99).unwrap(),
+                8 => payload.district = None,
+                9 => {
+                    payload.district.as_mut().unwrap().approach(false);
+                }
                 _ => {}
             }
             let mut file = Envelope::encode(&payload).unwrap();
@@ -290,6 +312,12 @@ mod tests {
         );
         assert_eq!(fs::read(&path).unwrap(), invalid);
         let mut old = decode();
+        old.district = None;
+        let mut v3 = Envelope::encode(&old).unwrap();
+        v3.version = 3;
+        atomic_write(&path, &v3).unwrap();
+        load(&path, &mut squad, &mut orbit, &site, &grid).unwrap();
+        assert_eq!(squad.campaign.as_ref().unwrap().state, original);
         // Versions 1 and 2 predate the cabinet inventory.
         let mut journal = serde_json::to_value(&old.state).unwrap();
         journal["initial_company"]["items"] = serde_json::json!([]);

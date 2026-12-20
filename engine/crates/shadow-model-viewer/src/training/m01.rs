@@ -10,6 +10,7 @@ use std::{collections::HashSet, fs::File, io::Read};
 
 mod blockout;
 mod campaign;
+mod district;
 mod hq;
 pub(super) use hq::View;
 mod interaction;
@@ -479,6 +480,7 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             }
             if let (Some(session), Some(w)) = (&mut squad.campaign, &weather) {
                 session.mission_minutes = w.mission_minutes();
+                session.district.sync(w);
             }
             squad.step(&scene.grid, site.as_ref(), None, 1.0 / 60.0);
             if let Some(weather) = weather.as_mut()
@@ -489,6 +491,9 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             for (trace, actor) in traces.iter_mut().zip(squad.actors()) {
                 trace.push(actor.position.to_array());
             }
+        }
+        if let (Some(session), Some(w)) = (&mut squad.campaign, &weather) {
+            session.district.sync(w);
         }
         if let (Some(path), Some(site), Some(weather)) = (
             config.m01_save.as_ref().or(config.campaign_file.as_ref()),
@@ -647,6 +652,7 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
                     blockout::cutaway,
                     blockout::headquarters_lights,
                     interaction::lamp_light,
+                    interaction::roadside,
                     tactics::briefing,
                     landscape::woodland::detail.after(CameraUpdate),
                     landscape::water::ripples,

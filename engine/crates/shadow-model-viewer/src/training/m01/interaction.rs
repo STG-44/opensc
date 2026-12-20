@@ -63,6 +63,8 @@ pub(super) enum Feedback {
     ReportRejected,
     InCover,
     OttoRequest,
+    OttoAway,
+    OttoSheltering,
     OttoThanks,
     OttoShelter,
     OttoGreeting,
@@ -104,6 +106,13 @@ impl Feedback {
             (Self::AlreadyReported, false) => "The team already received the report.",
             (Self::InCover, true) => "Боец укрылся за ящиком.",
             (Self::InCover, false) => "The soldier took cover behind the crate.",
+            (Self::OttoAway, ru) => super::district::notice(ru),
+            (Self::OttoSheltering, true) => {
+                "Отто укрылся от непогоды. Загляните, когда прояснится."
+            }
+            (Self::OttoSheltering, false) => {
+                "Otto has taken shelter. Try again when the weather clears."
+            }
             (Self::OttoRequest, true) => "Отто просит починить лампу у дороги.",
             (Self::OttoRequest, false) => "Otto asks you to fix the roadside lamp.",
             (Self::OttoThanks, true) => "Отто благодарит за помощь с лампой.",
@@ -307,6 +316,31 @@ pub(super) fn spawn_objects(
     }
 }
 
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Roadside {
+    Innkeeper,
+    Notice,
+}
+
+pub(super) fn roadside(squad: Res<super::Squad>, mut parts: Query<(&Roadside, &mut Visibility)>) {
+    let active = if squad
+        .campaign
+        .as_ref()
+        .is_none_or(|c| c.district.activity == super::district::Activity::Roadside)
+    {
+        Roadside::Innkeeper
+    } else {
+        Roadside::Notice
+    };
+    for (part, mut visibility) in &mut parts {
+        visibility.set_if_neq(if *part == active {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
 // A local stand-in for the innkeeper. Keep the model and its picking box
 // aligned even when the approach is moved to another side of the path.
 fn spawn_otto(
@@ -322,12 +356,49 @@ fn spawn_otto(
     let coat = materials.add(Color::srgb(0.51, 0.34, 0.15));
     let leather = materials.add(Color::srgb(0.15, 0.10, 0.07));
     let skin = materials.add(Color::srgb(0.72, 0.53, 0.39));
+    // Both representations share the same footprint, approach and picking box.
+    let board = commands
+        .spawn((
+            Name::new("Roadside notice"),
+            Roadside::Notice,
+            Visibility::Hidden,
+            Transform::from_translation(foot).with_rotation(turn),
+        ))
+        .id();
+    let paper = materials.add(Color::srgb(0.96, 0.9, 0.74));
+    let cube = meshes.add(Cuboid::new(1., 1., 1.));
+    for (position, size, material) in [
+        ([0., 0.77, -0.06], [0.1, 1.54, 0.1], &leather),
+        ([0., 1.32, 0.03], [0.54, 0.62, 0.08], &coat),
+        ([0., 1.66, 0.02], [0.62, 0.06, 0.24], &leather),
+        ([0., 1.32, 0.077], [0.35, 0.46, 0.012], &paper),
+        ([0., 1.515, 0.09], [0.025, 0.025, 0.015], &leather),
+        ([0., 1.41, 0.086], [0.21, 0.02, 0.006], &cloth),
+        ([0., 1.34, 0.086], [0.25, 0.012, 0.006], &cloth),
+        ([0., 1.28, 0.086], [0.25, 0.012, 0.006], &cloth),
+        ([-0.05, 1.22, 0.086], [0.15, 0.012, 0.006], &cloth),
+    ] {
+        commands.spawn((
+            ChildOf(board),
+            Mesh3d(cube.clone()),
+            MeshMaterial3d(material.clone()),
+            Transform::from_translation(position.into()).with_scale(size.into()),
+        ));
+    }
+    let otto = commands
+        .spawn((
+            Roadside::Innkeeper,
+            Transform::default(),
+            Visibility::Inherited,
+        ))
+        .id();
     let rounded = meshes.add(Sphere::new(0.5).mesh().uv(12, 8));
     let limb = meshes.add(Capsule3d::new(0.5, 1.).mesh().latitudes(8).longitudes(12));
     let mut part =
         |mesh: &Handle<Mesh>, material: &Handle<StandardMaterial>, x, y, z, size: Vec3| {
             commands.spawn((
                 Name::new("Otto"),
+                ChildOf(otto),
                 Mesh3d(mesh.clone()),
                 MeshMaterial3d(material.clone()),
                 Transform {
@@ -393,6 +464,7 @@ fn spawn_otto(
     let lantern = hand + turn * Vec3::new(0.03, -0.15, 0.06);
     commands.spawn((
         Name::new("Otto's hand lantern"),
+        ChildOf(otto),
         Mesh3d(meshes.add(Cylinder::new(0.068, 0.16))),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::srgb(0.95, 0.72, 0.35),
@@ -410,6 +482,7 @@ fn spawn_otto(
     for dy in [-0.09, 0.09] {
         commands.spawn((
             Name::new("Lantern rim"),
+            ChildOf(otto),
             Mesh3d(meshes.add(Cylinder::new(0.085, 0.03))),
             MeshMaterial3d(leather.clone()),
             Transform::from_translation(lantern + Vec3::Y * dy),
@@ -524,6 +597,55 @@ mod tests {
         );
         assert_eq!(site.pick_object(&grid, ray, true, false), None);
         assert_eq!(site.pick_object(&grid, ray, true, true), Some(index));
+    }
+
+    #[test]
+    fn notice_replaces_only_the_campaign_contact_when_unavailable() {
+        use super::super::{campaign::Session, district::Activity};
+        let mut app = App::new();
+        app.insert_resource(Squad::new([
+            player::tests::player(),
+            player::tests::player(),
+        ]))
+        .add_systems(Update, roadside);
+        for part in [Roadside::Innkeeper, Roadside::Notice] {
+            app.world_mut().spawn((part, Visibility::Hidden));
+        }
+        let visible = |app: &mut App, expected| {
+            app.update();
+            let world = app.world_mut();
+            let seen = world
+                .query::<(&Roadside, &Visibility)>()
+                .iter(world)
+                .filter(|(_, v)| **v != Visibility::Hidden)
+                .map(|(p, _)| *p)
+                .collect::<Vec<_>>();
+            assert_eq!(seen, [expected]);
+        };
+        visible(&mut app, Roadside::Innkeeper);
+        app.world_mut().resource_mut::<Squad>().campaign = Some(Session::new(2).unwrap());
+        for activity in [
+            Activity::Home,
+            Activity::Sheltering,
+            Activity::IndoorWork,
+            Activity::Roadside,
+        ] {
+            app.world_mut()
+                .resource_mut::<Squad>()
+                .campaign
+                .as_mut()
+                .unwrap()
+                .district
+                .activity = activity;
+            visible(
+                &mut app,
+                if activity == Activity::Roadside {
+                    Roadside::Innkeeper
+                } else {
+                    Roadside::Notice
+                },
+            );
+        }
     }
 
     #[test]

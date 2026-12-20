@@ -90,6 +90,10 @@ impl Progress {
         self.dry_room_offered
     }
 
+    pub fn met_otto(&self) -> bool {
+        self.otto_lamp != OttoLamp::Unknown
+    }
+
     pub fn lamp_requested(&self) -> bool {
         !self.revisiting && self.otto_lamp == OttoLamp::Requested
     }
@@ -179,6 +183,8 @@ impl Progress {
 
     pub fn briefing(&self, russian: bool, campaign: bool) -> String {
         let intro = match (russian, self.revisiting, self.reported) {
+            (true, true, _) if campaign => "Снова в Вальдбрюке. Проверьте пост у дороги.",
+            (false, true, _) if campaign => "Back in Waldbrück. Check the roadside post.",
             (true, true, _) => "Снова в Вальдбрюке.\nОтто у дороги рядом со штабом.",
             (true, _, true) => "Вальдбрюк · доклад принят.\nМожно закончить дела у штаба.",
             (true, _, _) => {

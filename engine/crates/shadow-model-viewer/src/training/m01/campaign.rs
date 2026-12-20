@@ -49,6 +49,7 @@ pub(super) const SUPPLIES: [Supply; 2] = [Supply::Jacket, Supply::FirstAid];
 pub(super) struct Session {
     pub state: CampaignState,
     pub mission_minutes: u64,
+    pub district: super::district::District,
 }
 
 /// Authored roles in the same order as the two CH01 spawn points.
@@ -97,6 +98,7 @@ impl Session {
         Ok(Self {
             state,
             mission_minutes: 0,
+            district: Default::default(),
         })
     }
 
@@ -204,6 +206,7 @@ impl Session {
             "items":self.state.company().items(),
             "finances":self.state.finances(),
             "journal":self.state.journal().collect::<Vec<_>>(),
+            "district":self.district.report(progress),
             "settlements":self.state.outcomes().count(),
             "elapsed_minutes":self.state.elapsed_minutes(),
             "headquarters":progress.base_lease().then_some("M01"),
@@ -220,6 +223,14 @@ pub(super) fn interact(
     action: Action,
     visit: Option<Revisit>,
 ) -> Feedback {
+    if action == Action::Otto
+        && let Some(session) = session
+    {
+        if let Some(message) = session.district.approach(progress.revisiting()) {
+            return message;
+        }
+        return progress.use_action(action, visit);
+    }
     if action == Action::Report
         && let Some(session) = session
     {

@@ -287,9 +287,26 @@ legacy return routes, five older save migrations and the byte-identical
 training export. Verified the Russian finance view at 1280 × 720.
 CI skipped at the owner's request.
 
+## 2026-12-20 — ZM-012 on main — Give Otto a weather-dependent routine and persistent encounters
+
+Added the minimal two-visit M01 fixture. Otto's schedule uses the HUD clock
+and blended precipitation. A clickable notice occupies the same approach
+when he is away. Reading it records a separate event and leaves all main
+objectives playable. Version 4 migrates versions 1–3 from recorded help and
+room offers. The work coat and notice are original development props.
+Hours and thresholds are playtest values. Home, workplace and shelter are
+logical locations only. Travel animation and civilian traffic are open.
+
+macOS Intel passed workspace formatting, 813 locked tests, strict all-target
+Clippy, the locked shadow-game build, separate-process CH01 including night
+and downpour, v3 resumption, both legacy routes, five checkpoint migrations
+and a byte-identical training export. Inspected Russian 1280 × 720 captures
+at 08:02 and 12:02. All 13 profiles passed development screening only.
+Historical and rights review remain open. CI skipped at the owner's request.
+
 ## Current next task
 
-ZM-012. Persist Otto's routine, availability and memory of help across the two existing visits.
+ZM-016. Add the optional roadside dialogue and persist the answer through the return visit.
 
 ## Checks and blockers at the original design handoff
 

@@ -91,11 +91,19 @@ pub(crate) struct EnvironmentSample {
 }
 
 impl EnvironmentSample {
-    pub(crate) fn clock_label(&self) -> String {
+    pub(crate) fn precipitation(&self) -> (f32, f32, f32) {
+        (self.profile.rain, self.profile.snow, self.profile.thunder)
+    }
+
+    pub(crate) fn minute_of_day(&self) -> u16 {
         // Adding whole hours can place an exact minute a few float ULPs below
         // its boundary. Round to centiseconds before dropping the seconds.
         let centiseconds = (f64::from(self.hour) * 360_000.).round() as u32;
-        let minutes = centiseconds / 6_000 % 1440;
+        (centiseconds / 6_000 % 1440) as u16
+    }
+
+    pub(crate) fn clock_label(&self) -> String {
+        let minutes = self.minute_of_day();
         format!("{:02}:{:02}", minutes / 60, minutes % 60)
     }
 }

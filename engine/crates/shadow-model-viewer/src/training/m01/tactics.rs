@@ -410,8 +410,16 @@ pub(super) fn status(
         ));
     }
     let hint = state.hover.and_then(|index| {
-        site.as_ref()
-            .map(|site| site.objects[index].action.hint(russian))
+        site.as_ref().map(|site| {
+            super::district::hint(
+                site.objects[index].action,
+                squad
+                    .campaign
+                    .as_ref()
+                    .map_or(Default::default(), |s| s.district.activity),
+                russian,
+            )
+        })
     });
     let feedback = squad
         .feedback

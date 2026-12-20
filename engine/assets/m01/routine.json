@@ -1,0 +1,9 @@
+{
+  "actor": "NPC_OTTO",
+  "outfit": "work_coat",
+  "roadside": [[315, 390], [480, 660], [960, 1080]],
+  "daytime": [300, 1140],
+  "rain_limit": 0.8,
+  "snow_limit": 0.7,
+  "thunder_limit": 0.15
+}

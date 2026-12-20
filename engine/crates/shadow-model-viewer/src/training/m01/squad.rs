@@ -548,6 +548,16 @@ pub(super) fn tick(
     let Some(grid) = &preview.grid else { return };
     if let (Some(session), Some(w)) = (&mut squad.campaign, weather.as_ref()) {
         session.mission_minutes = w.mission_minutes();
+        let before = session.district.activity;
+        session.district.sync(w);
+        if before != session.district.activity
+            && squad.feedback.is_some_and(|(index, _)| {
+                site.as_ref()
+                    .is_some_and(|s| s.objects[index].action == Action::Otto)
+            })
+        {
+            squad.feedback = None;
+        }
     }
     let reported = squad.mission.reported();
     let followed = squad
