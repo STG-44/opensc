@@ -202,6 +202,8 @@ impl Session {
             "id":self.state.id(),"revision":self.state.revision(),
             "deployment":self.state.active(),"outcome":result,
             "items":self.state.company().items(),
+            "finances":self.state.finances(),
+            "journal":self.state.journal().collect::<Vec<_>>(),
             "settlements":self.state.outcomes().count(),
             "elapsed_minutes":self.state.elapsed_minutes(),
             "headquarters":progress.base_lease().then_some("M01"),

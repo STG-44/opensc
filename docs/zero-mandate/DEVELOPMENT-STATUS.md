@@ -271,9 +271,25 @@ offscreen texture. Verified the Russian inventory at 1280 × 720 after
 loading a pre-inventory save. The diagnostic camera still needs a
 shadow LOD origin. CI skipped.
 
+## 2026-12-20 — ZM-032 on main — Reconcile HQ finances with campaign events
+
+Added the minimal journal for the 0.1 playtest. Accepted mission changes,
+opening cash, wages and rent produce balanced postings in pfennigs.
+Accrual and payment are independent, keyed by obligation and checked on
+replay. The fourth HQ tab shows posted cash, liabilities and amounts due.
+CH01 still has no priced advance, wages or rent. Economic amounts appear
+only in tests pending authored terms. Recurring contracts and hiring
+are outstanding. Set the offscreen camera as the shadow LOD origin.
+
+macOS Intel passed workspace formatting, 807 locked tests, strict
+all-target Clippy, the locked shadow-game build, separate-process CH01,
+legacy return routes, five older save migrations and the byte-identical
+training export. Verified the Russian finance view at 1280 × 720.
+CI skipped at the owner's request.
+
 ## Current next task
 
-ZM-032. Implement the minimum balanced journal and HQ financial summary with no unapproved prices.
+ZM-012. Persist Otto's routine, availability and memory of help across the two existing visits.
 
 ## Checks and blockers at the original design handoff
 

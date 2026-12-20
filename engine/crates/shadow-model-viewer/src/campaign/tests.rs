@@ -450,3 +450,106 @@ fn invalid_fuel_damage_or_occupants_are_rejected_before_loading() {
         assert!(stores().company().clone().with_vehicles(vec![v]).is_err());
     }
 }
+fn expense(id: u64, reason: Cost, pfennigs: i64) -> Obligation {
+    Obligation {
+        id: ObligationId::new(id).unwrap(),
+        campaign: fixture().id(),
+        reason,
+        due_minute: 15,
+        pfennigs,
+    }
+}
+
+#[test]
+fn accrual_and_payment_are_separate_and_cannot_repeat_on_reload() {
+    let mut state = fixture();
+    let wages = expense(1, Cost::Wages(character().id), 325);
+    let rent = expense(2, Cost::Rent, 400);
+    state.accrue(wages).unwrap();
+    state.accrue(rent).unwrap();
+    let opening = state.clone();
+    assert!(state.pay_due(state.id(), wages.id).is_err());
+    assert_eq!(state, opening);
+    assert_eq!(state.finances().due_pfennigs, 0);
+    assert_eq!(state.finances().outstanding_pfennigs, 725);
+    assert_eq!(state.finances().cash_pfennigs, 1000);
+    state.begin_deployment(deployment()).unwrap();
+    let mission = outcome(&state);
+    state.apply_outcome(mission.clone()).unwrap();
+    assert_eq!(state.finances().due_pfennigs, 725);
+    state.pay_due(state.id(), wages.id).unwrap();
+    state.pay_due(state.id(), rent.id).unwrap();
+    let mut restored: CampaignState =
+        serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+    assert_eq!(restored.accrue(rent), Ok(ApplyResult::AlreadyApplied));
+    assert_eq!(
+        restored.pay_due(restored.id(), rent.id),
+        Ok(ApplyResult::AlreadyApplied)
+    );
+    assert_eq!(
+        restored.apply_outcome(mission),
+        Ok(ApplyResult::AlreadyApplied)
+    );
+    assert_eq!(restored, state);
+    assert_eq!(state.finances().outstanding_pfennigs, 0);
+    assert_eq!(state.finances().cash_pfennigs, 525);
+    assert_eq!(state.finances().postings, 6);
+    let balance = |account| {
+        state
+            .journal()
+            .map(|e| {
+                assert_ne!(e.debit, e.credit);
+                assert!(e.pfennigs > 0);
+                (i64::from(e.debit == account) - i64::from(e.credit == account)) * e.pfennigs
+            })
+            .sum::<i64>()
+    };
+    assert_eq!(balance(Account::Cash), state.company().cash_pfennigs());
+    assert_eq!(balance(Account::Payable), 0);
+    assert_eq!(balance(Account::Rent), 400);
+    assert_eq!(balance(Account::Wages), 325);
+    assert_eq!(balance(Account::MissionIncome), -250);
+}
+
+#[test]
+fn invalid_debt_and_unfunded_payments_leave_the_journal_unchanged() {
+    let mut state = fixture();
+    let bill = Obligation {
+        due_minute: 0,
+        ..expense(1, Cost::Rent, i64::MAX)
+    };
+    state.accrue(bill).unwrap();
+    let before = state.clone();
+    assert_eq!(
+        state.accrue(expense(2, Cost::Rent, 1)),
+        Err(DomainError::Overflow)
+    );
+    assert!(state.accrue(expense(1, Cost::Rent, 200)).is_err());
+    assert!(
+        state
+            .accrue(expense(3, Cost::Wages(second().id), 1))
+            .is_err()
+    );
+    assert!(state.accrue(expense(4, Cost::Rent, 0)).is_err());
+    assert_eq!(
+        state.pay_due(state.id(), bill.id),
+        Err(DomainError::InsufficientFunds)
+    );
+    assert_eq!(state, before);
+}
+
+#[test]
+fn zero_change_posts_nothing_and_costs_reduce_cash_once() {
+    for delta in [0, -50] {
+        let mut state = fixture();
+        state.begin_deployment(deployment()).unwrap();
+        let report = MissionOutcome {
+            cash_delta_pfennigs: delta,
+            ..outcome(&state)
+        };
+        state.apply_outcome(report.clone()).unwrap();
+        state.apply_outcome(report).unwrap();
+        assert_eq!(state.finances().postings, if delta == 0 { 1 } else { 2 });
+        assert_eq!(state.finances().cash_pfennigs, 1000 + delta);
+    }
+}

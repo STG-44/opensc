@@ -675,7 +675,7 @@ pub(crate) struct Snapshot(pub Handle<Image>);
 fn snapshot_target(
     mut commands: Commands,
     window: Single<&Window>,
-    mut target: Single<&mut bevy::camera::RenderTarget, With<MapCamera>>,
+    camera: Single<Entity, With<MapCamera>>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let mut image = Image::new_target_texture(
@@ -686,7 +686,10 @@ fn snapshot_target(
     );
     image.texture_descriptor.usage |= bevy::render::render_resource::TextureUsages::COPY_SRC;
     let handle = images.add(image);
-    **target = handle.clone().into();
+    commands.entity(*camera).insert((
+        bevy::camera::RenderTarget::from(handle.clone()),
+        bevy::camera::ShadowLodOrigin,
+    ));
     commands.insert_resource(Snapshot(handle));
 }
 

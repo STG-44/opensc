@@ -26,7 +26,9 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
    and report at the briefing table. Helping Otto with his lamp before
    leaving is optional.
 3. Tab opens HQ. The briefing table opens the debrief on success. Use
-   1 for the debrief, 2 for personnel or 3 for supplies. I opens supplies
+   1 for the debrief, 2 for personnel, 3 for supplies or 4 for finances.
+   Finance shows posted cash, obligations and amounts due. The opening
+   advance and rent have no approved amount or posting. I opens supplies
    directly. After the team report, Q switches the recipient. Click the work
    jacket (J) or first aid kit (M) to issue it to this person. Select the
    same item again to return it. Issuing an item to another member moves
@@ -41,8 +43,8 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
 
 The default slot is `game/zero-mandate.json` under the OpenSC user data
 directory. Override it with `--campaign-file PATH`. Set `OPENSC_HOME`
-to a disposable directory for isolated playtests. The current version
-migrates the two original playtest assignments by identity. A corrupt
+to a disposable directory for isolated playtests. Campaign format 3 validates the old journal and migrates both previous
+formats, preserving assignments and restoring the two cabinet items. A corrupt
 save or unknown version is rejected. Keep backups of development saves.
 
 ## Diagnostics
@@ -56,7 +58,7 @@ profile and no original game path. It exercises settlement, revisit, reload,
 file separation and damaged saves. With `--player-json`, explicitly passing
 `--campaign-file` also writes the simulation's final snapshot to that path.
 For a rendering check use `--campaign continue --campaign-view personnel`
-or `--campaign-view hq` with `--window 1280x720 --screenshot OUTPUT.png`.
+or set the view to `hq`, `finance` or `inventory` with `--window 1280x720 --screenshot OUTPUT.png`.
 
 ## Content and limits
 

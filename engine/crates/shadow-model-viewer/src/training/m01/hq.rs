@@ -20,6 +20,7 @@ pub(crate) enum View {
     Headquarters,
     Personnel,
     Inventory,
+    Finance,
 }
 
 impl View {
@@ -56,6 +57,8 @@ impl View {
             Self::Personnel
         } else if keys.just_pressed(KeyCode::Digit3) {
             Self::Inventory
+        } else if keys.just_pressed(KeyCode::Digit4) {
+            Self::Finance
         } else {
             click.unwrap_or(self)
         }
@@ -73,6 +76,13 @@ pub(super) enum Label {
     Hint,
 }
 
+fn money(pfennigs: i64, ru: bool) -> String {
+    let amount = pfennigs.unsigned_abs();
+    let sign = if pfennigs < 0 { "−" } else { "" };
+    let separator = if ru { ',' } else { '.' };
+    format!("{sign}{}{separator}{:02} DM", amount / 100, amount % 100)
+}
+
 fn pages(squad: &Squad, ru: bool) -> [String; 4] {
     let Some(session) = &squad.campaign else {
         return Default::default();
@@ -85,6 +95,43 @@ fn pages(squad: &Squad, ru: bool) -> [String; 4] {
         "F5  Сохранить       F9  Загрузить       Tab  К карте",
         "F5  Save       F9  Load       Tab  Return to map",
     );
+    if squad.view == View::Finance {
+        let report = state.finances();
+        let lease = if mission.base_lease() {
+            t(
+                "Штаб арендован. Сумма аренды не указана.",
+                "HQ leased. Rent has not been specified.",
+            )
+        } else {
+            t(
+                "Аренда ещё не зарегистрирована.",
+                "Lease not yet registered.",
+            )
+        };
+        let receipts = if report.postings == 0 {
+            t(
+                "Проводок пока нет. Сумма аванса не указана.",
+                "No postings yet. The advance amount is unspecified.",
+            )
+            .to_string()
+        } else {
+            format!("{}   ·   {}", t("Проводок", "Postings"), report.postings)
+        };
+        return [
+            t("Финансы компании", "Company finances").into(),
+            format!(
+                "{}    {}\n\n{}    {}      /      {}    {}",
+                t("Учтено в кассе", "Recorded cash"),
+                money(report.cash_pfennigs, ru),
+                t("Обязательства", "Outstanding"),
+                money(report.outstanding_pfennigs, ru),
+                t("К оплате", "Due"),
+                money(report.due_pfennigs, ru)
+            ),
+            format!("{lease}\n{receipts}"),
+            hint.into(),
+        ];
+    }
     if squad.view == View::Inventory {
         let actor = &squad.members[squad.command_actor().unwrap_or(squad.commander)].actor;
         let unlocked = mission.reported();
@@ -296,6 +343,14 @@ pub(super) fn spawn(
             },
         ),
         (
+            View::Finance,
+            if ru {
+                "4    Финансы"
+            } else {
+                "4    Finance"
+            },
+        ),
+        (
             View::Field,
             if ru {
                 "Esc    К карте"
@@ -393,7 +448,7 @@ pub(super) fn refresh(
 ) {
     let display = if matches!(
         squad.view,
-        View::Headquarters | View::Personnel | View::Inventory
+        View::Headquarters | View::Personnel | View::Inventory | View::Finance
     ) {
         Display::Flex
     } else {
@@ -572,6 +627,11 @@ mod tests {
                 .unwrap(),
         );
         assert_eq!(pages(&squad, false), accepted);
+        squad.view = View::Finance;
+        assert!(pages(&squad, true)[1].contains("0,00 DM"));
+        assert!(pages(&squad, false)[2].contains("No postings yet"));
+        assert_eq!(money(253, true), "2,53 DM");
+        assert_eq!(money(-53, false), "−0.53 DM");
         squad.view = View::Personnel;
         assert!(pages(&squad, false)[1].contains("B     /     Commander     ·     Available"));
         assert_eq!(pages(&squad, true)[1].matches("Доступен").count(), 2);

@@ -53,6 +53,7 @@ def check(game, data, root):
     assert all(item["location"] == "company_storage" for item in result["items"])
     assert result["id"] == key and mid["mission"]["manifest_mismatch"]
     assert result["outcome"]["cash_delta_pfennigs"] == 0
+    assert result["journal"] == [] and result["finances"]["postings"] == 0
     assert result["outcome"]["elapsed_minutes"] > 0
     assert mid["last_context"]["result"] == "The team already received the report."
     after = run("continue", 45, "otto,briefing-table", revisit=True)

@@ -23,6 +23,10 @@ id!(ItemDefinitionId);
 id!(DeploymentId);
 id!(MissionId);
 id!(VehicleId);
+id!(ObligationId);
+
+mod ledger;
+pub use ledger::{Account, Cost, FinancialSummary, Obligation, Posting, Source};
 
 mod logistics;
 pub use logistics::{SeatChange, Transfer, VehicleState};
@@ -168,6 +172,7 @@ pub enum DomainError {
     DeploymentConflict,
     InvalidMembers,
     InvalidReservation,
+    InvalidObligation,
     StaleOutcome,
     ConflictingOutcome,
     InvalidHistory,
@@ -186,6 +191,8 @@ impl std::error::Error for DomainError {}
 #[serde(rename_all = "snake_case")]
 enum Event {
     Transfer(Transfer),
+    Accrue(Obligation),
+    Pay(ObligationId),
     Seat(SeatChange),
     Deploy(Deployment),
     Settle(MissionOutcome),
@@ -214,6 +221,8 @@ pub struct CampaignState {
     elapsed_minutes: u64,
     #[serde(skip)]
     active: Option<Deployment>,
+    #[serde(skip)]
+    obligations: std::collections::BTreeMap<ObligationId, (Obligation, bool)>,
 }
 
 impl TryFrom<History> for CampaignState {
@@ -228,6 +237,16 @@ impl TryFrom<History> for CampaignState {
         let mut state = Self::new(record.id, record.initial_company)?;
         for event in record.events {
             match event {
+                Event::Accrue(bill) => {
+                    if state.accrue(bill)? != ApplyResult::Applied {
+                        return Err(DomainError::InvalidHistory);
+                    }
+                }
+                Event::Pay(id) => {
+                    if state.pay_due(state.id(), id)? != ApplyResult::Applied {
+                        return Err(DomainError::InvalidHistory);
+                    }
+                }
                 Event::Transfer(t) => state.transfer(t)?,
                 Event::Seat(change) => state.change_seat(change)?,
                 Event::Deploy(d) => state.begin_deployment(d)?,
@@ -256,6 +275,7 @@ impl CampaignState {
             company,
             elapsed_minutes: 0,
             active: None,
+            obligations: Default::default(),
         })
     }
 
