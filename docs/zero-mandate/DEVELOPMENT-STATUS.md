@@ -320,9 +320,26 @@ covered each reply, a return after refusal and invalid speaker or decision
 data. Inspected the Russian dialogue at 1280 × 720 after loading an approach
 order. CI skipped at the owner's request.
 
+## 2026-12-20 — ZM-038 on main — Trace CH01 document readings and team briefing receipts
+
+The fifth HQ page lists discovered sources and distinguishes personal
+readings from a briefing. Q switches the person. Only a settled report
+records the speaker, team recipients and minute. The archive keeps one
+reading per person and source. Version 6 imports older discoveries without
+inventing individual readers. The fixture covers the two assigned actors
+and three existing records. Remote delivery, lost copies, external contact
+retries and any new story scenes remain open.
+
+macOS Intel passed formatting, 821 locked workspace tests, strict all-target
+Clippy, the locked shadow-game build, separate-process CH01 including
+altered readers, recipients and timestamps, a v3 migration, both legacy
+routes, five older checkpoints and unchanged training JSON. Inspected the
+Russian 1280 × 720 archive and shortened the tabs to fit on one line.
+CI skipped at the owner's request.
+
 ## Current next task
 
-ZM-038. Record CH01 document sources and team briefing receipts in the HQ archive.
+ZM-014. Persist ordinary entrance, lighting, cabinet and movable lamp interactions inside M01.
 
 ## Checks and blockers at the original design handoff
 

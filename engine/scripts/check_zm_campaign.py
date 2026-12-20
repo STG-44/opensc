@@ -47,6 +47,12 @@ def check(game, data, root):
     assert contact["contact"] == "NPC_OTTO" and contact["encounters"] == ["arrival"]
     assert contact["remembered_help"] == "CH01.side.01"
     assert contact["conversation"] == {"speaker": 1, "reply": "accept"}
+    evidence = first["campaign"]["archive"]
+    assert evidence["history"]["briefing"] is None
+    assert evidence["knowledge"] == [
+        {"person": 1, "sources": {"CH01.item.01": "read"}},
+        {"person": 2, "sources": {"CH01.item.01": "unknown"}},
+    ]
     before = slot.read_bytes()
     run("continue", revisit=True, failure="completed arrival")
     run("continue", output=slot, failure="separate files")
@@ -60,12 +66,21 @@ def check(game, data, root):
     assert result["outcome"]["cash_delta_pfennigs"] == 0
     assert result["journal"] == [] and result["finances"]["postings"] == 0
     assert result["outcome"]["elapsed_minutes"] > 0
+    archive = result["archive"]
+    assert archive["history"]["briefing"] == {
+        "speaker": 1, "recipients": [2], "minute": result["outcome"]["elapsed_minutes"],
+    }
+    docs = {"CH01.item.01", "CH01.item.03", "CH01.item.04"}
+    assert len(archive["history"]["readings"]) == 3
+    assert archive["knowledge"][0]["sources"] == dict.fromkeys(docs, "read")
+    assert archive["knowledge"][1]["sources"] == dict.fromkeys(docs, "briefing")
     assert mid["last_context"]["result"] == "The team already received the report."
     after = run("continue", 45, "otto,briefing-table", revisit=True)
     assert after["mission"]["dry_room_offered"]
     assert after["campaign"]["district"]["encounters"] == ["arrival", "return"]
     assert after["campaign"]["outcome"] == result["outcome"]
     assert after["campaign"]["items"] == result["items"]
+    assert after["campaign"]["archive"] == archive
     again = run("continue")
     for field in ("mission", "campaign", "clock"):
         assert again[field] == after[field], field
@@ -127,18 +142,23 @@ def check(game, data, root):
     assert back["campaign"]["district"]["encounters"] == ["arrival", "return"]
     assert run("continue")["campaign"] == back["campaign"]
 
-    def tamper_reply(key, value):
+    saved = slot.read_bytes()
+
+    def tamper(change):
         file = json.loads(saved)
         payload = json.loads(file["payload"])
-        payload["district"]["exchange"][key] = value
+        change(payload)
         file["payload"] = json.dumps(payload)
         file["sha256"] = hashlib.sha256(file["payload"].encode()).hexdigest()
         reject(json.dumps(file).encode(), "inconsistent CH01")
 
-    saved = slot.read_bytes()
-    tamper_reply("speaker", 99)
-    tamper_reply("reply", "accept")
-    print("CH01 settlement, contact availability, choices, return visit and save protection passed")
+    tamper(lambda p: p["district"]["exchange"].update(speaker=99))
+    tamper(lambda p: p["district"]["exchange"].update(reply="accept"))
+    tamper(lambda p: p["archive"]["briefing"]["recipients"].append(2))
+    tamper(lambda p: p["archive"]["readings"].pop())
+    tamper(lambda p: p["archive"]["readings"][0].update(reader=99))
+    tamper(lambda p: p["archive"]["briefing"].update(minute=999))
+    print("CH01 settlement, choices, archive receipts, return visit and save protection passed")
 
 
 if __name__ == "__main__":

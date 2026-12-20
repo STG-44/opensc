@@ -50,6 +50,7 @@ pub(super) struct Session {
     pub state: CampaignState,
     pub mission_minutes: u64,
     pub district: super::district::District,
+    pub archive: super::archive::Archive,
 }
 
 /// Authored roles in the same order as the two CH01 spawn points.
@@ -99,6 +100,7 @@ impl Session {
             state,
             mission_minutes: 0,
             district: Default::default(),
+            archive: Default::default(),
         })
     }
 
@@ -207,6 +209,7 @@ impl Session {
             "finances":self.state.finances(),
             "journal":self.state.journal().collect::<Vec<_>>(),
             "district":self.district.report(progress),
+            "archive":self.archive.report(progress),
             "settlements":self.state.outcomes().count(),
             "elapsed_minutes":self.state.elapsed_minutes(),
             "headquarters":progress.base_lease().then_some("M01"),
@@ -220,29 +223,29 @@ impl Session {
 pub(super) fn interact(
     progress: &mut Progress,
     session: Option<&mut Session>,
+    person: Option<CharacterId>,
     action: Action,
     visit: Option<Revisit>,
 ) -> Feedback {
-    if action == Action::Otto
-        && let Some(session) = session
-    {
-        if let Some(message) = session.district.approach(progress.revisiting()) {
-            return message;
-        }
+    let Some(session) = session else {
         return progress.use_action(action, visit);
+    };
+    let Some(person) = person.filter(|id| arrival_party().contains(id)) else {
+        return Feedback::Unreachable;
+    };
+    if action == Action::Otto
+        && let Some(message) = session.district.approach(progress.revisiting())
+    {
+        return message;
     }
     if action == Action::RepairLamp
         && !progress.revisiting()
-        && session
-            .as_ref()
-            .is_some_and(|s| s.district.answer() == Some(super::dialogue::Reply::Decline))
+        && session.district.answer() == Some(super::dialogue::Reply::Decline)
     {
         return Feedback::OttoDeclined;
     }
-    if action == Action::Report
-        && let Some(session) = session
-    {
-        // Only accept the scene report if the campaign can accept it too.
+    if action == Action::Report {
+        // Commit the scene report and its recipients only after settlement.
         let mut next = progress.clone();
         let feedback = next.use_action(action, visit);
         if feedback == Feedback::Reported {
@@ -250,12 +253,21 @@ pub(super) fn interact(
                 bevy::log::warn!("CH01 report rejected: {err}");
                 return Feedback::ReportRejected;
             }
+            session.archive.deliver(person, session.mission_minutes);
             *progress = next;
         }
-        feedback
-    } else {
-        progress.use_action(action, visit)
+        return feedback;
     }
+    let result = progress.use_action(action, visit);
+    if action.document_id().is_some() {
+        session.archive.read(
+            action,
+            person,
+            progress.revisiting(),
+            session.mission_minutes,
+        );
+    }
+    result
 }
 
 #[cfg(test)]
@@ -271,13 +283,25 @@ mod tests {
             let mut p = Progress::default();
             let start = s.state.clone();
             assert_eq!(
-                interact(&mut p, Some(&mut s), Action::Report, visit),
+                interact(
+                    &mut p,
+                    Some(&mut s),
+                    Some(arrival_party()[0]),
+                    Action::Report,
+                    visit
+                ),
                 Feedback::MissingObjectives
             );
             assert_eq!(s.state, start);
             if help {
                 assert_eq!(
-                    interact(&mut p, Some(&mut s), Action::Otto, visit),
+                    interact(
+                        &mut p,
+                        Some(&mut s),
+                        Some(arrival_party()[0]),
+                        Action::Otto,
+                        visit
+                    ),
                     Feedback::OttoQuestion
                 );
                 s.district
@@ -287,11 +311,23 @@ mod tests {
                         super::super::dialogue::Reply::Accept,
                     )
                     .unwrap();
-                interact(&mut p, Some(&mut s), Action::RepairLamp, visit);
+                interact(
+                    &mut p,
+                    Some(&mut s),
+                    Some(arrival_party()[0]),
+                    Action::RepairLamp,
+                    visit,
+                );
             }
             s.mission_minutes = 19;
             for action in ARRIVAL_ACTIONS {
-                interact(&mut p, Some(&mut s), action, visit);
+                interact(
+                    &mut p,
+                    Some(&mut s),
+                    Some(arrival_party()[0]),
+                    action,
+                    visit,
+                );
             }
             let result = s.state.clone();
             assert_eq!(result.company().cash_pfennigs(), 0);
@@ -303,10 +339,22 @@ mod tests {
             );
             assert!(p.begin_revisit());
             assert_eq!(
-                interact(&mut p, Some(&mut s), Action::Report, visit),
+                interact(
+                    &mut p,
+                    Some(&mut s),
+                    Some(arrival_party()[0]),
+                    Action::Report,
+                    visit
+                ),
                 Feedback::AlreadyReported
             );
-            interact(&mut p, Some(&mut s), Action::Otto, visit);
+            interact(
+                &mut p,
+                Some(&mut s),
+                Some(arrival_party()[0]),
+                Action::Otto,
+                visit,
+            );
             assert_eq!(s.report(&p)["receipt"]["dry_room_offered"], help);
             assert_eq!(s.state, result);
             assert_eq!(s.state.outcomes().count(), 1);
@@ -321,10 +369,17 @@ mod tests {
             p.use_action(*a, None);
         }
         assert_eq!(
-            interact(&mut p, Some(&mut s), Action::Report, None),
+            interact(
+                &mut p,
+                Some(&mut s),
+                Some(arrival_party()[0]),
+                Action::Report,
+                None
+            ),
             Feedback::ReportRejected
         );
         assert!(!p.begin_revisit());
+        assert!(s.archive.speaker().is_none());
         assert_eq!(s.state.revision(), 0);
     }
 }
@@ -339,7 +394,7 @@ mod inventory_tests {
         assert!(s.issue_or_return(Supply::Jacket, first).is_err());
         let mut p = Progress::default();
         for action in ARRIVAL_ACTIONS {
-            interact(&mut p, Some(&mut s), action, None);
+            interact(&mut p, Some(&mut s), Some(arrival_party()[0]), action, None);
         }
         let receipt = s.state.outcomes().next().unwrap().clone();
         s.issue_or_return(Supply::Jacket, first).unwrap();

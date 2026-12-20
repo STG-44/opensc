@@ -20,6 +20,10 @@ pub(crate) struct WeatherCheckpoint {
 }
 
 impl WeatherCheckpoint {
+    pub(crate) fn mission_minutes(&self) -> u64 {
+        (self.mission_hours * 60.).floor() as u64
+    }
+
     pub fn is_valid(self) -> bool {
         Options::valid_clock(self.hour_override, self.day_minutes)
             && [self.elapsed, self.mission_hours, self.clock_hours]

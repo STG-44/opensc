@@ -8,6 +8,7 @@ use bevy::{
 use shadow_formats::{MtfMap, TerrainConfig, TerrainGrid};
 use std::{collections::HashSet, fs::File, io::Read};
 
+mod archive;
 mod blockout;
 mod campaign;
 mod dialogue;
@@ -628,7 +629,7 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             .add_systems(Update, crate::ui_controls::sync.before(tactics::input))
             .add_systems(
                 Update,
-                (hq::stock_input, dialogue::input)
+                (hq::dossier_input, dialogue::input)
                     .chain()
                     .after(tactics::input)
                     .before(save::shortcuts),

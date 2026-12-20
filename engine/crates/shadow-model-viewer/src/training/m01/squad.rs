@@ -396,7 +396,13 @@ impl Member {
                 Feedback::Unreachable
             }
         } else {
-            super::campaign::interact(mission, campaign, object.action, site.revisit)
+            super::campaign::interact(
+                mission,
+                campaign,
+                self.character,
+                object.action,
+                site.revisit,
+            )
         };
         self.interaction = None;
         Some(feedback)

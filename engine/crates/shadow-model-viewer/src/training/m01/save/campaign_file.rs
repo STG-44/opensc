@@ -1,5 +1,6 @@
 //! The scene and its journal are a single atomic unit. Never fall back to a
 //! Legacy checkpoint or silently start over on a failed campaign load.
+use super::super::archive::Archive;
 use super::super::campaign::{Session, arrival_party};
 use super::super::district::District;
 use super::*;
@@ -7,7 +8,7 @@ use sha2::{Digest, Sha256};
 use shadow_model_viewer::campaign::{CampaignId, CampaignState, DeploymentId};
 
 const FORMAT: &str = "zero-mandate-campaign";
-const VERSION: u32 = 5;
+const VERSION: u32 = 6;
 const LIMIT: u64 = 1 << 20;
 
 #[derive(Deserialize, Serialize)]
@@ -46,6 +47,8 @@ struct Payload {
     scene: Checkpoint,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     district: Option<District>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    archive: Option<Archive>,
 }
 
 impl Payload {
@@ -55,7 +58,9 @@ impl Payload {
             state,
             scene,
             district,
+            archive,
         } = self;
+        let archive = archive.ok_or("missing archive state")?;
         let district = district.ok_or("missing district state")?;
         if link != Link::from(&state)
             || scene.format != super::FORMAT
@@ -63,6 +68,11 @@ impl Payload {
             || !scene.full_map
             || !scene.mission.is_valid()
             || !district.valid(&scene.mission)
+            || !archive.valid(
+                &scene.mission,
+                state.elapsed_minutes(),
+                scene.weather.mission_minutes(),
+            )
             || scene.members.len() != arrival_party().len()
             || scene.party.as_ref().is_none_or(|ids| {
                 ids.len() != scene.members.len()
@@ -73,6 +83,7 @@ impl Payload {
         }
         let mut session = Session::restore(state, &scene.mission, scene.members.len())?;
         session.district = district;
+        session.archive = archive;
         Ok((session, scene))
     }
 }
@@ -129,6 +140,15 @@ impl Envelope {
                 .ok_or("missing district state")?
                 .upgrade_dialogue(&data.scene.mission)?;
         }
+        if file.version < 6 {
+            if data.archive.is_some() {
+                return Err("unexpected archive in older campaign".into());
+            }
+            data.archive = Some(Archive::migrate(
+                &data.scene.mission,
+                data.state.elapsed_minutes(),
+            ));
+        }
         data.check()
     }
 }
@@ -138,6 +158,7 @@ pub(super) fn store(path: &Path, scene: Checkpoint, session: &Session) -> SaveRe
         link: Link::from(&session.state),
         state: session.state.clone(),
         district: Some(session.district.clone()),
+        archive: Some(session.archive.clone()),
         scene,
     };
     let file = Envelope::encode(&data)?;
@@ -318,6 +339,12 @@ mod tests {
         );
         assert_eq!(fs::read(&path).unwrap(), invalid);
         let mut old = decode();
+        old.archive = None;
+        let mut v5 = Envelope::encode(&old).unwrap();
+        v5.version = 5;
+        atomic_write(&path, &v5).unwrap();
+        load(&path, &mut squad, &mut orbit, &site, &grid).unwrap();
+        assert_eq!(squad.campaign.as_ref().unwrap().state, original);
         let mut v4 = Envelope::encode(&old).unwrap();
         v4.version = 4;
         atomic_write(&path, &v4).unwrap();

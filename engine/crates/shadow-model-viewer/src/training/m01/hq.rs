@@ -25,6 +25,7 @@ pub(crate) enum View {
     Personnel,
     Inventory,
     Finance,
+    Archive,
 }
 
 impl View {
@@ -63,6 +64,8 @@ impl View {
             Self::Inventory
         } else if keys.just_pressed(KeyCode::Digit4) {
             Self::Finance
+        } else if keys.just_pressed(KeyCode::Digit5) {
+            Self::Archive
         } else {
             click.unwrap_or(self)
         }
@@ -99,6 +102,63 @@ fn pages(squad: &Squad, ru: bool) -> [String; 4] {
         "F5  Сохранить       F9  Загрузить       Tab  К карте",
         "F5  Save       F9  Load       Tab  Return to map",
     );
+    if squad.view == View::Archive {
+        use super::{archive::Source, interaction::Action};
+        let person = &squad.members[squad.command_actor().unwrap_or(squad.commander)];
+        let mut rows = Vec::new();
+        for document in &mission.documents {
+            let title = match document {
+                Action::Lease => t("Договор аренды · стол", "Lease · desk"),
+                Action::Inventory => t("Опись имущества · шкаф", "Inventory · cabinet"),
+                Action::Manifest => t("Копия накладной · ящик", "Manifest copy · archive box"),
+                _ => continue,
+            };
+            let source = match person
+                .character
+                .map(|id| session.archive.source(*document, id))
+            {
+                Some(Source::Read) => t("Прочитано лично", "Read in person"),
+                Some(Source::Briefing) => t("Из доклада", "Team briefing"),
+                _ => t("Нет сведений о прочтении", "No reading recorded"),
+            };
+            rows.push(format!("{title}     /     {source}"));
+        }
+        if rows.is_empty() {
+            rows.push(t("Документы ещё не найдены.", "No documents found yet.").into());
+        }
+        let report = if mission.reported() {
+            let author = session
+                .archive
+                .speaker()
+                .and_then(|id| squad.members.iter().find(|m| m.character == Some(id)))
+                .map_or(
+                    t("автор неизвестен", "speaker unknown"),
+                    |m| m.actor.display_name.as_str(),
+                );
+            format!(
+                "{}   ·   {author}   ·   +{} {}",
+                t("Доклад команде", "Team briefing"),
+                state.elapsed_minutes(),
+                t("мин", "min")
+            )
+        } else {
+            t(
+                "Доклада ещё не было.",
+                "The team has yet to receive a report.",
+            )
+            .to_owned()
+        };
+        return [
+            format!(
+                "{}   /   {}",
+                t("Архив штаба", "HQ archive"),
+                person.actor.display_name
+            ),
+            rows.join("\n\n"),
+            format!("{report}\n{}", t("Q   Сменить бойца", "Q   Switch person")),
+            hint.into(),
+        ];
+    }
     if squad.view == View::Finance {
         let report = state.finances();
         let lease = if mission.base_lease() {
@@ -351,39 +411,33 @@ pub(super) fn spawn(
         ))
         .id();
     for (view, label) in [
-        (View::Headquarters, if ru { "1    Штаб" } else { "1    HQ" }),
+        (View::Headquarters, if ru { "1  Штаб" } else { "1  HQ" }),
         (
             View::Personnel,
             if ru {
-                "2    Личный состав"
+                "2  Состав"
             } else {
-                "2    Personnel"
+                "2  Personnel"
             },
         ),
         (
             View::Inventory,
             if ru {
-                "3    Имущество"
+                "3  Имущество"
             } else {
-                "3    Supplies"
+                "3  Supplies"
             },
         ),
         (
             View::Finance,
             if ru {
-                "4    Финансы"
+                "4  Финансы"
             } else {
-                "4    Finance"
+                "4  Finance"
             },
         ),
-        (
-            View::Field,
-            if ru {
-                "Esc    К карте"
-            } else {
-                "Esc    Map"
-            },
-        ),
+        (View::Archive, if ru { "5  Архив" } else { "5  Archive" }),
+        (View::Field, if ru { "Esc  Карта" } else { "Esc  Map" }),
     ] {
         let button = commands
             .spawn((
@@ -403,7 +457,7 @@ pub(super) fn spawn(
         commands.spawn((
             ChildOf(button),
             Text::new(label),
-            style(17.),
+            style(16.),
             TextColor(pale),
         ));
     }
@@ -474,7 +528,7 @@ pub(super) fn refresh(
 ) {
     let display = if matches!(
         squad.view,
-        View::Headquarters | View::Personnel | View::Inventory | View::Finance
+        View::Headquarters | View::Personnel | View::Inventory | View::Finance | View::Archive
     ) {
         Display::Flex
     } else {
@@ -516,7 +570,7 @@ pub(super) struct StockButton(Supply);
 #[derive(Component)]
 pub(super) struct StockLabel(Supply);
 
-pub(super) fn stock_input(
+pub(super) fn dossier_input(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     window: Single<&Window>,
@@ -524,7 +578,7 @@ pub(super) fn stock_input(
     buttons: Query<(&StockButton, &ButtonVisualState)>,
     mut squad: ResMut<Squad>,
 ) {
-    if squad.view != View::Inventory
+    if !matches!(squad.view, View::Inventory | View::Archive)
         || !window.focused
         || preview.screenshot.is_some()
         || keys.any_just_pressed([KeyCode::F5, KeyCode::F9, KeyCode::KeyV])
@@ -537,7 +591,7 @@ pub(super) fn stock_input(
         squad.select_where(|i, _| i == next);
         return;
     }
-    if !squad.mission.reported() {
+    if squad.view != View::Inventory || !squad.mission.reported() {
         return;
     }
     let supply = if keys.just_pressed(KeyCode::KeyJ) {
@@ -642,7 +696,13 @@ mod tests {
         assert!(!pages(&squad, false)[1].contains("archivist"));
         squad.campaign.as_mut().unwrap().mission_minutes = 37;
         for action in ARRIVAL_ACTIONS {
-            campaign::interact(&mut squad.mission, squad.campaign.as_mut(), action, None);
+            campaign::interact(
+                &mut squad.mission,
+                squad.campaign.as_mut(),
+                Some(campaign::arrival_party()[0]),
+                action,
+                None,
+            );
         }
         let accepted = pages(&squad, false);
         assert!(accepted[1].contains("HQ leased") && accepted[1].contains("archivist"));
@@ -661,6 +721,38 @@ mod tests {
         squad.view = View::Personnel;
         assert!(pages(&squad, false)[1].contains("B     /     Commander     ·     Available"));
         assert_eq!(pages(&squad, true)[1].matches("Доступен").count(), 2);
+    }
+
+    #[test]
+    fn archive_shows_only_discovered_records_and_distinguishes_the_readers() {
+        let mut squad = Squad::new([player(), player()]);
+        let [first, second] = campaign::arrival_party();
+        squad
+            .bind(campaign::Session::new(2).unwrap(), &[second, first])
+            .unwrap();
+        squad.members[1].actor.display_name = "Keller".into();
+        squad.select(1);
+        squad.view = View::Archive;
+        assert!(pages(&squad, true)[1].contains("ещё не найдены"));
+        for (i, action) in ARRIVAL_ACTIONS.into_iter().enumerate() {
+            campaign::interact(
+                &mut squad.mission,
+                squad.campaign.as_mut(),
+                Some(first),
+                action,
+                None,
+            );
+            let page = pages(&squad, false);
+            if i == 0 {
+                assert!(!page[1].contains("Manifest"));
+                assert!(page[1].contains("No reading recorded"));
+            }
+        }
+        let page = pages(&squad, false);
+        assert_eq!(page[1].matches("Team briefing").count(), 3);
+        assert!(page[2].contains("Keller"));
+        squad.select(2);
+        assert_eq!(pages(&squad, true)[1].matches("Прочитано лично").count(), 3);
     }
 
     #[test]
@@ -711,7 +803,7 @@ mod stock_tests {
                 first_area: true,
             })
             .init_resource::<ButtonInput<MouseButton>>()
-            .add_systems(Update, stock_input);
+            .add_systems(Update, dossier_input);
         app.world_mut().spawn(Window {
             focused: true,
             ..default()
@@ -738,7 +830,13 @@ mod stock_tests {
         {
             let squad = &mut *app.world_mut().resource_mut::<Squad>();
             for action in ARRIVAL_ACTIONS {
-                campaign::interact(&mut squad.mission, squad.campaign.as_mut(), action, None);
+                campaign::interact(
+                    &mut squad.mission,
+                    squad.campaign.as_mut(),
+                    Some(campaign::arrival_party()[0]),
+                    action,
+                    None,
+                );
             }
         }
         press(&mut app, KeyCode::KeyJ);

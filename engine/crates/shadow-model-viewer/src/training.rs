@@ -856,9 +856,11 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
                     "personnel" => m01::View::Personnel,
                     "inventory" => m01::View::Inventory,
                     "finance" => m01::View::Finance,
+                    "archive" => m01::View::Archive,
                     _ => {
                         return Err(
-                            "--campaign-view expects hq, personnel, inventory or finance".into(),
+                            "--campaign-view expects hq, personnel, inventory, finance or archive"
+                                .into(),
                         );
                     }
                 }
