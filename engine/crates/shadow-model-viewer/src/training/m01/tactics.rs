@@ -558,6 +558,47 @@ mod tests {
     }
 
     #[test]
+    fn holding_direct_movement_against_the_hq_door_stops_footsteps_until_it_opens() {
+        use crate::player::native::{Profile, spawn};
+        use crate::training::m01::{BUNDLED_LAYOUT, BUNDLED_TERRAIN, campaign, decode};
+        let (mut grid, _) = decode(BUNDLED_TERRAIN).unwrap();
+        let mut site = Blockout::parse(BUNDLED_LAYOUT.as_bytes(), &mut grid).unwrap();
+        let door = site.door_bounds().0;
+        let start = Vec2::new(door.x + 1.6, -door.z);
+        let mut squad = Squad::new([
+            spawn(Profile::Keller, &grid, start, 0., false).unwrap(),
+            spawn(Profile::Weber, &grid, start + Vec2::Y * 2., 0., false).unwrap(),
+        ]);
+        squad
+            .bind(
+                campaign::Session::new(2).unwrap(),
+                &campaign::arrival_party(),
+            )
+            .unwrap();
+        let mut keys = ButtonInput::default();
+        keys.press(KeyCode::KeyA);
+        let advance = |squad: &mut Squad, site: &Blockout| {
+            direct_order(&mut squad.members[0].actor, &grid, &keys, 0., None);
+            squad.step(&grid, Some(site), Some(0), 1. / 60.);
+            squad.members[0].stride.contact.is_some()
+        };
+        site.door_closed = true;
+        let approach = (0..120).filter(|_| advance(&mut squad, &site)).count();
+        assert!(approach > 0);
+        let stopped = squad.members[0].actor.position;
+        assert!(stopped.x > door.x);
+        for _ in 0..120 {
+            assert!(!advance(&mut squad, &site));
+        }
+        assert_eq!(squad.members[0].actor.position, stopped);
+        site.door_closed = false;
+        assert!((0..60).any(|_| advance(&mut squad, &site)));
+        assert!(squad.members[0].actor.position.x < door.x);
+        squad.reset(&mut crate::training::player_view(Vec3::ZERO));
+        assert!(squad.members.iter().all(|m| m.stride.contact.is_none()));
+    }
+
+    #[test]
     fn direct_control_preserves_the_other_members_active_order_and_queue() {
         let mut squad = Squad::new([
             crate::player::tests::player(),

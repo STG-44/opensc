@@ -273,6 +273,14 @@ fn pose(rig: &Rig, stance: usize, gait: usize, phase: f32, stride: f32) -> Pose 
     }
 }
 
+// Follow the animated support leg, including its forward reach and rig scale.
+pub(crate) fn planted_boot(actor: &Player, right: bool) -> Vec3 {
+    let bones = &actor.playback.pose.bones;
+    let thigh = if right { 8 } else { 3 };
+    let boot = actor.transform() * bones[0] * bones[thigh] * bones[thigh + 1] * bones[thigh + 2];
+    boot.transform_point(Vec3::new(0., -0.105, -0.058))
+}
+
 fn motion(rig: &Rig) -> (Vec<Clip>, Clips) {
     let mut clips = Vec::new();
     for stance in 0..3 {

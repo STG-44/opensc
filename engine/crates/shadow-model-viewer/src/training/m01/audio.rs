@@ -1,5 +1,6 @@
-//! Original short HQ effects. World sounds follow the player's listening
+//! Original short CH01 effects. World sounds follow the player's listening
 //! position. This playback code never emits AI perception events.
+use super::landscape::{Footing, Ground};
 use super::{Blockout, Squad, TacticalInput, View, interaction::Action, premises::Premises, save};
 use crate::{
     environment::Gain,
@@ -155,19 +156,9 @@ impl Cue {
             Self::Cabinet => (0.35, 267., 0.14, 36.),
             Self::Switch => (0.082, 1340., 0., 143.),
         };
-        const RATE: u32 = 24_000;
-        let mut cursor = Cursor::new(Vec::new());
-        let spec = hound::WavSpec {
-            channels: 1,
-            sample_rate: RATE,
-            bits_per_sample: 16,
-            sample_format: hound::SampleFormat::Int,
-        };
-        let mut writer = hound::WavWriter::new(&mut cursor, spec).expect("in-memory HQ WAV");
         let mut seed = 0x67ab_ca31u32;
         let mut filtered = 0.;
-        for i in 0..(RATE as f32 * length) as u32 {
-            let t = i as f32 / RATE as f32;
+        pcm(length, |t| {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
             let noise = (seed as i32) as f32 / i32::MAX as f32;
             filtered += 0.17 * (noise - filtered);
@@ -182,29 +173,121 @@ impl Cue {
             };
             let slide =
                 friction * filtered * (PI * t / length).sin() * (0.8 + 0.2 * (121. * t).sin());
-            let fade = ((length - t) * 160.).min(1.) * (t * 1800.).min(1.);
-            let sample = (slide + 0.68 * hit(t) + hit(t - length * 0.77)) * fade;
-            writer
-                .write_sample((sample * 28_000.).clamp(-32767., 32767.) as i16)
-                .expect("HQ PCM");
+            slide + 0.68 * hit(t) + hit(t - length * 0.77)
+        })
+    }
+}
+
+fn pcm(length: f32, mut waveform: impl FnMut(f32) -> f32) -> AudioSource {
+    const RATE: u32 = 24_000;
+    let mut cursor = Cursor::new(Vec::new());
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: RATE,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::new(&mut cursor, spec).expect("in-memory CH01 WAV");
+    for i in 0..(RATE as f32 * length) as u32 {
+        let t = i as f32 / RATE as f32;
+        let fade = ((length - t) * 160.).min(1.) * (t * 1800.).min(1.);
+        let sample = waveform(t) * fade;
+        writer
+            .write_sample((sample * 28_000.).clamp(-32767., 32767.) as i16)
+            .expect("effect PCM");
+    }
+    writer.finalize().expect("effect WAV header");
+    AudioSource {
+        bytes: cursor.into_inner().into(),
+    }
+}
+
+impl Ground {
+    const ALL: [Self; 9] = [
+        Self::Boards,
+        Self::Rug,
+        Self::Asphalt,
+        Self::Stone,
+        Self::Gravel,
+        Self::Trail,
+        Self::Grass,
+        Self::Mud,
+        Self::Snow,
+    ];
+}
+
+// Original sole impact, toe roll and granular scuff. These are internal
+// mix values, independent of gameplay hearing and weather simulation.
+fn footstep(ground: Ground, variant: usize) -> AudioSource {
+    use std::f32::consts::TAU;
+    let (pitch, resonance, grit, filter, decay) = match ground {
+        Ground::Boards => (157., 0.39, 0.12, 0.65, 29.),
+        Ground::Rug => (89., 0.19, 0.17, 0.11, 54.),
+        Ground::Asphalt => (109., 0.32, 0.44, 0.54, 53.),
+        Ground::Stone => (234., 0.38, 0.30, 0.74, 43.),
+        Ground::Gravel => (114., 0.21, 0.74, 0.79, 55.),
+        Ground::Trail => (86., 0.28, 0.39, 0.35, 52.),
+        Ground::Grass => (76., 0.16, 0.45, 0.32, 65.),
+        Ground::Mud => (64., 0.30, 0.65, 0.18, 40.),
+        Ground::Snow => (95., 0.15, 0.62, 0.44, 70.),
+    };
+    let pitch = pitch * [0.96, 1.04, 1.0][variant];
+    let roll = [0.065, 0.081, 0.074][variant];
+    let mut seed = 0xa121_467bu32 ^ ((variant as u32 + 1) * 913) ^ ((ground as u32) * 173);
+    let mut low = 0.;
+    let mut crunch = 0.;
+    pcm(0.28, |t| {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let noise = (seed as i32) as f32 / i32::MAX as f32;
+        low += filter * (noise - low);
+        crunch *= 0.987;
+        if noise > 0.994 {
+            crunch = 1.;
         }
-        writer.finalize().expect("HQ WAV header");
-        AudioSource {
-            bytes: cursor.into_inner().into(),
+        let impact = |u: f32| {
+            if u < 0. {
+                return 0.;
+            }
+            let phase = TAU * pitch * u;
+            let tone = phase.sin() + 0.33 * (2.76 * phase).sin();
+            let attack = (u * 1250.).min(1.);
+            attack * ((resonance * tone + 0.17 * noise) * (-u * decay).exp())
+        };
+        let scuff = (0.3 + crunch) * grit * low * (t * 50.).min(1.) * (-t * 11.).exp();
+        impact(t) + 0.56 * impact(t - roll) + scuff
+    })
+}
+
+#[derive(Resource)]
+struct Bank {
+    fixtures: [(Cue, Handle<AudioSource>); 3],
+    steps: [(Ground, [Handle<AudioSource>; 3]); 9],
+    footing: Footing,
+}
+
+impl Bank {
+    fn new(site: &Blockout, sources: &mut Assets<AudioSource>) -> Self {
+        Self {
+            fixtures: Cue::ALL.map(|cue| (cue, sources.add(cue.source()))),
+            steps: Ground::ALL.map(|material| {
+                (
+                    material,
+                    std::array::from_fn(|variant| sources.add(footstep(material, variant))),
+                )
+            }),
+            footing: Footing::new(site),
         }
     }
 }
 
-#[derive(Resource)]
-struct Bank([(Cue, Handle<AudioSource>); 3]);
-
 fn setup(
     mut commands: Commands,
+    site: Res<Blockout>,
     mut sources: ResMut<Assets<AudioSource>>,
     camera: Single<Entity, With<MapCamera>>,
     mut fonts: ResMut<Assets<Font>>,
 ) {
-    commands.insert_resource(Bank(Cue::ALL.map(|cue| (cue, sources.add(cue.source())))));
+    commands.insert_resource(Bank::new(&site, &mut sources));
     commands.spawn((SpatialListener::new(0.42), Transform::default()));
     let font = fonts.add(Font::from_bytes(
         include_bytes!("../../../../shadow-viewer/assets/fonts/DejaVuSans.ttf").to_vec(),
@@ -298,6 +381,28 @@ fn listen(
 #[derive(Component)]
 struct Playing {
     remaining: f32,
+    level: f32,
+}
+
+fn emit(
+    commands: &mut Commands,
+    position: Vec3,
+    source: &Handle<AudioSource>,
+    level: f32,
+    master: f32,
+) {
+    commands.spawn((
+        Playing {
+            remaining: 2.,
+            level,
+        },
+        Transform::from_translation(position),
+        AudioPlayer(source.clone()),
+        PlaybackSettings::DESPAWN
+            .with_spatial(true)
+            .with_spatial_scale(SpatialScale::new(0.27))
+            .with_volume(Volume::Linear(level * master)),
+    ));
 }
 
 #[derive(Default)]
@@ -329,11 +434,12 @@ fn play(
     mut changes: Local<Changes>,
     mut playing: Query<(Entity, &mut Playing, Option<&mut SpatialAudioSink>)>,
     mut was_menu: Local<bool>,
+    weather: Option<Res<crate::environment::Weather>>,
 ) {
     let paused = squad.frozen();
-    let reset = *was_menu || keys.any_just_pressed([KeyCode::F9, KeyCode::KeyV]);
+    let reset = *was_menu || keys.any_just_pressed([KeyCode::F9, KeyCode::KeyV, KeyCode::Home]);
     *was_menu = squad.view == View::Menu;
-    let volume = Volume::Linear(gain.0 * 0.66);
+    let mut active = 0;
     for (id, mut voice, sink) in &mut playing {
         // Also retire entities if the audio backend cannot create a sink.
         if !paused {
@@ -341,8 +447,11 @@ fn play(
         }
         if reset || voice.remaining <= 0. {
             commands.entity(id).try_despawn();
-        } else if let Some(mut sink) = sink {
-            sink.set_volume(volume);
+            continue;
+        }
+        active += 1;
+        if let Some(mut sink) = sink {
+            sink.set_volume(Volume::Linear(voice.level * gain.0));
             if paused {
                 sink.pause();
             } else if sink.is_paused() {
@@ -357,18 +466,35 @@ fn play(
         let Some(position) = cue.position(&site) else {
             continue;
         };
-        let Some((_, source)) = bank.0.iter().find(|(kind, _)| *kind == cue) else {
+        let Some((_, source)) = bank.fixtures.iter().find(|(kind, _)| *kind == cue) else {
             continue;
         };
-        commands.spawn((
-            Playing { remaining: 2. },
-            Transform::from_translation(position),
-            AudioPlayer(source.clone()),
-            PlaybackSettings::DESPAWN
-                .with_spatial(true)
-                .with_spatial_scale(SpatialScale::new(0.27))
-                .with_volume(volume),
-        ));
+        emit(&mut commands, position, source, 0.66, gain.0);
+        active += 1;
+    }
+    if paused || reset || gain.0 <= 0. {
+        return;
+    }
+    let (wetness, snow) = weather
+        .as_ref()
+        .map_or((0., 0.), |w| w.sample().ground_conditions());
+    // Reserve headroom for fixture sounds and bound the device-free path.
+    for contact in squad
+        .members
+        .iter()
+        .filter_map(|m| m.stride.contact)
+        .take(16_usize.saturating_sub(active))
+    {
+        let ground = bank.footing.at(&site, contact.position, wetness, snow);
+        if let Some((_, clips)) = bank.steps.iter().find(|(m, _)| *m == ground) {
+            emit(
+                &mut commands,
+                contact.position,
+                &clips[contact.variant],
+                contact.level,
+                gain.0,
+            );
+        }
     }
 }
 
@@ -397,6 +523,95 @@ mod tests {
             assert_eq!(data[0], 0);
             assert!(data.last().unwrap().unsigned_abs() < 100);
         }
+    }
+
+    #[test]
+    fn every_surface_has_three_unique_clean_footsteps() {
+        let mut clips = std::collections::BTreeSet::new();
+        for surface in Ground::ALL {
+            for variant in 0..3 {
+                let source = footstep(surface, variant);
+                let mut wave = hound::WavReader::new(Cursor::new(source.bytes.as_ref())).unwrap();
+                assert_eq!(wave.spec().channels, 1);
+                assert_eq!(wave.spec().sample_rate, 24_000);
+                let samples = wave
+                    .samples::<i16>()
+                    .collect::<Result<Vec<_>, _>>()
+                    .unwrap();
+                assert!(samples.len() < 12_000);
+                assert!(
+                    samples.iter().all(|s| s.unsigned_abs() < 32_767),
+                    "{surface:?} {variant}"
+                );
+                assert!(samples.iter().any(|s| s.unsigned_abs() > 2_000));
+                assert_eq!(samples[0], 0);
+                assert!(samples.last().unwrap().unsigned_abs() < 100);
+                assert!(clips.insert(samples));
+            }
+        }
+    }
+
+    #[test]
+    fn rug_contact_uses_spatial_gain_and_does_not_replay_on_resume_or_load() {
+        use super::super::footsteps::Contact;
+        let (mut grid, _) = decode(BUNDLED_TERRAIN).unwrap();
+        let site = Blockout::parse(BUNDLED_LAYOUT.as_bytes(), &mut grid).unwrap();
+        let contact = Contact {
+            position: site.centre,
+            variant: 2,
+            level: 0.36,
+        };
+        let bank = Bank::new(&site, &mut Assets::default());
+        let expected = bank
+            .steps
+            .iter()
+            .find(|(m, _)| *m == Ground::Rug)
+            .unwrap()
+            .1[2]
+            .clone();
+        let mut squad = Squad::new([crate::player::tests::player()]);
+        squad.members[0].stride.contact = Some(contact);
+        let mut app = App::new();
+        app.insert_resource(bank)
+            .insert_resource(site)
+            .insert_resource(squad)
+            .insert_resource(Gain(0.5))
+            .init_resource::<Time>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(Update, play);
+        app.update();
+        let mut query = app
+            .world_mut()
+            .query_filtered::<(&Transform, &PlaybackSettings, &AudioPlayer), With<Playing>>();
+        let (pose, settings, player) = query.single(app.world()).unwrap();
+        assert!(settings.spatial);
+        assert_eq!(settings.volume.to_linear(), 0.18);
+        assert_eq!(pose.translation, contact.position);
+        assert_eq!(player.0, expected);
+        {
+            let mut squad = app.world_mut().resource_mut::<Squad>();
+            squad.paused = true;
+            squad.step(&grid, None, None, 1. / 60.);
+            assert!(squad.members[0].stride.contact.is_none());
+        }
+        app.update();
+        app.world_mut().resource_mut::<Squad>().paused = false;
+        app.update();
+        assert_eq!(query.iter(app.world()).count(), 1);
+        app.world_mut().resource_mut::<Squad>().members[0]
+            .stride
+            .contact = Some(contact);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::F9);
+        app.update();
+        assert_eq!(query.iter(app.world()).count(), 0);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+        app.world_mut().resource_mut::<Gain>().0 = 0.;
+        app.update();
+        assert_eq!(query.iter(app.world()).count(), 0);
     }
 
     #[test]
@@ -502,9 +717,9 @@ mod tests {
         let site = Blockout::parse(BUNDLED_LAYOUT.as_bytes(), &mut grid).unwrap();
         let door = site.door_bounds().0;
         let mut app = App::new();
-        app.insert_resource(site)
+        app.insert_resource(Bank::new(&site, &mut Assets::default()))
+            .insert_resource(site)
             .insert_resource(Squad::new([crate::player::tests::player()]))
-            .insert_resource(Bank(Cue::ALL.map(|kind| (kind, Handle::default()))))
             .insert_resource(Gain(0.5))
             .init_resource::<Time>()
             .init_resource::<ButtonInput<KeyCode>>()

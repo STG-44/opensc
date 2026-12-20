@@ -162,6 +162,12 @@ pub(super) fn strip(
 }
 
 fn approach(yard: &Yard, batch: &mut Batch, grid: &TerrainGrid) {
+    surfaces(yard, |_, corners, color, lift| {
+        roads::project(batch, grid, corners, color, lift)
+    });
+}
+
+pub(super) fn surfaces(yard: &Yard, mut patch: impl FnMut(Ground, [Vec2; 4], Vec3, f32)) {
     let [door, bend, junction] = yard.path;
     let half = yard.half_width();
     let a = (bend - door).normalize().perp();
@@ -174,9 +180,12 @@ fn approach(yard: &Yard, batch: &mut Batch, grid: &TerrainGrid) {
         _ => 0x9a856e,
     };
     for (p, q, u, v) in [(door, bend, a, m), (bend, junction, m, b)] {
-        roads::project(
-            batch,
-            grid,
+        patch(
+            match yard.style {
+                Style::Drive => Ground::Gravel,
+                Style::Paved => Ground::Stone,
+                _ => Ground::Trail,
+            },
             [p - u * half, q - v * half, q + v * half, p + u * half],
             rgb(shade),
             0.011,
@@ -185,9 +194,8 @@ fn approach(yard: &Yard, batch: &mut Batch, grid: &TerrainGrid) {
             for offset in [-0.87, 0.87] {
                 let left = offset - 0.19;
                 let right = offset + 0.19;
-                roads::project(
-                    batch,
-                    grid,
+                patch(
+                    Ground::Gravel,
                     [p + u * left, q + v * left, q + v * right, p + u * right],
                     rgb(0x635f56),
                     0.015,
@@ -195,6 +203,15 @@ fn approach(yard: &Yard, batch: &mut Batch, grid: &TerrainGrid) {
             }
         }
     }
+    let mut strip = |a: Vec2, b: Vec2, half: f32, color, lift| {
+        let side = (b - a).normalize().perp() * half;
+        patch(
+            Ground::Stone,
+            [a - side, b - side, b + side, a + side],
+            color,
+            lift,
+        );
+    };
     if matches!(yard.style, Style::Drive | Style::Paved) {
         let radius = if yard.style == Style::Drive {
             5.45
@@ -202,8 +219,6 @@ fn approach(yard: &Yard, batch: &mut Batch, grid: &TerrainGrid) {
             4.4
         };
         strip(
-            batch,
-            grid,
             door,
             door + yard.facing() * 3.55,
             radius,
@@ -214,8 +229,6 @@ fn approach(yard: &Yard, batch: &mut Batch, grid: &TerrainGrid) {
         for i in 0..6 {
             let p = door + yard.facing() * (0.73 + 0.43 * i as f32);
             strip(
-                batch,
-                grid,
                 p,
                 p + yard.facing() * 0.37,
                 0.56,

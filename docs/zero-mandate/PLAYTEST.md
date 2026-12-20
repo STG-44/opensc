@@ -94,11 +94,23 @@ save or unknown version is rejected. Keep backups of development saves.
 
 Use the minus and plus keys on the number row to change volume in
 ten-point steps. The percentage appears in the menu and briefly after
-a change in the field. The setting controls weather and the original
-sliding door, cabinet and light switch sounds. Test the fixtures with E
+a change in the field. The setting controls weather, footsteps and the
+original sliding door, cabinet and light switch sounds. Test the fixtures with E
 at the corresponding object. Pause freezes playback. Reloading a save
 should not replay previous actions. The listener stays near the camera
 target and follows the controlled person in direct mode.
+
+Walk from the gravel approach across the grass and into HQ. Listen for
+the change from floorboards to the rug. Both characters make spatial
+footsteps, including a follower moving under formation orders. In direct
+control, hold Shift to run or use Page Down to crouch. Running brings
+faster, louder steps. Crouching softens them. Crawling, standing still
+and pushing against a closed door produce no boot strikes.
+
+The village also has asphalt, stone paving and dirt trails. Accumulated
+wetness can turn grass and trail sounds to mud. Snow cover overrides
+outdoor footsteps. The indoor floor stays dry. These original synthesized
+effects and mix thresholds are provisional.
 
 The level is stored in `game/zero-mandate-audio.json` under the OpenSC
 user data directory. A corrupt file is preserved and changes then apply
@@ -115,6 +127,11 @@ profile and no original game path. It exercises settlement, revisit, reload,
 file separation, refusal, postponement and damaged saves. Diagnostics
 accept `otto:later`, `otto:decline` or `otto:accept` in the inspection list.
 Plain `otto` keeps the original automated acceptance path when possible.
+Campaign `--player-json` reports include a transient `footsteps` list.
+Each contact identifies the character, boot position, surface, variant
+and gain before volume adjustment. Use its frame number to index that
+member's `trace_metres` at 60 Hz. Frame zero is the initial position.
+Campaign saves exclude these events.
 With `--player-json`, explicitly passing
 `--campaign-file` also writes the simulation's final snapshot to that path.
 For a rendering check use `--campaign continue --campaign-view personnel`

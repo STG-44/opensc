@@ -14,6 +14,7 @@ mod blockout;
 mod campaign;
 mod dialogue;
 mod district;
+mod footsteps;
 mod hq;
 pub(super) use hq::View;
 mod interaction;
@@ -495,7 +496,12 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             .actors()
             .map(|actor| vec![actor.position.to_array()])
             .collect::<Vec<_>>();
-        for _ in 0..(config.player_seconds.unwrap_or(0.) * 60.).round() as usize {
+        let footing = site
+            .as_ref()
+            .filter(|_| config.campaign)
+            .map(landscape::Footing::new);
+        let mut footsteps = Vec::new();
+        for frame in 0..(config.player_seconds.unwrap_or(0.) * 60.).round() as usize {
             if squad
                 .members
                 .iter()
@@ -510,6 +516,19 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
                 session.district.sync(w);
             }
             squad.step(&scene.grid, site.as_ref(), None, 1.0 / 60.0);
+            if let (Some(footing), Some(site), Some(w)) = (&footing, &site, &weather) {
+                let (wetness, snow) = w.sample().ground_conditions();
+                for member in &squad.members {
+                    if let (Some(id), Some(contact)) = (member.character, member.stride.contact) {
+                        footsteps.push(serde_json::json!({
+                            "frame": frame + 1, "character": id,
+                            "surface": footing.at(site, contact.position, wetness, snow),
+                            "position": contact.position.to_array(),
+                            "level": contact.level, "variant": contact.variant,
+                        }));
+                    }
+                }
+            }
             if matches!(squad.view, View::Dialogue { .. })
                 && let Some(site) = &site
             {
@@ -556,6 +575,7 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             })).collect::<Vec<_>>()
         });
         if let Some(session) = &squad.campaign {
+            report["footsteps"] = serde_json::Value::Array(footsteps);
             report["campaign"] = session.report(&squad.mission);
             report["campaign"]["premises"] = serde_json::json!(squad.premises);
             report["campaign"]["commander"] =

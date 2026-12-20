@@ -35,8 +35,28 @@ def check(game, data, root):
         assert proc.returncode == 0, proc.stderr
         return json.loads(report.read_bytes())
 
+    def check_footsteps(scene, materials):
+        # CH01 starts with Keller and Weber in character ID order.
+        previous = {}
+        for event in scene["footsteps"]:
+            character = event["character"]
+            assert character in (1, 2)
+            frame = event["frame"]
+            trace = scene["squad"][character - 1]["trace_metres"]
+            assert 1 <= frame < len(trace)
+            assert any(trace[frame][axis] != trace[frame - 1][axis] for axis in (0, 2))
+            assert sum((trace[frame][i] - event["position"][i]) ** 2 for i in (0, 2)) < 1
+            assert 0 < event["level"] <= 1 and event["variant"] in (0, 1, 2)
+            if character in previous:
+                assert previous[character]["frame"] < frame
+                assert previous[character]["variant"] != event["variant"]
+            previous[character] = event
+        assert set(previous) == {1, 2}
+        assert materials <= {event["surface"] for event in scene["footsteps"]}
+
     run("continue", failure="")
     first = run("new", 45, "otto,otto-lamp,lease-desk")
+    check_footsteps(first, {"gravel", "boards"})
     assert first["player"]["name"] == "NPC_KELLER"
     assert first["player"]["source"]["model"] == "zm-ch01-fixture"
     assert first["campaign"]["commander"] == 1 and len(first["squad"]) == 2
@@ -64,6 +84,7 @@ def check(game, data, root):
     assert level.read_bytes() == settings
     assert slot.read_bytes() == before
     mid = run("continue", 100, "inventory-cabinet,archive-box,briefing-table,briefing-table")
+    check_footsteps(mid, {"boards", "rug"})
     result = mid["campaign"]
     assert result["settlements"] == 1 and result["headquarters"] == "M01"
     assert len(result["items"]) == 2 and len({item["id"] for item in result["items"]}) == 2
@@ -94,6 +115,7 @@ def check(game, data, root):
     assert after["campaign"]["archive"] == archive
     assert after["campaign"]["premises"] == result["premises"]
     again = run("continue")
+    assert again["footsteps"] == []
     for field in ("mission", "campaign", "clock"):
         assert again[field] == after[field], field
 

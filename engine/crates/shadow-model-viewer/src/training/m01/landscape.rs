@@ -7,6 +7,8 @@ use bevy::{
 use serde::Deserialize;
 use shadow_formats::TerrainGrid;
 
+mod footing;
+pub(super) use footing::{Footing, Ground};
 mod houses;
 mod parking;
 mod roads;

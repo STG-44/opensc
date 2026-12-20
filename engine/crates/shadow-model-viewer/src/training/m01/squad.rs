@@ -17,6 +17,7 @@ use std::collections::VecDeque;
 
 pub(super) struct Member {
     pub actor: Player,
+    pub(super) stride: super::footsteps::Stride,
     pub character: Option<CharacterId>,
     pub queued: VecDeque<Vec3>,
     pub render: Option<MemberRig>,
@@ -56,6 +57,7 @@ impl Squad {
                 .map(|(index, actor)| Member {
                     actor,
                     character: None,
+                    stride: super::footsteps::Stride::new(index),
                     queued: VecDeque::new(),
                     render: None,
                     in_formation: index != 0,
@@ -193,6 +195,7 @@ impl Squad {
     fn return_to_approach(&mut self, orbit: &mut Orbit) {
         for member in &mut self.members {
             member.clear_orders();
+            member.stride.clear();
             member.actor.return_to_spawn();
             member.actor.running = false;
         }
@@ -277,6 +280,9 @@ impl Squad {
         dt: f32,
     ) {
         if self.frozen() {
+            for member in &mut self.members {
+                member.stride.contact = None;
+            }
             return;
         }
 
@@ -442,6 +448,9 @@ impl Member {
         actor.step(&ButtonInput::default(), dt, grid);
         if let Some(site) = site {
             site.guard(actor, previous, grid);
+        }
+        if self.character.is_some() {
+            self.stride.advance(actor, previous);
         }
     }
 }

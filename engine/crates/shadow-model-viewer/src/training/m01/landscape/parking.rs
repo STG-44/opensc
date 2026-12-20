@@ -90,7 +90,7 @@ pub(super) fn prepare(world: &mut Landscape, grid: &mut TerrainGrid) -> Result<(
     Ok(())
 }
 
-fn paving(world: &Landscape, grid: &TerrainGrid, batch: &mut Batch) {
+pub(super) fn paving(world: &Landscape, mut patch: impl FnMut(Ground, [Vec2; 4], Vec3, f32)) {
     // The kerb and footway detour behind the parked car. Outside the centre
     // the gravel turnout meets the roadside directly.
     for road in &world.roads {
@@ -115,9 +115,8 @@ fn paving(world: &Landscape, grid: &TerrainGrid, batch: &mut Batch) {
                 {
                     let points = TAPER.map(|t| bay.anchor + axis * t);
                     let [a, b, c, d] = points;
-                    roads::project(
-                        batch,
-                        grid,
+                    patch(
+                        if urban { Ground::Stone } else { Ground::Gravel },
                         [
                             a + outward * (half - 0.1),
                             d + outward * (half - 0.1),
@@ -144,9 +143,8 @@ fn paving(world: &Landscape, grid: &TerrainGrid, batch: &mut Batch) {
                     for (inside, outside, tint, lift) in
                         [(3.12, 4.7, 0xa29c8e, 0.028), (3.04, 3.26, 0xc3bca9, 0.038)]
                     {
-                        roads::project(
-                            batch,
-                            grid,
+                        patch(
+                            Ground::Stone,
                             [
                                 p + n * (inside + u),
                                 q + m * (inside + v),
@@ -249,7 +247,9 @@ fn car(batch: &mut Batch, paint: Vec3, estate: bool) {
 }
 
 pub(super) fn draw(world: &Landscape, grid: &TerrainGrid, batch: &mut Batch, pavement: &mut Batch) {
-    paving(world, grid, pavement);
+    paving(world, |_, corners, color, lift| {
+        roads::project(pavement, grid, corners, color, lift)
+    });
     for bay in &world.parking {
         // Fit a rigid body to both axles instead of warping the silhouette.
         let sample = |offset: Vec2| ground(grid, bay.centre + offset);

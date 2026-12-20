@@ -59,6 +59,19 @@ pub(super) fn project(
 
 pub(super) fn build(world: &Landscape, grid: &TerrainGrid, posts: &mut Batch) -> Batch {
     let mut strip = Batch::default();
+    visit(world, Some((grid, posts)), |_, corners, color, lift| {
+        project(&mut strip, grid, corners, color, lift);
+    });
+    strip
+}
+
+// Both the player surface lookup and the draped road mesh use these
+// clipped lane and shoulder outlines, including joins on curved roads.
+pub(super) fn visit(
+    world: &Landscape,
+    mut markers: Option<(&TerrainGrid, &mut Batch)>,
+    mut patch: impl FnMut(Ground, [Vec2; 4], Vec3, f32),
+) {
     for (index, road) in world.roads.iter().enumerate() {
         let (color, layer) = match road.surface {
             Surface::Asphalt => (0x494b49, 0.046),
@@ -83,16 +96,21 @@ pub(super) fn build(world: &Landscape, grid: &TerrainGrid, posts: &mut Batch) ->
                     .map(|offset| (p + side * offset).clamp(Vec2::ZERO, Vec2::splat(SIZE)));
                 if let Some(last) = prev {
                     for k in 0..3 {
-                        project(
-                            &mut strip,
-                            grid,
+                        let ground = match (k, road.surface) {
+                            (1, Surface::Asphalt) => Ground::Asphalt,
+                            (1, Surface::Trail) => Ground::Trail,
+                            _ => Ground::Gravel,
+                        };
+                        patch(
+                            ground,
                             [last[k], row[k], row[k + 1], last[k + 1]],
                             if k == 1 { rgb(color) } else { rgb(0x918062) },
                             lift,
                         );
                     }
                 }
-                if matches!(road.surface, Surface::Asphalt)
+                if let Some((grid, posts)) = &mut markers
+                    && matches!(road.surface, Surface::Asphalt)
                     && j % 8 == 3
                     && !(2050. ..2240.).contains(&p.x)
                     && world.yards.iter().all(|yard| yard.path[2].distance(p) > 5.)
@@ -115,5 +133,4 @@ pub(super) fn build(world: &Landscape, grid: &TerrainGrid, posts: &mut Batch) ->
             }
         }
     }
-    strip
 }

@@ -447,9 +447,33 @@ Russian and English menus and the field at 1280 × 720. Windows, Linux,
 Apple Silicon and physical speaker output were not checked. CI skipped
 at the owner's request.
 
+## 2026-12-20 — ZM-020 on main — Play spatial footsteps from resolved CH01 movement and surface materials
+
+Keller and Weber emit transient boot contacts after movement and
+collisions. Native gait phase and resolved distance drive cadence.
+The animated support foot samples the HQ floor and rug or a scene
+index built from the rendered roads, shoulders, paving and paths.
+Accumulated wetness and snow affect outdoor sounds. Three original
+generated mono clips per surface share the existing listener, volume
+and pause behavior. No gameplay hearing, save format or Legacy changes.
+
+Campaign diagnostics now expose contacts alongside position traces.
+On Intel macOS, 175 contacts across four routes coincided with actual
+movement. Checked direct control against a closed door, formation
+movement, reset, pause, muted playback, all 27 waveforms and cadence
+at 24, 60 and 120 Hz. Inspected the Russian field at 1280 × 720.
+
+Formatting, 866 locked workspace tests, strict all-target Clippy, the
+locked game build, separate-process CH01, v3 and v7 migration, both
+Legacy routes, five older checkpoints and byte-identical training JSON
+passed locally. CI skipped at the owner's request. The mix and weather
+thresholds are provisional. Clothing and crawling sounds, wading
+(currently blocked by the shoreline), speaker tests, Windows, Linux
+and Apple Silicon remain open.
+
 ## Current next task
 
-ZM-020. Drive surface-dependent footsteps from resolved squad movement, with silence on blocked steps, pause, restore and repositioning.
+ZM-020. Smooth the transition between outdoor weather audio and the HQ interior using the existing listener, room bounds and sliding door state. Preserve weather simulation and gameplay hearing.
 
 ## Checks and blockers at the original design handoff
 

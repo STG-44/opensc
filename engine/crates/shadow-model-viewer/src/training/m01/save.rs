@@ -261,6 +261,7 @@ impl Checkpoint {
             squad.members.iter_mut().zip(&self.members).zip(points)
         {
             member.clear_orders();
+            member.stride.clear();
             let actor = &mut member.actor;
             actor.reset_spawn();
             actor.position = position;

@@ -189,6 +189,8 @@ pub(super) fn display(
 
 use super::landscape::{Batch, rgb, unit};
 
+pub(super) const RUG_SIZE: Vec2 = Vec2::new(3.8, 2.2);
+
 fn floor(site: &Blockout, batch: &mut Batch) {
     // Stagger board ends, using a single vertex-colour mesh for the room.
     let span = site.size;
@@ -224,7 +226,7 @@ fn floor(site: &Blockout, batch: &mut Batch) {
         );
     }
     for (i, (w, d, color)) in [
-        (3.8, 2.2, 0x4b3327),
+        (RUG_SIZE.x, RUG_SIZE.y, 0x4b3327),
         (3.73, 2.13, 0x944937),
         (3.52, 1.92, 0xd0a368),
         (3.44, 1.84, 0x773d34),
