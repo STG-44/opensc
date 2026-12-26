@@ -19,14 +19,14 @@ APPIMAGETOOL_URL = 'https://github.com/AppImage/appimagetool/releases/download/1
 APPIMAGETOOL_SHA256 = 'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0'
 DESKTOP = '''[Desktop Entry]
 Type=Application
-Name=OpenSC Launcher
-Comment=Launcher for Open Shadow Company
+Name=ZAIKIN Interactive
+Comment=Zero Mandate and OpenSC Legacy
 Comment[ru]=Лаунчер Open Shadow Company
 Exec=opensc-launcher
 Icon=opensc-launcher
 Categories=Game;
 Terminal=false
-StartupWMClass=OpenSC Launcher
+StartupWMClass=ZAIKIN Interactive
 '''
 
 
@@ -41,7 +41,7 @@ def copy_executable(source, target):
 
 
 def mac_app(binary, root, version, platform):
-    app = root / 'OpenSC Launcher.app'
+    app = root / 'ZAIKIN Interactive.app'
     contents = app / 'Contents'
     copy_executable(binary, contents / 'MacOS/opensc-launcher')
     resources = contents / 'Resources'
@@ -54,7 +54,7 @@ def mac_app(binary, root, version, platform):
                 name = f'icon_{size}x{size}' + ('@2x' if scale == 2 else '') + '.png'
                 run('sips', '-z', size * scale, size * scale, PROJECT / 'assets/opensc-1024.png', '--out', iconset / name, stdout=subprocess.DEVNULL)
         run('iconutil', '-c', 'icns', iconset, '-o', resources / 'opensc.icns')
-    info = dict(CFBundleName='OpenSC Launcher', CFBundleDisplayName='OpenSC Launcher', CFBundleExecutable='opensc-launcher', CFBundleIdentifier='ru.zaikinagroup.opensc.launcher', CFBundleIconFile='opensc.icns', CFBundlePackageType='APPL', CFBundleShortVersionString=version, CFBundleVersion=version, LSMinimumSystemVersion='11.0' if platform == 'macos-aarch64' else '10.15', NSHighResolutionCapable=True, LSApplicationCategoryType='public.app-category.games')
+    info = dict(CFBundleName='ZAIKIN Interactive', CFBundleDisplayName='ZAIKIN Interactive', CFBundleExecutable='opensc-launcher', CFBundleIdentifier='ru.zaikinagroup.opensc.launcher', CFBundleIconFile='opensc.icns', CFBundlePackageType='APPL', CFBundleShortVersionString=version, CFBundleVersion=version, LSMinimumSystemVersion='11.0' if platform == 'macos-aarch64' else '10.15', NSHighResolutionCapable=True, LSApplicationCategoryType='public.app-category.games')
     with (contents / 'Info.plist').open('wb') as stream:
         plistlib.dump(info, stream)
     if sys.platform == 'darwin':
@@ -85,9 +85,9 @@ def mac_packages(binary, root, output, stem, args):
         volume.mkdir()
         shutil.copytree(app, volume / app.name)
         (volume / 'Applications').symlink_to('/Applications', target_is_directory=True)
-        (volume / 'Установка.txt').write_text('Перетащите OpenSC Launcher.app в Applications.\nОткройте приложение из папки Программы.\nТестовая сборка не заверена Apple (ad-hoc подпись).\nДвижок и игровые данные устанавливаются отдельно.\n')
+        (volume / 'Установка.txt').write_text('Перетащите ZAIKIN Interactive.app в Applications.\nОткройте приложение из папки Программы.\nТестовая сборка не заверена Apple (ad-hoc подпись).\nВыберите Test для Zero Mandate или Legacy для OpenSC.\n')
         dmg = output / (stem + '.dmg')
-        run('hdiutil', 'create', '-volname', f'OpenSC {args.version}', '-srcfolder', volume, '-ov', '-format', 'UDZO', dmg)
+        run('hdiutil', 'create', '-volname', f'ZAIKIN Interactive {args.version}', '-srcfolder', volume, '-ov', '-format', 'UDZO', dmg)
         generated.append(dmg)
     return generated
 
@@ -207,7 +207,7 @@ optdepend = xdg-desktop-portal: native folder picker
 
 def source_hashes():
     paths = [PROJECT / name for name in ['Cargo.toml', 'Cargo.lock', 'build.rs', 'src/launcher-update-key.bin',
-             'crates/report-protocol/Cargo.toml', 'assets/opensc.png', 'assets/opensc.ico', 'assets/opensc-1024.png', 'deploy/site/assets/operation-map.jpg']]
+             'crates/report-protocol/Cargo.toml', 'assets/opensc.png', 'assets/opensc.ico', 'assets/opensc-1024.png', 'deploy/site/assets/operation-map.jpg', 'assets/zero-mandate-m01.png']]
     paths += list((PROJECT / 'src').rglob('*.rs'))
     paths += list((PROJECT / 'crates/report-protocol/src').rglob('*.rs'))
     paths += [PROJECT/'engine/Cargo.toml',PROJECT/'engine/crates/shadow-formats/Cargo.toml',PROJECT/'third-party/unshield-LICENSE.txt']
@@ -218,7 +218,7 @@ def source_hashes():
 
 
 def notices(metadata, destination):
-    text = ['OpenSC Launcher: project and third-party notices\n', '\nOpenSC project source — MIT License\n', (PROJECT/'LICENSE').read_text(encoding='utf-8'), '\nInstallShield format reference: twogood/unshield\n', (PROJECT/'third-party/unshield-LICENSE.txt').read_text(encoding='utf-8')]
+    text = ['ZAIKIN Interactive: project and third-party notices\n', '\nOpenSC project source — MIT License\n', (PROJECT/'LICENSE').read_text(encoding='utf-8'), '\nInstallShield format reference: twogood/unshield\n', (PROJECT/'third-party/unshield-LICENSE.txt').read_text(encoding='utf-8')]
     text += ['\nBundled modified Noto Sans regional UI fonts — SIL Open Font License 1.1\n', (PROJECT/'engine/crates/opensc-localization/assets/fonts/OFL.txt').read_text(encoding='utf-8')]
     text += ['\nDejaVu Sans font\n', (PROJECT/'engine/crates/shadow-viewer/assets/fonts/LICENSE-DejaVu.txt').read_text(encoding='utf-8')]
     for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version'])):

@@ -63,6 +63,7 @@ pub struct Launcher {
     inspected_path: Option<String>,
     importing: bool,
     hero: Option<egui::TextureHandle>,
+    still_water: Option<egui::TextureHandle>,
     pending_play: bool,
     engine_check_pending: bool,
     background_receiver: Option<Receiver<BackgroundCheck>>,
@@ -109,17 +110,29 @@ impl Launcher {
                         egui::TextureOptions::LINEAR,
                     )
                 });
+        let still_water = image::load_from_memory(include_bytes!("../assets/zero-mandate-m01.png"))
+            .ok()
+            .map(|shot| {
+                // Viewport inside the chapter capture, clear of both HUD panels.
+                let image = shot.crop_imm(320, 0, 960, 640).into_rgba8();
+                cc.egui_ctx.load_texture(
+                    "still-water",
+                    egui::ColorImage::from_rgba_unmultiplied([960, 640], image.as_raw()),
+                    egui::TextureOptions::LINEAR,
+                )
+            });
         let loaded = Config::load(&root);
         let mut error = loaded.as_ref().err().map(|e| format!("{e:#}"));
         let mut config = loaded.unwrap_or_default();
         install_fonts(&cc.egui_ctx, config.language);
         if let Some(path) = data {
+            config.set_channel(UpdateChannel::Legacy);
             config.data_path = path;
             if let Err(save_error) = config.save(&root) {
                 error = Some(format!("{save_error:#}"));
             }
         }
-        let installed = Installed::load(&root);
+        let installed = Installed::load(&config.channel.install_root(&root));
         let error = error.or_else(|| installed.as_ref().err().map(|e| format!("{e:#}")));
         let reports = crate::report_ui::Form::load(&root);
         let mut launcher = Self {
@@ -139,6 +152,7 @@ impl Launcher {
             inspected_path: None,
             importing: false,
             hero,
+            still_water,
             pending_play: false,
             engine_check_pending: true,
             background_receiver: None,
@@ -401,7 +415,7 @@ impl Launcher {
         self.error = None;
         self.cancel.store(false, Ordering::Relaxed);
         let cancel = self.cancel.clone();
-        let root = self.root.clone();
+        let root = self.config.channel.install_root(&self.root);
         self.status = "Загрузка и проверка файлов…".into();
         self.download_started = Some(Instant::now());
         self.progress = Some(Progress {
@@ -435,7 +449,7 @@ impl Launcher {
         self.cancel.store(false, Ordering::Relaxed);
         let cancel = self.cancel.clone();
         self.status = "Проверка установленных файлов…".into();
-        let root = self.root.clone();
+        let root = self.config.channel.install_root(&self.root);
         let (tx, rx) = mpsc::channel();
         self.receiver = Some(rx);
         let ctx = ctx.clone();
@@ -508,6 +522,7 @@ impl Launcher {
                     self.available = Some(available);
                 }
                 Event::Checked(Ok(None)) => {
+                    self.available = None;
                     self.pending_play = false;
                     self.status = "В выбранном канале пока нет сборки".into()
                 }
@@ -593,7 +608,7 @@ impl Launcher {
                             .crash(&self.root, &self.config, self.installed.as_ref());
                     }
                     self.status = if status.success() {
-                        "Файлы оригинала готовы"
+                        "Установлена последняя версия. Можно играть"
                     } else {
                         "Игра неожиданно завершилась"
                     }
@@ -609,7 +624,8 @@ impl Launcher {
         }
         self.background_updates(ctx);
         self.auto_install(ctx);
-        if self.inventory.is_none()
+        if self.config.channel == UpdateChannel::Legacy
+            && self.inventory.is_none()
             && !self.engine_check_pending
             && self.launcher_receiver.is_none()
             && self.launcher_ready.is_none()
@@ -686,22 +702,39 @@ impl Launcher {
         }
     }
 
+    fn channels(&mut self, ui: &mut egui::Ui) {
+        let mut channel = self.config.channel;
+        ui.add_enabled_ui(!self.busy() && self.child.is_none(), |ui| {
+            ui.horizontal(|ui| {
+                for choice in UpdateChannel::ALL {
+                    ui.selectable_value(&mut channel, choice, choice.label());
+                }
+            });
+        });
+        self.select_channel(channel);
+    }
+
     fn select_channel(&mut self, channel: UpdateChannel) {
         if self.config.channel == channel || self.busy() || self.child.is_some() {
             return;
         }
         self.config.set_channel(channel);
+        let active = Installed::load(&channel.install_root(&self.root));
+        self.installed = active.as_ref().ok().cloned().flatten();
         self.background_receiver = None;
         self.next_update_check = Instant::now() + UPDATE_CHECK_INTERVAL;
         self.update_check_interval = UPDATE_CHECK_INTERVAL;
         self.available = None;
         self.blocked_update = None;
         self.pending_play = false;
-        self.error = None;
-        self.status = format!(
-            "Канал: {}. Обновление проверится перед запуском игры",
-            channel.label()
-        );
+        self.error = active.err().map(|e| format!("{e:#}"));
+        self.status = match channel {
+            UpdateChannel::Prod => "В выбранном канале пока нет сборки".into(),
+            _ => format!(
+                "Канал: {}. Обновление проверится перед запуском игры",
+                channel.label()
+            ),
+        };
         self.save();
     }
 
@@ -709,11 +742,17 @@ impl Launcher {
         let Some(installed) = &self.installed else {
             return false;
         };
+        if installed.standalone() != (self.config.channel != UpdateChannel::Legacy) {
+            return false;
+        }
         let source = installed.source.as_str();
         source == self.config.manifest_url
-            || (self.config.channel == UpdateChannel::Stable
-                && self.config.manifest_url == opensc_launcher::DEFAULT_MANIFEST
-                && source == opensc_launcher::LEGACY_MANIFEST)
+            || (self.config.channel == UpdateChannel::Legacy
+                && self.config.manifest_url == opensc_launcher::LEGACY_MANIFEST
+                && matches!(
+                    source,
+                    opensc_launcher::OLD_MANIFEST | opensc_launcher::OLD_STABLE_MANIFEST
+                ))
             || installed
                 .release
                 .fingerprint()
@@ -736,7 +775,7 @@ impl Launcher {
         {
             return;
         }
-        if self.data_path().is_none() {
+        if !self.data_ready() {
             self.settings = true;
             return;
         }
@@ -756,7 +795,7 @@ impl Launcher {
             && self.launcher_receiver.is_none()
             && self.launcher_handoff.is_none()
             && self.error.is_none()
-            && self.data_path().is_some()
+            && self.data_ready()
             && self
                 .available
                 .as_ref()
@@ -771,7 +810,12 @@ impl Launcher {
         let rect = ui.max_rect();
         let painter = ui.painter();
         painter.rect_filled(rect, 0, BACKGROUND);
-        if let Some(texture) = &self.hero {
+        let hero = if self.config.channel == UpdateChannel::Legacy {
+            &self.hero
+        } else {
+            &self.still_water
+        };
+        if let Some(texture) = hero {
             let source = texture.size_vec2().x / texture.size_vec2().y;
             let aspect = rect.aspect_ratio();
             let (w, h) = if aspect > source {
@@ -791,14 +835,26 @@ impl Launcher {
         painter.add(egui::Shape::mesh(fade));
     }
 
+    fn data_ready(&self) -> bool {
+        self.config.channel != UpdateChannel::Legacy || self.data_path().is_some()
+    }
+
     fn launch(&mut self) {
-        let Some(data) = self.data_path() else {
-            self.settings = true;
-            return;
-        };
         self.save();
         if let Some(installed) = &self.installed {
-            match installed.launch(&self.root, &data) {
+            let result = if self.config.channel == UpdateChannel::Legacy {
+                let Some(data) = self.data_path() else {
+                    self.settings = true;
+                    return;
+                };
+                installed.launch(&self.root, &data)
+            } else {
+                installed.launch_campaign(
+                    &self.config.channel.install_root(&self.root),
+                    self.config.language,
+                )
+            };
+            match result {
                 Ok(child) => {
                     self.child = Some(child);
                     self.status = "Игра запущена".into();
@@ -900,7 +956,19 @@ impl Launcher {
                     .available
                     .as_ref()
                     .is_some_and(|a| self.needs_update(a));
-                let text = if self.child.is_some() {
+                let empty = (self.config.channel == UpdateChannel::Prod
+                    && self.available.is_none())
+                    || self
+                        .available
+                        .as_ref()
+                        .is_some_and(|a| !updater::supported(a));
+                let text = if empty {
+                    if self.config.language == Locale::Russian {
+                        "НЕТ СБОРКИ"
+                    } else {
+                        "UNAVAILABLE"
+                    }
+                } else if self.child.is_some() {
                     "ИГРА ЗАПУЩЕНА"
                 } else if self.busy() || self.pending_play || self.engine_check_pending {
                     if self.importing {
@@ -922,12 +990,13 @@ impl Launcher {
                     }
                 } else if self.installed.is_none() {
                     "СКАЧАТЬ ИГРУ"
-                } else if self.data_path().is_none() {
+                } else if !self.data_ready() {
                     "ВЫБРАТЬ ФАЙЛЫ"
                 } else {
                     "ИГРАТЬ"
                 };
-                let can_click = !self.busy()
+                let can_click = !empty
+                    && !self.busy()
                     && !self.engine_check_pending
                     && (self.launcher_receiver.is_none() || self.launcher_check_quiet)
                     && !self.pending_play
@@ -996,14 +1065,15 @@ impl eframe::App for Launcher {
             )
             .show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("OpenSC").size(27.0).strong());
-                    ui.add_space(18.0);
+                    ui.label(RichText::new("ZAIKIN").size(24.0).strong());
                     ui.label(
-                        RichText::new("SHADOW COMPANY: LEFT FOR DEAD")
+                        RichText::new("INTERACTIVE")
                             .monospace()
-                            .size(10.0)
+                            .size(11.0)
                             .color(ACCENT),
                     );
+                    ui.add_space(10.0);
+                    self.channels(ui);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(tr("НАСТРОЙКИ")).clicked() {
                             self.settings = !self.settings;
@@ -1015,6 +1085,7 @@ impl eframe::App for Launcher {
                 });
             });
         egui::TopBottomPanel::bottom("download")
+            .min_height(132.)
             .frame(
                 egui::Frame::new()
                     .fill(PANEL)
@@ -1033,7 +1104,20 @@ impl eframe::App for Launcher {
                     ui.allocate_ui_with_layout(Vec2::new(left, rect.height()), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.set_width(left);
                         ui.add_space((rect.height() * 0.15).clamp(20.0, 80.0));
-                        eyebrow(ui, "OPEN SHADOW COMPANY");
+                        if self.config.channel != UpdateChannel::Legacy {
+                            let ru = self.config.language == Locale::Russian;
+                            eyebrow(ui, if ru { "ГЛАВА 01    /    ВАЛЬДБРЮК" } else { "CHAPTER 01    /    WALDBRÜCK" });
+                            ui.add_space(10.);
+                            ui.label(RichText::new("ZERO\nMANDATE").size(if left>480. {62.}else{46.}).strong().color(Color32::from_rgb(244,239,223)));
+                            ui.add_space(12.);
+                            ui.label(RichText::new(if ru {"Тихая вода"}else{"Still Water"}).size(23.).color(ACCENT));
+                            ui.add_space(6.);
+                            ui.label(if self.config.channel==UpdateChannel::Prod {
+                                tr("В выбранном канале пока нет сборки")
+                            } else if ru { "Новая кампания и сохранения доступны в меню игры.".into() } else { "Start or continue a campaign from the game menu.".into() });
+                            return;
+                        }
+                        eyebrow(ui, "OPENSC    /    LEGACY");
                         ui.add_space(12.0);
                         ui.label(RichText::new(tr("ВЕРНУТЬСЯ\nВ СТРОЙ.")).size(if left > 550.0 { 64.0 } else { 50.0 }).strong().color(Color32::from_rgb(244, 239, 223)));
                         ui.add_space(14.0);
@@ -1047,6 +1131,17 @@ impl eframe::App for Launcher {
                     });
                     ui.allocate_ui_with_layout(Vec2::new(side, rect.height()), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.set_width(side);
+                        if self.config.channel != UpdateChannel::Legacy {
+                            let ru = self.config.language == Locale::Russian;
+                            if self.config.channel == UpdateChannel::Prod {
+                                news_card(ui,"PROD", if ru {"Канал пуст"}else{"No release yet"},if ru {"Для игры выберите Test или Legacy."}else{"Select Test or Legacy to play."});
+                            } else {
+                                news_card(ui,"TEST   /   0.1",if ru {"Первая глава"}else{"First chapter"},if ru {"Примите штаб на берегу водохранилища и выясните, что произошло с архивом."}else{"Take over the lakeside headquarters and find out what happened to the archive."});
+                                ui.add_space(10.);
+                                news_card(ui,if ru {"УСТАНОВКА"}else{"INSTALLATION"},"Zero Mandate",if ru {"Все ресурсы входят в игру. Для OpenSC выберите Legacy."}else{"All game assets are included. Choose Legacy to play OpenSC."});
+                            }
+                            return;
+                        }
                         egui::ScrollArea::vertical().id_salt("news").show(ui, |ui| {
                             eyebrow(ui, "ОБНОВЛЕНИЯ ПРОЕКТА");
                             ui.add_space(8.0);
@@ -1082,25 +1177,10 @@ impl eframe::App for Launcher {
                     ui.label(RichText::new(tr("Выбор языка применяется в лаунчере и игре.")).small().color(MUTED));
                     ui.separator();
                     ui.heading(tr("Канал обновлений"));
-                    let mut channel = self.config.channel;
-                    ui.add_enabled_ui(!self.busy() && self.child.is_none(), |ui| {
-                        ui.horizontal(|ui| {
-                            for choice in UpdateChannel::ALL {
-                                ui.selectable_value(&mut channel, choice, tr(choice.label()));
-                            }
-                        });
-                    });
-                    if channel != self.config.channel {
-                        self.select_channel(channel);
-                    }
-                    ui.label(RichText::new(tr(match self.config.channel {
-                        UpdateChannel::Stable => "Проверенные сборки. Рекомендуется для обычной игры.",
-                        UpdateChannel::Test => "Новые возможности для тестирования. Возможны ошибки.",
-                        UpdateChannel::NewGame => "Кампания OpenSC. Первая миссия «Тихая вода».",
-                    })).small().color(MUTED));
+                    self.channels(ui);
                     ui.label(RichText::new(tr("Выбор сохраняется автоматически. Обновления проверяются при открытии, каждые 5 минут и перед игрой. Фоновая проверка проходит незаметно.")).small().color(MUTED));
                     ui.separator();
-                    self.resource_card(ui, ctx);
+                    if self.config.channel==UpdateChannel::Legacy {self.resource_card(ui, ctx);}
                     ui.separator();
                     if ui.add_enabled(!self.busy() && self.child.is_none() && self.installed.is_some(), egui::Button::new(tr("Проверить файлы движка"))).clicked() {
                         self.verify(ctx);

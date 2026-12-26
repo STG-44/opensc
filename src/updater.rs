@@ -71,9 +71,34 @@ pub fn check(source: &str) -> Result<Option<Available>> {
     let manifest: Manifest =
         serde_json::from_slice(&bytes).context("Сервер вернул неверный манифест обновлений")?;
     manifest.validate(&source)?;
+    if let Some(release) = &manifest.release {
+        let standalone = match source.as_str() {
+            crate::TEST_MANIFEST | crate::PROD_MANIFEST => Some(true),
+            crate::LEGACY_MANIFEST | crate::OLD_MANIFEST | crate::OLD_STABLE_MANIFEST => {
+                Some(false)
+            }
+            _ => None,
+        };
+        if let Some(expected) = standalone {
+            ensure!(
+                release
+                    .entrypoints
+                    .values()
+                    .all(|path| campaign_binary(path) == expected),
+                "Сборка не соответствует выбранному каналу"
+            );
+        }
+    }
     Ok(manifest
         .release
         .map(|release| Available { source, release }))
+}
+
+fn campaign_binary(path: &str) -> bool {
+    matches!(
+        path.rsplit('/').next(),
+        Some("zero-mandate" | "zero-mandate.exe")
+    )
 }
 
 impl Installed {
@@ -105,10 +130,31 @@ impl Installed {
         Ok(())
     }
 
+    pub fn standalone(&self) -> bool {
+        self.release
+            .entrypoints
+            .get(&self.platform)
+            .is_some_and(|path| campaign_binary(path))
+    }
+
+    pub fn launch_campaign(
+        &self,
+        root: &Path,
+        language: opensc_localization::Locale,
+    ) -> Result<Child> {
+        ensure!(self.standalone(), "В канале нет сборки Zero Mandate");
+        let mut command = self.command(root)?;
+        command
+            .env_remove("SHADOW_GAME_DIR")
+            .args(["--campaign", "menu", "--language", language.code()])
+            .spawn()
+            .context("Не удалось запустить Zero Mandate")
+    }
+
     pub fn launch(&self, root: &Path, data_path: &Path) -> Result<Child> {
+        ensure!(!self.standalone(), "Выберите канал Zero Mandate");
         ensure!(data_path.is_dir(), "Укажи папку ресурсов оригинальной игры");
         let root = root.canonicalize()?;
-        let directory = self.directory(&root)?;
         let config = crate::config::Config::load(&root)?;
         let overrides = if config.overrides_path.trim().is_empty() {
             let path = root.join("overrides");
@@ -120,6 +166,27 @@ impl Installed {
         ensure!(overrides.is_dir(), "Папка улучшенных ресурсов не найдена");
         let game_settings = root.join("game/settings.json");
         fs::create_dir_all(game_settings.parent().context("Нет папки настроек игры")?)?;
+        let mut command = self.command(&root)?;
+        command
+            .arg("--game-dir")
+            .arg(data_path.canonicalize()?)
+            .arg("--language")
+            .arg(config.language.code());
+        if self.source.path().ends_with("/manifest-new-game-v1.json") {
+            command.args(["--new-game", "on"]);
+        } else {
+            command.arg("--settings").arg(game_settings);
+        }
+        command
+            .arg("--overrides")
+            .arg(overrides.canonicalize()?)
+            .spawn()
+            .context("Не удалось запустить OpenSC")
+    }
+
+    fn command(&self, root: &Path) -> Result<Command> {
+        let root = root.canonicalize()?;
+        let directory = self.directory(&root)?;
         let entrypoint = self
             .release
             .entrypoints
@@ -143,28 +210,15 @@ impl Installed {
         // A fixed argument contract; no shell and no remote commands from a manifest.
         let mut command = Command::new(executable);
         command
-            .arg("--game-dir")
-            .arg(data_path.canonicalize()?)
-            .arg("--language")
-            .arg(config.language.code());
-        if self.source.path().ends_with("/manifest-new-game-v1.json") {
-            command.args(["--new-game", "on"]);
-        } else {
-            command.arg("--settings").arg(game_settings);
-        }
-        command
             .env(
                 "RUST_LOG",
                 std::env::var("OPENSC_ENGINE_LOG").unwrap_or_else(|_| "info".into()),
             )
-            .arg("--overrides")
-            .arg(overrides.canonicalize()?)
             .current_dir(directory)
             .stdin(Stdio::null())
             .stdout(log.try_clone()?)
-            .stderr(log)
-            .spawn()
-            .context("Не удалось запустить движок")
+            .stderr(log);
+        Ok(command)
     }
 }
 

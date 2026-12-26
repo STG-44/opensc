@@ -497,6 +497,43 @@ fn inventories_without_following_symlinks() {
 
 #[cfg(unix)]
 #[test]
+fn standalone_starts_at_its_menu_without_importing_legacy_resources() {
+    let script = b"#!/bin/sh\nprintf '%s\\n' \"$@\" > launch-args.txt\n";
+    let server = Server::new(script.to_vec(), 200);
+    let mut release = release(script);
+    release.files[0].path = "bin/zero-mandate".into();
+    release
+        .entrypoints
+        .insert(opensc_launcher::platform(), release.files[0].path.clone());
+    let available = Available {
+        source: server.url.clone(),
+        release,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let installed =
+        updater::install(&available, root.path(), &AtomicBool::new(false), |_| {}).unwrap();
+    assert!(installed.launch(root.path(), root.path()).is_err());
+    assert!(
+        installed
+            .launch_campaign(root.path(), opensc_localization::Locale::Russian)
+            .unwrap()
+            .wait()
+            .unwrap()
+            .success()
+    );
+    let args = fs::read_to_string(
+        installed
+            .directory(root.path())
+            .unwrap()
+            .join("launch-args.txt"),
+    )
+    .unwrap();
+    assert_eq!(args, "--campaign\nmenu\n--language\nru\n");
+    assert!(!root.path().join("overrides").exists());
+}
+
+#[cfg(unix)]
+#[test]
 fn launches_with_data_path_as_one_argument() {
     let script = b"#!/bin/sh\nprintf '%s\\n' \"$@\" > launch-args.txt\n";
     let server = Server::new(script.to_vec(), 200);
@@ -556,7 +593,7 @@ fn old_launcher_configuration_keeps_defaults_for_game_integration() {
     assert!(config.overrides_path.is_empty());
     assert_eq!(
         config.channel,
-        opensc_launcher::config::UpdateChannel::Stable
+        opensc_launcher::config::UpdateChannel::Legacy
     );
 }
 

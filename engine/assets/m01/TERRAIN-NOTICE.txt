@@ -18,3 +18,5 @@ metres relative to 420 m NHN and uses local coordinates. first-area.heightfield
 is the central cutout. still-water.heightfield combines both grids with a
 48 m blend inside the perimeter of the central cutout. The fictional layout
 levels ground locally for the headquarters and village at runtime.
+Zero Mandate also filters the full survey and grades the motor court.
+The shoreline triangles and building foundations retain their elevations.

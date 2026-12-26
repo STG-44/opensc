@@ -8,13 +8,14 @@ game server is needed.
 From the repository root, with the workspace Rust toolchain installed, run
 
 ```sh
-cargo run --manifest-path engine/Cargo.toml --locked -p shadow-model-viewer --bin shadow-game -- --campaign menu --language en
+cargo run --manifest-path engine/Cargo.toml --locked -p shadow-model-viewer --bin zero-mandate -- --language en
 ```
 
 Use `--language ru` for Russian. The menu offers N for a new arrival, F9 to
-continue or Escape to quit. For a direct start replace `menu` with `new`
-or `continue`. Without campaign arguments the original OpenSC entry is
-unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
+continue or Escape to quit. Use `--campaign new` or `--campaign continue`
+for direct access. The Test channel starts the same standalone executable.
+OpenSC Legacy retains its own `shadow-game` entry point, original data
+import, training and separate scene checkpoints.
 
 ## One chapter and a return visit
 
@@ -76,9 +77,11 @@ unchanged. Its `--new-game on` playtest and scene checkpoints remain separate.
 5. Ctrl+X exits. Save first. Starting a new campaign keeps the old file
    until an explicit save to the same slot.
 
-The default slot is `game/zero-mandate.json` under the OpenSC user data
-directory. Override it with `--campaign-file PATH`. Set `OPENSC_HOME`
-to a disposable directory for isolated playtests. Campaign format 8
+The default slot is `game/zero-mandate.json` under the Zero Mandate user
+data directory. An existing OpenSC campaign slot stays usable in place.
+Override the slot with `--campaign-file PATH` or set `ZERO_MANDATE_HOME`
+to a disposable directory for isolated playtests. Older test scripts using
+`OPENSC_HOME` remain supported. Campaign format 8
 validates the journal, conversation, archive, clothing and contact history.
 It migrates versions 1–7. Previously issued jackets remain carried. The entrance, light switch, cabinet and lamp are
 saved for the next visit. Earlier saves start with the entrance open,
@@ -121,14 +124,14 @@ door. The roof visibility shortcut R and camera zoom have no acoustic
 effect. Reload indoors and check that the room mix starts there without
 an outdoor burst or an earlier thunderclap.
 
-The level is stored in `game/zero-mandate-audio.json` under the OpenSC
-user data directory. A corrupt file is preserved and changes then apply
+The level is stored in `game/zero-mandate-audio.json` in the
+game profile. A corrupt file is preserved and changes then apply
 only for this session. Automatic screenshot captures are silent.
 
 ## Diagnostics
 
 ```sh
-python3 engine/scripts/check_zm_campaign.py PATH_TO_SHADOW_GAME
+python3 engine/scripts/check_zm_campaign.py PATH_TO_ZERO_MANDATE
 ```
 
 This runs several processes from a temporary directory with an empty user
@@ -152,14 +155,48 @@ It uses fictional terms to check consent, authority, capacity, expiry,
 the first guaranteed wage and save replay. CH01 has no hiring policy or
 approved starting cash.
 
+## M01 visual reference checks
+
+The private Waldbrück 1985–1991 catalogue lists 236 references. Use the IDs
+below to find the source cards, dates and licence notes. These are review
+pointers. No photographs, signs or brand marks ship with the game.
+
+- Check the forest edge and reservoir against R001–R004, R006 and R007.
+  Inspect the slope in silhouette and from below as well as from the road.
+- Compare the rural approach with R087, R120 and R165. Look for a narrow
+  worn margin, uneven grass height, isolated seed heads and drainage.
+  Keep the gravel access distinct from paved roads.
+- Compare the village frontage with R028–R031. Vary render, masonry,
+  timber framing and roof lines. Check footways and parked cars together.
+- R086 can inform twilight values. The fog and fuel station examples
+  illustrate light spread and canopy proportions. They do not establish
+  the presence of a particular brand, pump or sign in Waldbrück.
+
+Check location and capture date against the chapter calendar before use.
+The reference library stays outside source control and release packages.
+
 ## Repeatable M01 rendering checks
 
 Run the local game with a separate test profile and these arguments.
+For the road crest compare the wet menu view with a clear noon inspection.
+Check these camera orbits using the command below.
+
+| View | Orbit |
+| --- | --- |
+| HQ motor court | `1782,5.7,-2381,2.27,0.38,21` |
+| Uphill view back to the jetty | `1770,5,-2366,0.45,0.32,25` |
+| Remote pasture | `840,36,-1584,1.05,0.23,14` |
+| Wooded ridge | `2484,44,-3052,-0.75,0.48,45` |
+
+Move across a sector boundary and back. Grass should stay rooted and
+reappear in the same locations. Check the clear road, waterline, parking
+bays and walking surface. The shoulder must follow the slope and share
+its shading. Wet gravel should show no triangular stripes.
 The camera target, yaw, pitch and distance stay fixed across revisions.
 Use the same resolution, time, weather and language for comparisons.
 
 ```sh
-shadow-game --campaign new --language en --window 1280x720 --weather clear --time-of-day 13 --day-length 0 --camera-orbit 1778,6,-2384,2.35,0.55,44 --screenshot arrival.png
+zero-mandate --campaign new --language en --window 1280x720 --weather clear --time-of-day 13 --day-length 0 --camera-orbit 1778,6,-2384,2.35,0.55,44 --screenshot arrival.png
 ```
 
 | View | Replace the camera values with | Inspect |

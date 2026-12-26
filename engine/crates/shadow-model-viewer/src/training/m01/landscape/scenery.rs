@@ -864,7 +864,7 @@ pub(super) fn headquarters(
 
 const BENCH: Vec2 = Vec2::new(1774., 2387.);
 const RAIL: Vec2 = Vec2::new(1767.5, 2387.);
-const VAN: Vec2 = Vec2::new(1782.5, 2376.4);
+pub(super) const VAN: Vec2 = Vec2::new(1782.5, 2376.4);
 
 pub(super) fn reserve_yard(world: &mut Landscape) {
     world.add_bounds(BENCH, Vec2::new(1.21, 0.33));

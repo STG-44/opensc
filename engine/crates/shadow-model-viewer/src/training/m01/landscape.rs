@@ -15,10 +15,12 @@ mod footing;
 pub(super) mod freight;
 pub(super) use footing::{Footing, Ground};
 pub(super) mod glass;
+pub(super) mod grass;
 mod houses;
 mod landing;
 mod parking;
 mod reflection;
+pub(super) mod relief;
 mod roads;
 mod scenery;
 mod shore;
@@ -361,6 +363,13 @@ impl Landscape {
     }
 }
 
+// Match the same smooth shading on terrain, clipped roads and shoulders.
+fn ground_normal(grid: &TerrainGrid, x: usize, y: usize) -> Vec3 {
+    let dx = grid.sample(x.saturating_sub(1), y) - grid.sample(x + 1, y);
+    let dz = grid.sample(x, y + 1) - grid.sample(x, y.saturating_sub(1));
+    Vec3::new(dx, grid.config.edge * 2., dz).normalize()
+}
+
 // Use global neighbours for normals on both sides of each tile seam.
 pub(super) fn terrain_tiles(grid: &TerrainGrid, tint: &[u8]) -> Vec<Mesh> {
     let edge = grid.config.edge;
@@ -382,10 +391,8 @@ pub(super) fn terrain_tiles(grid: &TerrainGrid, tint: &[u8]) -> Vec<Mesh> {
             let mut colors = Vec::with_capacity(count);
             for y in row * CELLS..=(row + 1) * CELLS {
                 for x in col * CELLS..=(col + 1) * CELLS {
-                    let dx = grid.sample(x.saturating_sub(1), y) - grid.sample(x + 1, y);
-                    let dz = grid.sample(x, y + 1) - grid.sample(x, y.saturating_sub(1));
                     positions.push([x as f32 * edge, grid.sample(x, y), -(y as f32) * edge]);
-                    normals.push(Vec3::new(dx, edge * 2., dz).normalize().to_array());
+                    normals.push(ground_normal(grid, x, y).to_array());
                     // Continuous UVs in metres across all 400 sectors. Preserve
                     // altitude, bank and slope tints at the survey vertices.
                     let p = Vec2::new(x as f32, y as f32) * edge * WORLD_SCALE;

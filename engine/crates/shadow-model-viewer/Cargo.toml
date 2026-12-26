@@ -27,3 +27,8 @@ path = "src/map.rs"
 [[bin]]
 name = "shadow-game"
 path = "src/game.rs"
+
+[[bin]]
+name = "zero-mandate"
+path = "src/zero_mandate.rs"
+test = false

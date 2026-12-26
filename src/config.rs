@@ -10,28 +10,38 @@ use std::{
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum UpdateChannel {
+    #[serde(alias = "stable")]
+    Legacy,
     #[default]
-    Stable,
+    #[serde(alias = "new_game")]
     Test,
-    NewGame,
+    Prod,
 }
 
 impl UpdateChannel {
-    pub const ALL: [Self; 3] = [Self::Stable, Self::Test, Self::NewGame];
+    pub const ALL: [Self; 3] = [Self::Test, Self::Legacy, Self::Prod];
 
     pub fn manifest(self) -> &'static str {
         match self {
-            Self::Stable => crate::DEFAULT_MANIFEST,
+            Self::Legacy => crate::LEGACY_MANIFEST,
             Self::Test => crate::TEST_MANIFEST,
-            Self::NewGame => crate::NEW_GAME_MANIFEST,
+            Self::Prod => crate::PROD_MANIFEST,
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Stable => "Стабильный",
-            Self::Test => "Тестовый",
-            Self::NewGame => "New game",
+            Self::Legacy => "Legacy",
+            Self::Test => "Test",
+            Self::Prod => "Prod",
+        }
+    }
+
+    pub fn install_root(self, root: &Path) -> PathBuf {
+        match self {
+            Self::Legacy => root.to_owned(),
+            Self::Test => root.join("zero-mandate/test"),
+            Self::Prod => root.join("zero-mandate/prod"),
         }
     }
 }
@@ -55,7 +65,7 @@ impl Default for Config {
             manifest_url: crate::DEFAULT_MANIFEST.into(),
             data_path: String::new(),
             overrides_path: String::new(),
-            channel: UpdateChannel::Stable,
+            channel: UpdateChannel::Test,
             language: Locale::Russian,
             confirmed_releases: Default::default(),
             extra: Default::default(),
@@ -95,13 +105,14 @@ impl Config {
         };
         let mut config: Self = serde_json::from_value(value.clone())
             .with_context(|| format!("Не удалось прочитать {}", path.display()))?;
-        // Older launchers retained the URL but removed the newer channel field.
-        if value.get("channel").is_none()
-            && let Some(channel) = UpdateChannel::ALL
-                .into_iter()
-                .find(|c| c.manifest() == config.manifest_url)
-        {
-            config.channel = channel;
+        // Missing channel means either a fresh install or a pre-channel
+        // OpenSC profile. Preserve custom URLs and existing original data.
+        if value.get("channel").is_none() {
+            config.channel = match value.get("manifest_url").and_then(|v| v.as_str()) {
+                Some(crate::NEW_GAME_MANIFEST | crate::TEST_MANIFEST) => UpdateChannel::Test,
+                None if !path.exists() => UpdateChannel::Test,
+                _ => UpdateChannel::Legacy,
+            };
         }
         if value.get("language").is_none()
             && let Ok(bytes) = fs::read(root.join("game/settings.json"))
@@ -112,10 +123,12 @@ impl Config {
             config.language = language;
         }
         // Migrate the old public channel, but retain explicitly configured local/custom servers.
-        if config.manifest_url == crate::LEGACY_MANIFEST
-            || UpdateChannel::ALL
-                .into_iter()
-                .any(|channel| channel.manifest() == config.manifest_url)
+        if matches!(
+            config.manifest_url.as_str(),
+            crate::OLD_MANIFEST | crate::OLD_STABLE_MANIFEST | crate::NEW_GAME_MANIFEST
+        ) || UpdateChannel::ALL
+            .into_iter()
+            .any(|channel| channel.manifest() == config.manifest_url)
         {
             config.manifest_url = config.channel.manifest().into();
         }
@@ -147,14 +160,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn new_game_channel_roundtrips_and_recovers_from_its_url() {
+    fn retired_new_game_migrates_to_test_and_recovers_from_its_url() {
         let root = tempfile::tempdir().unwrap();
         let mut config = Config::default();
-        config.set_channel(UpdateChannel::NewGame);
+        config.set_channel(UpdateChannel::Test);
         config.save(root.path()).unwrap();
         let loaded = Config::load(root.path()).unwrap();
-        assert_eq!(loaded.channel, UpdateChannel::NewGame);
-        assert_eq!(loaded.manifest_url, crate::NEW_GAME_MANIFEST);
+        assert_eq!(loaded.channel, UpdateChannel::Test);
+        assert_eq!(loaded.manifest_url, crate::TEST_MANIFEST);
         atomic_json(
             &root.path().join("config.json"),
             &serde_json::json!({"manifest_url": crate::NEW_GAME_MANIFEST}),
@@ -162,8 +175,33 @@ mod tests {
         .unwrap();
         assert_eq!(
             Config::load(root.path()).unwrap().channel,
-            UpdateChannel::NewGame
+            UpdateChannel::Test
         );
+    }
+
+    #[test]
+    fn retired_channels_and_prod_have_distinct_installations() {
+        let root = tempfile::tempdir().unwrap();
+        for (old, expected) in [
+            ("stable", UpdateChannel::Legacy),
+            ("new_game", UpdateChannel::Test),
+            ("prod", UpdateChannel::Prod),
+        ] {
+            atomic_json(
+                &root.path().join("config.json"),
+                &serde_json::json!({"channel":old,"manifest_url":crate::OLD_STABLE_MANIFEST}),
+            )
+            .unwrap();
+            let config = Config::load(root.path()).unwrap();
+            assert_eq!(config.channel, expected);
+            assert_eq!(config.manifest_url, expected.manifest());
+            config.save(root.path()).unwrap();
+            assert_eq!(Config::load(root.path()).unwrap().channel, expected);
+        }
+        let dirs = UpdateChannel::ALL.map(|c| c.install_root(root.path()));
+        assert_ne!(dirs[0], dirs[1]);
+        assert_ne!(dirs[0], dirs[2]);
+        assert_ne!(dirs[1], dirs[2]);
     }
 
     #[test]
@@ -177,18 +215,18 @@ mod tests {
         .unwrap();
         let config = Config::load(root.path()).unwrap();
         assert_eq!(config.language, Locale::English);
-        assert_eq!(config.channel, UpdateChannel::Stable);
+        assert_eq!(config.channel, UpdateChannel::Test);
     }
     #[test]
-    fn old_public_profile_migrates_to_stable_and_retains_resources() {
+    fn old_public_profile_migrates_to_legacy_and_retains_resources() {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("config.json"), serde_json::json!({
-            "manifest_url": crate::LEGACY_MANIFEST, "data_path": "original", "overrides_path": "mods",
+            "manifest_url": crate::OLD_MANIFEST, "data_path": "original", "overrides_path": "mods",
             "auto_update": false, "auto_update_launcher": false
         }).to_string()).unwrap();
         let config = Config::load(root.path()).unwrap();
-        assert_eq!(config.channel, UpdateChannel::Stable);
-        assert_eq!(config.manifest_url, crate::DEFAULT_MANIFEST);
+        assert_eq!(config.channel, UpdateChannel::Legacy);
+        assert_eq!(config.manifest_url, crate::LEGACY_MANIFEST);
         assert_eq!(config.data_path, "original");
         assert_eq!(config.overrides_path, "mods");
     }
@@ -197,17 +235,17 @@ mod tests {
     fn channel_survives_reopening_until_explicitly_changed() {
         let root = tempfile::tempdir().unwrap();
         let mut config = Config::load(root.path()).unwrap();
-        assert_eq!(config.channel, UpdateChannel::Stable);
+        assert_eq!(config.channel, UpdateChannel::Test);
         config.set_channel(UpdateChannel::Test);
         config.save(root.path()).unwrap();
         let mut config = Config::load(root.path()).unwrap();
         assert_eq!(config.channel, UpdateChannel::Test);
         assert_eq!(config.manifest_url, crate::TEST_MANIFEST);
-        config.set_channel(UpdateChannel::Stable);
+        config.set_channel(UpdateChannel::Legacy);
         config.save(root.path()).unwrap();
         assert_eq!(
             Config::load(root.path()).unwrap().manifest_url,
-            crate::DEFAULT_MANIFEST
+            crate::LEGACY_MANIFEST
         );
     }
 
@@ -241,8 +279,8 @@ mod tests {
         )
         .unwrap();
         let config = Config::load(root.path()).unwrap();
-        assert_eq!(config.channel, UpdateChannel::Stable);
-        assert_eq!(config.manifest_url, crate::DEFAULT_MANIFEST);
+        assert_eq!(config.channel, UpdateChannel::Legacy);
+        assert_eq!(config.manifest_url, crate::LEGACY_MANIFEST);
     }
 
     #[test]

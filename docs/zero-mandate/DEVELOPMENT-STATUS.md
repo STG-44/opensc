@@ -592,9 +592,42 @@ in daylight, rain on Low and after dark. Other platforms, release
 performance and final art review remain open. CI skipped at the owner's
 request.
 
+## 2026-12-26 — ZM-024 on main — Smooth the M01 approach and ship a standalone campaign launcher
+
+Rounded the full 4 × 4 km survey before sector splitting. The filter
+respects shoreline triangles, foundations and object contacts. A longer
+cut above the arrival road and continuous road normals soften the slope
+seen from the menu and motor court. On each four-metre axis, count a
+vertex when adjacent elevation changes differ by more than one metre.
+That count fell from 19,393 to 2,482 across the grid, including underwater
+terrain, and from 65 to 1 around the approach. The protected bank remains.
+Old checkpoints on the former ground follow the new height. Invalid poses
+still fail validation.
+
+Grass streams in repeatable 16 m patches around the camera, with two
+levels of detail, bounded worker tasks, wind and weather. The ground
+material continues beyond the blade range. Paths, roads, building pads,
+parked vehicles and water retain clear areas. See [playtest views and
+reference notes](PLAYTEST.md#m01-visual-reference-checks).
+
+The dedicated `zero-mandate` binary boots directly into the campaign menu
+and uses a separate profile for new players. Launcher 0.4.5 separates
+Test, Legacy and Prod installations. The existing OpenSC frontend and
+original files stay available through Legacy. The self-contained campaign
+package excludes the Legacy environment pack. See [channel policy](../UPDATE-CHANNELS.md).
+
+Intel macOS passed 916 locked engine workspace tests, 59 launcher tests,
+format checks and strict Clippy. All 18 publication tests passed on Linux.
+Checked the installed app, a clean campaign through settlement and revisit,
+old saves, both Legacy routes and byte-identical training JSON. Verified
+local macOS signatures, the disk image and the standalone game menu. The
+manual installer is ad hoc signed. The signed launcher update index stays
+unchanged. Windows, Linux and Apple Silicon game packages remain open.
+GitHub builds were skipped at the owner's request.
+
 ## Current next task
 
-ZM-024. Continue on M01 with the HQ interior and approach lamps. Profile startup, forest detail transitions and the lake reflection pass. The opening briefing, fire and vehicle damage to trees and sound replacement remain pending.
+ZM-024. Keep development on M01. Inspect remaining bank transitions and the HQ interior and approach lighting. Measure grass streaming and lake reflection costs. The opening briefing, tree damage and final sound and art passes remain open.
 
 ## Checks and blockers at the original design handoff
 

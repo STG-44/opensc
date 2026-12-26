@@ -1,4 +1,4 @@
-import bevy_pbr::render::{mesh_functions,view_transformations::position_world_to_clip};
+import bevy_pbr::render::{mesh_functions,mesh_view_bindings::view,view_transformations::position_world_to_clip};
 @if(PREPASS_PIPELINE)
 import bevy_pbr::prepass::io::{Vertex,VertexOutput,decompress_vertex};
 @else
@@ -23,7 +23,17 @@ fn vertex(raw:Vertex)->VertexOutput {
     let model=mesh_functions::get_world_from_local(raw.instance_index);
     let p=mesh_functions::mesh_position_local_to_world(model,vec4(v.position,1.0));
     var out:VertexOutput;
-    out.world_position=p+vec4(bend(p.xyz,v.uv_b*length(model[1].xyz)),0.0);
+    var weights=v.uv_b*length(model[1].xyz);
+    var at=p.xyz;
+    // Meadow UV1 stores height and a negative fade distance in metres.
+    // Lower the tips into the turf before a streaming tile retires.
+    if weights.y<0.0 {
+        let end=-weights.y;
+        let fade=smoothstep(end*0.55,end,distance(view.world_position.xyz,at));
+        at.y-=fade*weights.x;
+        weights=vec2(weights.x*0.38,weights.x*0.045)*(1.0-fade);
+    }
+    out.world_position=vec4(at+bend(at,weights),1.0);
     out.position=position_world_to_clip(out.world_position.xyz);
     out.uv=v.uv;
     out.uv_b=v.uv_b;

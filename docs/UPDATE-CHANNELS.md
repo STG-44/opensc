@@ -1,32 +1,40 @@
-# Launcher update policy and engine channels
+# ZAIKIN Interactive launcher channels
 
-The development launcher 0.4.3 checks for signed launcher and engine updates when
-opened and when Play is selected, and silently every five minutes while open.
-Unchanged background checks preserve ready text and keep Play available. Failures
-back off to ten, twenty and then thirty minutes. Launcher updates precede engine
-updates; a running game defers installation. See the [update lifecycle](LAUNCHER-UPDATES.md).
-Play checks the selected channel again, completes any
-engine update and only then starts the game. Failed or cancelled downloads keep
-the previous installation and wait for an explicit retry. When a pre-launch check fails, an already verified release of the selected channel can run offline. A recorded successful channel check allows reusing identical Stable/Test payloads. A release from a different unconfirmed channel is never used as an offline substitute.
+Version 0.4.5 separates the two games and their active installations.
+The launcher keeps its existing profile and application identifier so an
+upgrade preserves the language, custom URLs, original data and overrides.
 
-**Stable** is the default. **Test** is an explicit opt-in for new features.
-Changing the channel saves it immediately and clears the previous check result;
-it performs no network request until the next scheduled check, opening or game launch. Returning
-to Stable can install an older stable version. Versioned engine packages,
-original data, overrides and game preferences remain separate.
+| Channel | Product | Manifest in /updates/ | Installation relative to the launcher profile |
+| --- | --- | --- | --- |
+| Test | Zero Mandate, first chapter | `manifest-test-v1.json` | `zero-mandate/test` |
+| Legacy | OpenSC, original data required | `manifest-legacy-v1.json` | existing profile root |
+| Prod | Reserved, no release | `manifest-prod-v1.json` | `zero-mandate/prod` |
 
-Both manifests live beside the existing payloads:
+A fresh installation opens Test. Existing Stable and pre-channel profiles
+open Legacy. New game preferences migrate to Test. The old Stable and
+New game URLs remain available to old clients. The unqualified
+`manifest-v1.json` follows Legacy. Prod has its own v1 manifest with a
+null release. It cannot fall back to either game.
 
-- Stable: `/updates/manifest-stable-v1.json`
-- Test: `/updates/manifest-test-v1.json`
-- Legacy clients: `/updates/manifest-v1.json`, following Stable
+Test starts `zero-mandate --campaign menu --language CODE` with no external
+resource path. Only Legacy imports original archives. The launcher checks
+on startup and before play, then silently every five minutes. A failed
+background check backs off to ten, twenty and thirty minutes. A channel
+change persists immediately and uses that channel's installed pointer.
+The next scheduled check or play request checks the selected URL.
+Only verified, previously confirmed content can run offline.
 
-New engine releases are uploaded and verified before moving a channel pointer.
-Use `scripts/publish_engine_channel.py` with an explicit channel, the immutable
-candidate manifest and the previous pointer SHA-256. Stable promotion also
-requires the expected legacy pointer SHA-256. Test publication never changes
-Stable or the legacy pointer. Retain previous manifests for rollback.
+## Publication
 
-Launcher self-updates keep their independent Ed25519-signed channel. Choosing a
-test engine does not disable signature verification or install an unsigned
-launcher.
+Build the dedicated `zero-mandate` binary with the locked engine workspace.
+Use `engine/scripts/package-game.py --zero-mandate` and the target's Cargo
+metadata. Stage the resulting package with `scripts/publish_release.py`.
+Reject mismatched targets, unexpected files, external data and mixed products.
+Upload immutable payloads before using `scripts/publish_engine_channel.py`.
+Guard each existing pointer with its current SHA-256, including the old
+client alias when publishing Legacy. Keep the prior manifests for rollback.
+The script verifies file sizes, digests and product entry points.
+
+Launcher updates use the independent [signed index](LAUNCHER-UPDATES.md).
+A manually distributed installer does not change the trusted key or signed
+index. Only publish an automatic update after signing and verification.

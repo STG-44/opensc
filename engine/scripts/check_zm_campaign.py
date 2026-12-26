@@ -1,4 +1,4 @@
-"""Exercise CH01 across separate shadow-game processes in a disposable profile."""
+"""Exercise CH01 across separate game processes in a disposable profile."""
 
 import argparse
 import hashlib
@@ -12,7 +12,8 @@ import tempfile
 def check(game, data, root):
     slot = root / "campaign.json"
     report = root / "report.json"
-    env = dict(os.environ, OPENSC_HOME=str(root / "profile"))
+    profile = str(root / "profile")
+    env = dict(os.environ, OPENSC_HOME=profile, ZERO_MANDATE_HOME=profile)
     env.pop("SHADOW_GAME_DIR", None)
 
     def run(mode, seconds=0, inspect=None, *, revisit=False, failure=None, output=report, extra=()):

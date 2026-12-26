@@ -47,6 +47,7 @@ pub(super) struct Revisit {
 pub(crate) struct Blockout {
     pub arrival: Vec2,
     pub(super) landscape: Option<super::landscape::Landscape>,
+    pub(super) previous_ground: Option<TerrainGrid>,
     chapter: Option<Chapter>,
     pub(crate) climate: Option<environment::MissionClimate>,
     pub(super) revisit: Option<Revisit>,
@@ -166,9 +167,10 @@ impl Blockout {
             shift(&mut object.approach);
         }
         let mut site = Self::prepare(layout, grid)?;
-        site.landscape = Some(super::landscape::Landscape::prepare(
-            grid, site.water, &site.road,
-        )?);
+        let mut world = super::landscape::Landscape::prepare(grid, site.water, &site.road)?;
+        site.previous_ground = Some(grid.clone());
+        super::landscape::relief::round_slopes(grid, &site, &mut world);
+        site.landscape = Some(world);
         Ok(site)
     }
 
@@ -301,6 +303,7 @@ impl Blockout {
         let mut site = Self {
             arrival,
             landscape: None,
+            previous_ground: None,
             chapter: layout.chapter,
             climate,
             revisit: layout.revisit,

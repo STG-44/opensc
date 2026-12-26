@@ -25,7 +25,7 @@ pub(super) fn campaign_path(config: &crate::training::Config) -> PathBuf {
     config
         .campaign_file
         .clone()
-        .unwrap_or_else(|| default_path().with_file_name("zero-mandate.json"))
+        .unwrap_or_else(|| campaign_file_path("zero-mandate.json"))
 }
 
 pub(super) fn same_path(left: &Path, right: &Path) -> bool {
@@ -256,6 +256,20 @@ impl Checkpoint {
         grid: &TerrainGrid,
     ) -> SaveResult<()> {
         self.align_map(site.landscape.is_some());
+        // A checkpoint on a former ridge can be several metres above the
+        // new ground. Only migrate an actual previous surface hit. Keep
+        // normal height, obstacle and water checks on the resulting pose.
+        if let Some(previous) = &site.previous_ground {
+            for member in &mut self.members {
+                let p = Vec3::from_array(member.position);
+                if let Some(old) = player::surface(previous, p)
+                    && (old - p.y).abs() < 0.005
+                    && let Some(h) = player::surface(grid, p)
+                {
+                    member.position[1] = h;
+                }
+            }
+        }
         let points = self.validate(squad, site, grid)?;
         for ((member, saved), (position, interaction)) in
             squad.members.iter_mut().zip(&self.members).zip(points)
@@ -425,28 +439,54 @@ fn missing(error: &(dyn Error + 'static)) -> bool {
         .is_some_and(|error| error.kind() == io::ErrorKind::NotFound)
 }
 
+pub(super) fn campaign_file_path(name: &str) -> PathBuf {
+    if let Some(root) = std::env::var_os("ZERO_MANDATE_HOME") {
+        return PathBuf::from(root).join("game").join(name);
+    }
+    let legacy = default_path().with_file_name(name);
+    // Development builds stored only these two native files alongside
+    // OpenSC. Keep existing saves discoverable and explicit test profiles isolated.
+    if std::env::var_os("OPENSC_HOME").is_some() || legacy.is_file() {
+        return legacy;
+    }
+    let folder = if cfg!(any(windows, target_os = "macos")) {
+        "Zero Mandate"
+    } else {
+        "zero-mandate"
+    };
+    profile_dir(folder).join("game").join(name)
+}
+
 pub(super) fn default_path() -> PathBuf {
     let root = std::env::var_os("OPENSC_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("."));
-            if cfg!(target_os = "macos") {
-                home.join("Library/Application Support/OpenSC")
-            } else if cfg!(windows) {
-                std::env::var_os("LOCALAPPDATA")
-                    .map(PathBuf::from)
-                    .unwrap_or(home)
-                    .join("OpenSC")
+            profile_dir(if cfg!(any(windows, target_os = "macos")) {
+                "OpenSC"
             } else {
-                std::env::var_os("XDG_DATA_HOME")
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| home.join(".local/share"))
-                    .join("opensc")
-            }
+                "opensc"
+            })
         });
     root.join("game/m01-checkpoint.json")
+}
+
+fn profile_dir(folder: &str) -> PathBuf {
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    if cfg!(target_os = "macos") {
+        home.join("Library/Application Support").join(folder)
+    } else if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or(home)
+            .join(folder)
+    } else {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".local/share"))
+            .join(folder)
+    }
 }
 
 #[derive(Resource)]

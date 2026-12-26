@@ -33,28 +33,48 @@ class Channels(unittest.TestCase):
             self.assertEqual((root / 'manifest-stable-v1.json').read_bytes(), b'stable')
             self.assertEqual((root / 'manifest-v1.json').read_bytes(), b'stable')
 
-    def release(self, root):
+    def release(self, root, entry='zero-mandate'):
         payload = root / 'releases/test/bin/game'
         payload.parent.mkdir(parents=True)
         payload.write_bytes(b'engine')
         source = root / 'candidate.json'
-        source.write_text(json.dumps({'schema_version': 1, 'release': {'version': 'test', 'files': [
-            {'url': 'releases/test/bin/game', 'size': 6, 'sha256': channels.sha(b'engine')}
+        source.write_text(json.dumps({'schema_version': 1, 'release': {'version': 'test', 'entrypoints': {'linux-x86_64': entry}, 'files': [
+            {'path': entry, 'executable': True, 'platform': 'linux-x86_64', 'url': 'releases/test/bin/game', 'size': 6, 'sha256': channels.sha(b'engine')}
         ]}}))
         return source
 
-    def test_stable_promotion_is_guarded_and_updates_legacy(self):
+    def test_legacy_promotion_is_guarded_and_updates_original_alias(self):
         with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder);source = self.release(root)
+            root = Path(folder);source = self.release(root, 'shadow-game')
             (root / 'manifest-v1.json').write_bytes(b'old')
             with self.assertRaises(ValueError):
-                channels.promote(root, source, 'stable')
-            self.assertFalse((root / 'manifest-stable-v1.json').exists())
-            channels.promote(root, source, 'stable', legacy_expected=channels.sha(b'old'))
+                channels.promote(root, source, 'legacy')
+            self.assertFalse((root / 'manifest-legacy-v1.json').exists())
+            channels.promote(root, source, 'legacy', legacy_expected=channels.sha(b'old'))
             self.assertEqual((root / 'manifest-v1.json').read_bytes(), source.read_bytes())
-            self.assertEqual((root / 'manifest-stable-v1.json').read_bytes(), source.read_bytes())
+            self.assertEqual((root / 'manifest-legacy-v1.json').read_bytes(), source.read_bytes())
             with self.assertRaises(ValueError):
-                channels.promote(root, source, 'stable', expected='0' * 64, legacy_expected=channels.sha(source.read_bytes()))
+                channels.promote(root, source, 'legacy', expected='0' * 64, legacy_expected=channels.sha(source.read_bytes()))
+
+    def test_prod_starts_empty_and_never_overwrites_legacy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'manifest-v1.json').write_bytes(b'legacy')
+            candidate = root / 'empty.json'
+            candidate.write_text(json.dumps(dict(schema_version=1, release=None)))
+            for channel in ('legacy', 'test'):
+                with self.assertRaises(ValueError):
+                    channels.promote(root, candidate, channel)
+            channels.promote(root, candidate, 'prod')
+            self.assertEqual((root / 'manifest-prod-v1.json').read_bytes(), candidate.read_bytes())
+            self.assertEqual((root / 'manifest-v1.json').read_bytes(), b'legacy')
+
+    def test_reject_wrong_product(self):
+        for channel, entry in [('legacy', 'zero-mandate'), ('test', 'shadow-game'), ('prod', 'shadow-game')]:
+            with tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                with self.assertRaises(ValueError):
+                    channels.promote(root, self.release(root, entry), channel)
 
     def test_changed_payload_does_not_publish(self):
         with tempfile.TemporaryDirectory() as folder:

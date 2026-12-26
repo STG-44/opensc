@@ -769,8 +769,53 @@ pub(crate) fn run() -> Result<(), Box<dyn Error>> {
     }
     Ok(())
 }
+// An old Test launcher can still supply its original data arguments.
+// Never open those paths from the standalone executable.
+fn campaign_arguments(args: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut mode = false;
+    for pair in args.chunks(2) {
+        match pair[0].as_str() {
+            "--game-dir" | "--overrides" | "--settings" | "--new-game" => continue,
+            "--campaign" => mode = true,
+            _ => {}
+        }
+        out.extend_from_slice(pair);
+    }
+    if !mode {
+        out.extend(["--campaign".into(), "menu".into()]);
+    }
+    out
+}
+
+#[cfg(test)]
+#[test]
+fn standalone_enters_the_menu_without_opening_legacy_paths() {
+    let old = [
+        "--game-dir",
+        "/absent",
+        "--language",
+        "en",
+        "--settings",
+        "old",
+        "--overrides",
+        "mods",
+    ]
+    .map(str::to_owned);
+    assert_eq!(
+        campaign_arguments(&old),
+        ["--language", "en", "--campaign", "menu"]
+    );
+    assert_eq!(campaign_arguments(&[]), ["--campaign", "menu"]);
+    let resume = ["--campaign", "continue"].map(str::to_owned);
+    assert_eq!(campaign_arguments(&resume), resume);
+}
+
 fn config() -> Result<Option<Config>, Box<dyn Error>> {
-    let args = env::args().skip(1).collect::<Vec<_>>();
+    let mut args = env::args().skip(1).collect::<Vec<_>>();
+    if env!("CARGO_BIN_NAME") == "zero-mandate" {
+        args = campaign_arguments(&args);
+    }
     if args.iter().any(|a| a == "--help") {
         println!(
             "shadow-map-viewer --tutorial-smoke-json FILE.json | --combat-smoke-json FILE.json | --bda-smoke-json FILE.json | --grenade-smoke-json FILE.json | --fence-smoke-json FILE.json | --smg-smoke-json FILE.json | --medical-smoke-json FILE.json | --armor-smoke-json FILE.json | --vehicle-smoke-json FILE.json | --gate-smoke-json FILE.json | --jack-smoke-json FILE.json | --evacuation-smoke-json FILE.json | --selection-smoke-json FILE.json [--window 1280x720] [--language ru|en] --game-dir PATH [--overrides PATH] [--map NAME.mtf] [--terrain NAME] [--camera overview|camp] [--player on|off] [--player-action idle|walk|run|wave|pickup|stab|shoot|grenade|fence|smg|medical|armor|vehicle --player-seconds SECONDS] [--player-json FILE.json] [--scene-json FILE.json] [--screenshot FILE.png]\nБоец: ЛКМ — выбор/идти; двойной ЛКМ — бег; ПКМ — снять выбор, удержание — камера; H — остановить; T — слежение; Numpad — камера; Ctrl+P — пауза; Esc — учебная пауза; Ctrl+X — выход. Учебные: Home — начало, [ / ] — кадр. Просмотр карты: WASD — камера, ЛКМ/стрелки — вращение, C — площадка, Esc — выход."

@@ -28,14 +28,19 @@ def read_package(spec):
         raise ValueError("Use --package PLATFORM=/path/to/staged/package")
     root = Path(directory).resolve(strict=True)
     info = json.loads((root / "build-info.json").read_text(encoding="utf-8"))
-    if (info.get("project") != "opensc-engine" or info.get("target") != TARGETS[platform]
+    standalone = info.get("project") == "zero-mandate"
+    if standalone and (info.get("requires_original_data") is not False or info.get("environment_pack") is not None):
+        raise ValueError("Zero Mandate must be self-contained")
+    if (info.get("project") not in ("opensc-engine", "zero-mandate") or info.get("target") != TARGETS[platform]
             or info.get("original_data_included") is not False):
         raise ValueError("Package does not match the selected engine platform")
-    entrypoint = "bin/" + TARGETS[platform] + "/shadow-game" + (".exe" if platform.startswith("windows-") else "")
+    entrypoint = "bin/" + TARGETS[platform] + ("/zero-mandate" if standalone else "/shadow-game") + (".exe" if platform.startswith("windows-") else "")
     if info.get("entrypoint") != entrypoint:
         raise ValueError("Unexpected engine entrypoint")
     allowed = {entrypoint, "build-info.json", "README-RU.txt", "THIRD-PARTY-NOTICES.txt",
                "docs/CONTROLS-RU.md", "docs/HUD-RU.md", "package-files.json"}
+    if standalone:
+        allowed = {entrypoint, "build-info.json", "README.txt", "THIRD-PARTY-NOTICES.txt", "package-files.json"}
     environment = info.get('environment_pack')
     if environment is not None:
         expected = str(Path(entrypoint).parent / 'environment-pack').replace('\\', '/')
@@ -71,6 +76,9 @@ def build(args):
         raise ValueError("Output directory must not exist; use a new staging directory")
     platforms = {}
     packages = [read_package(spec) for spec in (args.package or [])]
+    standalone = [Path(pkg[2]).stem == "zero-mandate" for pkg in packages]
+    if any(standalone) and (args.engine or not all(standalone)):
+        raise ValueError("Cannot mix OpenSC and Zero Mandate in one release")
     if packages and args.resources:
         raise ValueError("Bevy packages use the player's original installation; select overrides in the launcher")
     for spec in args.engine or []:
@@ -130,7 +138,7 @@ def build(args):
     print(f"Prepared {len(files)} files in {output}")
     print("Copy the releases/ directory into the existing /updates/ document root first.")
     print("Promote the candidate with publish_engine_channel.py after verifying the uploads.")
-    print("Select test for new features; stable also updates the legacy client alias.")
+    print("Use test for Zero Mandate and legacy for OpenSC.")
 
 
 if __name__ == "__main__":

@@ -410,6 +410,24 @@ mod tests {
         assert_eq!(squad.following, Some(0));
         assert_eq!(squad.mask(), 1);
         assert!(!squad.paused);
+        // This point on the access road was over a metre higher before
+        // grading. An old checkpoint follows it, a forged height fails.
+        let p = Vec3::new(1792., 0., -2380.);
+        let old_y = player::surface(site.previous_ground.as_ref().unwrap(), p).unwrap();
+        let new_y = player::surface(&grid, p).unwrap();
+        assert!((new_y - old_y).abs() > 1.);
+        let mut previous = snapshot(&squad, &orbit);
+        previous.members[0].position = p.with_y(old_y + 100.).to_array();
+        assert!(
+            previous
+                .restore(&mut squad, &mut orbit, &site, &grid)
+                .is_err()
+        );
+        previous.members[0].position = p.with_y(old_y).to_array();
+        previous
+            .restore(&mut squad, &mut orbit, &site, &grid)
+            .unwrap();
+        assert_eq!(squad.members[0].actor.position, p.with_y(new_y));
         fs::remove_file(path).unwrap();
     }
 }

@@ -51,6 +51,43 @@ class EnginePublication(unittest.TestCase):
             self.assertEqual(item["platform"], "linux-x86_64")
             self.assertEqual((self.args.output / item["url"]).read_bytes(), (self.package / item["path"]).read_bytes())
 
+    def standalone(self):
+        path = self.package / 'build-info.json'
+        info = json.loads(path.read_text())
+        old = self.package / info['entrypoint']
+        info.update(project='zero-mandate', requires_original_data=False,
+                    entrypoint='bin/x86_64-unknown-linux-gnu/zero-mandate')
+        old.rename(self.package / info['entrypoint'])
+        path.write_text(json.dumps(info))
+        (self.package / 'README-RU.txt').rename(self.package / 'README.txt')
+        for f in (self.package / 'docs').iterdir():
+            f.unlink()
+        self.refresh_inventory()
+
+    def test_standalone_campaign_packages_only_its_own_files(self):
+        self.standalone()
+        publish.build(self.args)
+        release = json.loads((self.args.output / 'manifest-v1.json').read_text())['release']
+        self.assertIsNone(release['data_directory'])
+        self.assertEqual(release['entrypoints']['linux-x86_64'], 'bin/x86_64-unknown-linux-gnu/zero-mandate')
+        self.assertEqual([f['path'] for f in release['files'] if f['executable']],
+                         [release['entrypoints']['linux-x86_64']])
+
+    def test_standalone_cannot_mix_games_or_require_an_original_install(self):
+        self.standalone()
+        self.args.engine = ['macos-x86_64=' + str(self.package / 'README.txt')]
+        with self.assertRaisesRegex(ValueError, 'mix'):
+            publish.build(self.args)
+        self.args.engine = None
+        path = self.package / 'build-info.json'
+        info = json.loads(path.read_text())
+        info['requires_original_data'] = True
+        path.write_text(json.dumps(info))
+        self.refresh_inventory()
+        with self.assertRaisesRegex(ValueError, 'self-contained'):
+            publish.build(self.args)
+        self.assertFalse(self.args.output.exists())
+
     def test_rejects_architecture_mismatch(self):
         self.args.package = [f"windows-x86_64={self.package}"]
         with self.assertRaises(ValueError):

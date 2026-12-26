@@ -14,6 +14,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -58,13 +59,17 @@ def validate_binary(path, target):
 def source_hashes():
     paths = [PROJECT / name for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml")]
     paths += list((PROJECT / "crates").rglob("*.rs"))
+    paths += list((PROJECT / "crates").rglob("*.wesl"))
+    paths += list((PROJECT / "assets/m01/materials").glob("*.png"))
+    paths += [PROJECT / "assets/environment/textures" / f"{name}.png" for name in ("leaves", "bark")]
     paths += list((PROJECT / "crates").rglob("Cargo.toml"))
     paths += list((PROJECT / "crates").rglob("*.ttf"))
     paths += list((PROJECT / "crates/opensc-localization/assets/fonts").glob("*.ttf.gz"))
     paths += list((PROJECT / "crates/shadow-model-viewer/assets/locales").glob("*.json"))
     paths += list((PROJECT / "crates/opensc-localization/assets/locales").glob("*.json"))
     paths += [PROJECT / "assets/m01" / name for name in
-              ("first-area.heightfield", "still-water.heightfield", "blockout.json", "landscape.json", "TERRAIN-NOTICE.txt")]
+              ("first-area.heightfield", "still-water.heightfield", "blockout.json", "landscape.json", "TERRAIN-NOTICE.txt",
+               "history.json", "otto.json", "routine.json")]
     return {p.relative_to(PROJECT).as_posix(): digest(p) for p in sorted(paths)}
 
 
@@ -111,6 +116,9 @@ def glibc_requirement(binary):
 
 def stage(args):
     binary = args.binary.resolve(strict=True)
+    standalone = getattr(args, "zero_mandate", False)
+    if standalone and binary.stem != "zero-mandate":
+        raise ValueError("Build the dedicated zero-mandate target before packaging")
     validate_binary(binary, args.target)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}", args.build_id):
         raise ValueError("build-id must be a simple version label")
@@ -122,7 +130,7 @@ def stage(args):
         raise FileExistsError(f"refusing to overwrite {output}")
     with tempfile.TemporaryDirectory(prefix=".opensc-stage-", dir=output.parent) as temp:
         root = Path(temp)
-        name = "shadow-game.exe" if "windows" in args.target else "shadow-game"
+        name = ("zero-mandate" if standalone else "shadow-game") + (".exe" if "windows" in args.target else "")
         relative = Path("bin") / args.target / name
         executable = root / relative
         executable.parent.mkdir(parents=True)
@@ -132,28 +140,39 @@ def stage(args):
         else:
             shutil.copyfile(binary, executable)
         executable.chmod(0o755)
+        if standalone and "apple" in args.target and sys.platform == "darwin":
+            subprocess.run(["codesign", "--force", "--sign", "-", executable], check=True)
+            subprocess.run(["codesign", "--verify", "--strict", executable], check=True)
         validate_binary(executable, args.target)
         if executable.stat().st_size > 512 * 1024 * 1024:
             raise ValueError("engine exceeds 512 MiB; strip debug symbols before packaging")
-        (root / "docs").mkdir()
-        for source in ("CONTROLS-RU.md", "HUD-RU.md"):
-            shutil.copyfile(PROJECT / "docs" / source, root / "docs" / source)
         notices(metadata, root / "THIRD-PARTY-NOTICES.txt")
-        (root / "README-RU.txt").write_text(
-            "OpenSC — тестовая сборка движка Shadow Company: Left for Dead\n\n"
-            "Содержит текущее главное меню, видеоролики из установки игрока и обучение.\n"
-            "Полная кампания и часть игровых механик ещё разрабатываются.\n"
-            "Rust и Wine для запуска этой нативной сборки не нужны.\n\n"
-            "Лаунчер должен запускать bin/<target>/shadow-game отдельными аргументами:\n"
-            "--game-dir <каталог оригинала> --settings <файл вне каталога обновления>\n"
-            "Необязательно: --overrides <наши ресурсы вне каталога оригинала>.\n"
-            "Оригинальные архивы, настройки и сохранения в пакет не входят.\n"
-            "Требования конкретной сборки указаны в build-info.json.\n",
-            encoding="utf-8")
+        if standalone:
+            (root / "README.txt").write_text(
+                "ZAIKIN Interactive / Zero Mandate 0.1 / Still Water\n"
+                "Start zero-mandate to open the campaign menu. All game content is included.\n"
+                "N starts a campaign. F5 saves, F9 loads, Tab opens headquarters.\n"
+                "Visit the lease desk, inventory cabinet, archive box and briefing table.\n",
+                encoding="utf-8")
+        else:
+            (root / "docs").mkdir()
+            for source in ("CONTROLS-RU.md", "HUD-RU.md"):
+                shutil.copyfile(PROJECT / "docs" / source, root / "docs" / source)
+            (root / "README-RU.txt").write_text(
+                "OpenSC — тестовая сборка движка Shadow Company: Left for Dead\n\n"
+                "Содержит текущее главное меню, видеоролики из установки игрока и обучение.\n"
+                "Полная кампания и часть игровых механик ещё разрабатываются.\n"
+                "Rust и Wine для запуска этой нативной сборки не нужны.\n\n"
+                "Лаунчер должен запускать bin/<target>/shadow-game отдельными аргументами:\n"
+                "--game-dir <каталог оригинала> --settings <файл вне каталога обновления>\n"
+                "Необязательно: --overrides <наши ресурсы вне каталога оригинала>.\n"
+                "Оригинальные архивы, настройки и сохранения в пакет не входят.\n"
+                "Требования конкретной сборки указаны в build-info.json.\n",
+                encoding="utf-8")
         sources = source_hashes()
         environment = PROJECT / 'assets/environment/pack'
         environment_path = None
-        if environment.is_dir():
+        if not standalone and environment.is_dir():
             spec = importlib.util.spec_from_file_location('pack_resources', PROJECT / 'scripts/pack_resources.py')
             resources = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(resources)
@@ -165,7 +184,7 @@ def stage(args):
                 sources['assets/environment/pack/' + name] = digest(environment / name)
         info = {
             "schema_version": 1,
-            "project": "opensc-engine",
+            "project": "zero-mandate" if standalone else "opensc-engine",
             "version": package["version"],
             "build_id": args.build_id,
             "target": args.target,
@@ -173,11 +192,11 @@ def stage(args):
             "entrypoint": relative.as_posix(),
             "source_sha256": hashlib.sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest(),
             "source_files": sources,
-            "requires_original_data": True,
+            "requires_original_data": not standalone,
             "original_data_included": False,
             "environment_pack": environment_path.as_posix() if environment_path else None,
             "minimum_glibc": glibc_requirement(executable) if "linux" in args.target else None,
-            "launch_arguments": ["--game-dir", "<original-directory>", "--settings", "<user-settings-file>"],
+            "launch_arguments": ["--campaign", "menu"] if standalone else ["--game-dir", "<original-directory>", "--settings", "<user-settings-file>"],
         }
         (root / "build-info.json").write_text(json.dumps(info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         inventory = [{"path": p.relative_to(root).as_posix(), "size": p.stat().st_size,
@@ -194,6 +213,7 @@ def stage(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--zero-mandate", action="store_true", help="Stage the self-contained campaign")
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--cargo-metadata", type=Path, required=True)
     parser.add_argument("--target", choices=TARGETS, required=True)

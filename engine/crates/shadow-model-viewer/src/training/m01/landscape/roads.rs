@@ -21,6 +21,22 @@ fn clip(input: &[Vec2], normal: Vec2, limit: f32) -> Vec<Vec2> {
     output
 }
 
+// Use the terrain diagonal also for clipped road vertices. Flat face
+// normals used to reveal every grid edge in wet gravel at dawn.
+fn normal_at(grid: &TerrainGrid, point: Vec2) -> [f32; 3] {
+    let cell = point / (grid.config.edge * WORLD_SCALE);
+    let [x, y] = cell.as_uvec2().to_array().map(|v| v as usize);
+    let [u, v] = cell.fract().to_array();
+    let a = ground_normal(grid, x, y);
+    let c = ground_normal(grid, x + 1, y + 1);
+    let n = if u >= v {
+        a * (1. - u) + ground_normal(grid, x + 1, y) * (u - v) + c * v
+    } else {
+        a * (1. - v) + ground_normal(grid, x, y + 1) * (v - u) + c * u
+    };
+    n.normalize().to_array()
+}
+
 pub(super) fn project(
     batch: &mut Batch,
     grid: &TerrainGrid,
@@ -47,10 +63,13 @@ pub(super) fn project(
                     {
                         continue;
                     }
+                    let first = batch.positions.len();
                     batch.face(
                         points.map(|p| ground(grid, origin + p) + Vec3::Y * lift),
                         color,
                     );
+                    batch.normals[first..]
+                        .copy_from_slice(&points.map(|p| normal_at(grid, origin + p)));
                 }
             }
         }
@@ -190,22 +209,32 @@ pub(super) fn visit(
     }
 }
 
-// A fine, survey-aligned overlay is limited to the occupied part of the
-// yard. The 20 subdivisions use the same diagonal as each 4 m ground cell.
-// It only changes the surface finish. Navigation and footfalls still use
-// the lane and plot outlines from visit().
+// Share the wear strips with ground cover. They do not alter footfalls.
+const PATHS: [(Vec2, Vec2, f32); 8] = [
+    (Vec2::new(1778., 2380.), Vec2::new(1782.5, 2380.), 0.95),
+    (Vec2::new(1780.5, 2381.), Vec2::new(1779.5, 2384.6), 0.64),
+    (Vec2::new(1779.5, 2384.6), Vec2::new(1774., 2386.2), 0.63),
+    (Vec2::new(1774., 2386.2), Vec2::new(1762., 2385.6), 0.53),
+    (Vec2::new(1762., 2385.6), Vec2::new(1760., 2388.), 0.57),
+    (Vec2::new(1783., 2381.), Vec2::new(1784.1, 2385.), 0.67),
+    (Vec2::new(1785.6, 2381.5), Vec2::new(1786., 2384.), 0.62),
+    (Vec2::new(1788.9, 2382.), Vec2::new(1789.5, 2385.5), 0.46),
+];
+pub(super) fn trampled(p: Vec2) -> bool {
+    (1755. ..1793.).contains(&p.x)
+        && (2373. ..2390.).contains(&p.y)
+        && (PATHS
+            .iter()
+            .any(|&(a, b, width)| distance(p, a, b) < width * 0.7)
+            || (p - (scenery::VAN + Vec2::new(1., 0.45)))
+                .abs()
+                .cmplt(Vec2::new(3.25, 1.35))
+                .all())
+}
+
+// The 20 subdivisions use the same diagonal as each 4 m ground cell.
 pub(super) fn approach(batch: &mut Batch, grid: &TerrainGrid, van: Vec2) {
     use crate::environment::smooth;
-    let paths = [
-        (Vec2::new(1778., 2380.), Vec2::new(1782.5, 2380.), 0.95),
-        (Vec2::new(1780.5, 2381.), Vec2::new(1779.5, 2384.6), 0.64),
-        (Vec2::new(1779.5, 2384.6), Vec2::new(1774., 2386.2), 0.63),
-        (Vec2::new(1774., 2386.2), Vec2::new(1762., 2385.6), 0.53),
-        (Vec2::new(1762., 2385.6), Vec2::new(1760., 2388.), 0.57),
-        (Vec2::new(1783., 2381.), Vec2::new(1784.1, 2385.), 0.67),
-        (Vec2::new(1785.6, 2381.5), Vec2::new(1786., 2384.), 0.62),
-        (Vec2::new(1788.9, 2382.), Vec2::new(1789.5, 2385.5), 0.46),
-    ];
     let contact =
         |p: Vec2, centre: Vec2, half: Vec2| ((p - centre).abs() - half).max(Vec2::ZERO).length();
     let mut last = Vec::new();
@@ -216,7 +245,7 @@ pub(super) fn approach(batch: &mut Batch, grid: &TerrainGrid, van: Vec2) {
             let random = unit(181 * row + col);
             let scatter = (random - 0.5) * 0.24 + (p.y * 4.1 + p.x * 1.3).sin() * 0.067;
             let mut strength = 0f32;
-            for &(a, b, w) in &paths {
+            for &(a, b, w) in &PATHS {
                 let d = distance(p, a, b);
                 strength = strength.max(0.66 * (1. - smooth(0.05, w + 0.23, d + scatter)));
             }
@@ -244,6 +273,8 @@ pub(super) fn approach(batch: &mut Batch, grid: &TerrainGrid, van: Vec2) {
                 }
                 let start = batch.colors.len();
                 batch.face(patch.map(|v| v.0), Vec3::ONE);
+                batch.normals[start..]
+                    .copy_from_slice(&patch.map(|(p, _)| normal_at(grid, Vec2::new(p.x, -p.z))));
                 batch.colors[start..].copy_from_slice(&patch.map(|v| v.1.to_array()));
             }
         }
@@ -265,6 +296,9 @@ mod tests {
         assert!(!worn.positions.is_empty());
         assert!(worn.colors.iter().all(|v| (0. ..=1.).contains(&v[3])));
         assert!(worn.colors.iter().any(|v| v[3] > 0.9));
+        for (p, n) in worn.positions.iter().zip(&worn.normals) {
+            assert_eq!(*n, normal_at(&grid, Vec2::new(p[0], -p[2])));
+        }
         for face in worn.indices.as_chunks::<3>().0 {
             let [a, b, c] = face.map(|i| Vec3::from_array(worn.positions[i as usize]));
             let p = (a + b + c) / 3.;

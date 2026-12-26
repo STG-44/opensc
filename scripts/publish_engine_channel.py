@@ -15,11 +15,26 @@ def sha(data):
 def promote(root, manifest, channel, expected=None, legacy_expected=None):
     root = Path(root).resolve(strict=True)
     data = Path(manifest).read_bytes()
-    release = json.loads(data)['release']
-    if channel not in ('stable', 'test', 'new-game') or not release or not release['files']:
-        raise ValueError('Select an existing engine release and stable, test or new-game channel')
+    candidate = json.loads(data)
+    release = candidate['release']
+    if candidate.get('schema_version') != 1 or channel not in ('legacy', 'test', 'prod', 'new-game'):
+        raise ValueError('Select a supported channel and a v1 manifest')
+    if release is None:
+        if channel != 'prod':
+            raise ValueError('Only Prod may publish an empty channel')
+    else:
+        entries = release.get('entrypoints', {})
+        if not entries or not release['files']:
+            raise ValueError('Missing engine payload or entrypoints')
+        if channel != 'new-game':
+            names = ('shadow-game', 'shadow-game.exe', 'opensc-engine', 'opensc-engine.exe') if channel == 'legacy' else ('zero-mandate', 'zero-mandate.exe')
+            for platform, entry in entries.items():
+                if PurePosixPath(entry).name not in names or not any(
+                        item.get('path') == entry and item.get('platform') == platform and item.get('executable')
+                        for item in release['files']):
+                    raise ValueError('Missing entrypoint or wrong product for channel')
     seen = set()
-    for item in release['files']:
+    for item in release['files'] if release else []:
         url = item['url']
         path = PurePosixPath(url)
         if (path.is_absolute() or '..' in path.parts or '\\' in url or '%' in url
@@ -34,8 +49,8 @@ def promote(root, manifest, channel, expected=None, legacy_expected=None):
         if payload.stat().st_size != item['size'] or digest != item['sha256']:
             raise ValueError('Release payload is missing or changed')
     pointers = [(root / f'manifest-{channel}-v1.json', expected)]
-    # Older launchers continue to receive the stable release.
-    if channel == 'stable':
+    # The original client alias must always stay with OpenSC.
+    if channel == 'legacy':
         pointers.append((root / 'manifest-v1.json', legacy_expected))
     for path, guard in pointers:
         actual = sha(path.read_bytes()) if path.exists() else None
@@ -53,16 +68,16 @@ def promote(root, manifest, channel, expected=None, legacy_expected=None):
                 os.replace(temporary, path)
             finally:
                 temporary.unlink(missing_ok=True)
-    return {'channel': channel, 'version': release['version'], 'sha256': sha(data)}
+    return {'channel': channel, 'version': release and release['version'], 'sha256': sha(data)}
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--updates-root', type=Path, required=True)
     parser.add_argument('--manifest', type=Path, required=True)
-    parser.add_argument('--channel', choices=['stable', 'test', 'new-game'], required=True)
+    parser.add_argument('--channel', choices=['legacy', 'test', 'prod', 'new-game'], required=True)
     parser.add_argument('--expected-sha256', help='Required when the channel already exists')
-    parser.add_argument('--legacy-expected-sha256', help='Required for the existing stable legacy alias')
+    parser.add_argument('--legacy-expected-sha256', help='Required for the existing OpenSC client alias')
     args = parser.parse_args()
     print(json.dumps(promote(args.updates_root, args.manifest, args.channel,
                              args.expected_sha256, args.legacy_expected_sha256)))

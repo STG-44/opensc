@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101410">
   <meta name="description" content="OpenSC — Open Shadow Company. Нативный Rust-лаунчер для Shadow Company: Left for Dead. Скачать лаунчер 0.4.3 для macOS, Windows и Linux. Тестовый движок: меню и обучение на ресурсах своей копии игры.">
-  <title>OpenSC — вернуться в строй</title>
+  <title>ZAIKIN Interactive — Zero Mandate и OpenSC Legacy</title>
   <link rel="preload" as="image" href="assets/operation-map.jpg">
   <style>
     :root {
@@ -282,6 +282,10 @@
       html { scroll-behavior: auto; }
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
+    .zm-link { display:block; color:#101b16; background:#e2ae68; text-decoration:none; }
+    .zm-link:hover, .zm-link:focus-visible { background:#f6ca89; }
+    .zm-link .shell { display:flex; padding-block:16px; gap:5px 20px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+    .zm-link strong { font-size:clamp(18px,2.1vw,26px); }
   </style>
 </head>
 <body>
@@ -312,20 +316,24 @@
     </div>
   </header>
   <main>
+    <a class="zm-link" href="/downloads/zero-mandate/">
+      <span class="shell"><strong>Zero Mandate · Тихая вода</strong>
+        <span>Лаунчер 0.4.5 для Mac с Intel &nbsp; →</span></span>
+    </a>
     <section class="hero" aria-labelledby="hero-title">
       <img class="hero-art" src="assets/operation-map.jpg" alt="" width="1920" height="1080" fetchpriority="high">
       <div class="hero-scrim" aria-hidden="true"></div>
       <div class="shell hero-content">
         <div class="hero-copy">
-          <div class="release-badge mono">Тестовый лаунчер · 0.4.3</div>
+          <div class="release-badge mono">OpenSC Legacy · 0.4.3</div>
           <p class="eyebrow mono">Open Shadow Company</p>
           <h1 class="enter" id="hero-title">Вернуться<br><span>в строй.</span></h1>
           <p class="hero-lead">Нативный лаунчер на Rust для <strong>Shadow Company: Left for Dead.</strong> Первый шаг к новому движку, который будет читать ресурсы оригинальной игры.</p>
           <div class="hero-actions enter">
-            <a class="button" href="#downloads">Скачать лаунчер <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></a>
+            <a class="button" href="#downloads">Скачать OpenSC <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></a>
             <a class="text-link" href="#launcher">Интерфейс <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></a>
           </div>
-          <p class="engine-notice"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span><strong>Тестовый движок подключён.</strong><br>Меню, видео и обучение на ресурсах вашей копии игры. 15 языков интерфейса, включая украинский и оба варианта китайского. Выбранный в лаунчере язык применяется в игре. Обновления проверяются при открытии и перед игрой; доступны каналы Stable и Test.</span></p>
+          <p class="engine-notice"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span><strong>OpenSC Legacy.</strong><br>Меню, видео и обучение на ресурсах вашей копии игры. 15 языков интерфейса, включая украинский и оба варианта китайского. Выбранный в лаунчере язык применяется в игре. Обновления проверяются при открытии и перед игрой; доступны каналы Stable и Test.</span></p>
         </div>
         <div class="art-caption mono" aria-hidden="true">Карта операций · Shadow Company: Left for Dead</div>
       </div>
@@ -363,6 +371,7 @@
 
     <section class="downloads" id="downloads" aria-labelledby="downloads-title">
       <div class="shell">
+        <p><a class="text-link" href="/downloads/zero-mandate/">Zero Mandate для Mac с Intel →</a> &nbsp; Для OpenSC на этом Mac выберите Legacy. В старом лаунчере используйте Stable.</p>
         <div class="download-heading">
           <div>
             <p class="section-kicker mono">02 / Загрузки</p>
@@ -379,9 +388,9 @@
           </li>
           <li class="download-row">
             <svg class="icon os-icon" aria-hidden="true"><use href="#i-monitor"/></svg>
-            <div class="platform-info"><h3>macOS <span>Intel</span></h3><p>64 бит · DMG</p></div>
+            <div class="platform-info"><h3>macOS <span>Intel</span></h3><p>0.4.5 · Test и Legacy</p></div>
             <span class="architecture mono">x86_64</span>
-            <div class="download-options"><a class="download-button" href="/downloads/opensc-launcher-0.4.3-macos-x86_64.dmg" aria-label="Скачать установщик OpenSC 0.4.3 для macOS Intel, DMG">Скачать <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></a><a class="portable-link" href="/downloads/opensc-launcher-0.4.3-macos-x86_64.zip" aria-label="Скачать переносной архив OpenSC 0.4.3 для macOS Intel">ZIP-архив</a></div>
+            <div class="download-options"><a class="download-button" href="/downloads/zero-mandate/opensc-launcher-0.4.5-macos-x86_64.dmg" aria-label="Скачать установщик ZAIKIN Interactive 0.4.5 для macOS Intel, DMG">Скачать <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></a><a class="portable-link" href="/downloads/zero-mandate/opensc-launcher-0.4.5-macos-x86_64.zip" aria-label="Скачать переносной архив ZAIKIN Interactive 0.4.5 для macOS Intel">ZIP-архив</a></div>
           </li>
           <li class="download-row">
             <svg class="icon os-icon" aria-hidden="true"><use href="#i-windows"/></svg>
@@ -424,7 +433,7 @@
         <a href="mailto:istg44@gmail.com">istg44@gmail.com</a>
         <a href="https://github.com/STG-44" target="_blank" rel="noopener noreferrer">GitHub · STG-44 ↗</a>
       </nav>
-      <p class="footer-info">Для Shadow Company: Left for Dead<br><span>Тестовый лаунчер · 0.4.3</span></p>
+      <p class="footer-info">Для Shadow Company: Left for Dead<br><span>OpenSC Legacy · 0.4.3</span></p>
     </div>
   </footer>
 </body>

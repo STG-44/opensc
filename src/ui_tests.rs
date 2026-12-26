@@ -117,6 +117,7 @@ fn app(root: &Path, source: &str) -> Launcher {
         root: root.into(),
         config: Config {
             manifest_url: source.into(),
+            channel: UpdateChannel::Legacy,
             ..Config::default()
         },
         installed: None,
@@ -133,6 +134,7 @@ fn app(root: &Path, source: &str) -> Launcher {
         inspected_path: None,
         importing: false,
         hero: None,
+        still_water: None,
         pending_play: false,
         engine_check_pending: false,
         background_receiver: None,
@@ -388,10 +390,10 @@ fn switching_channel_is_saved_without_a_network_check_or_install() {
         active
     );
     assert!(app.available.is_none());
-    app.select_channel(UpdateChannel::Stable);
+    app.select_channel(UpdateChannel::Legacy);
     assert_eq!(
         Config::load(root.path()).unwrap().channel,
-        UpdateChannel::Stable
+        UpdateChannel::Legacy
     );
 }
 
@@ -517,6 +519,9 @@ fn configured_external_data_is_imported_and_preference_values_are_preserved() {
     app.config.data_path = source.to_string_lossy().into_owned();
     app.config.channel = UpdateChannel::Test;
     settle(&mut app, &ctx);
+    assert!(app.inventory.is_none());
+    app.config.channel = UpdateChannel::Legacy;
+    settle(&mut app, &ctx);
     let inventory = app.inventory.as_ref().unwrap();
     assert!(opensc_launcher::importer::is_managed(
         &root,
@@ -530,7 +535,7 @@ fn configured_external_data_is_imported_and_preference_values_are_preserved() {
     let saved = Config::load(&root).unwrap();
     assert_eq!(saved.data_path, app.config.data_path);
     assert_eq!(saved.manifest_url, server.source);
-    assert_eq!(saved.channel, UpdateChannel::Test);
+    assert_eq!(saved.channel, UpdateChannel::Legacy);
     assert!(app.blocked_update.is_none());
 }
 
@@ -557,7 +562,7 @@ fn a_failed_play_check_can_use_the_verified_cached_release_of_the_same_channel()
 }
 
 #[test]
-fn cached_offline_play_rejects_a_different_channel_until_its_payload_is_confirmed() {
+fn never_reuse_a_legacy_installation_as_the_standalone_campaign() {
     let server = Server::new();
     let root = tempfile::tempdir().unwrap();
     let ctx = egui::Context::default();
@@ -565,8 +570,6 @@ fn cached_offline_play_rejects_a_different_channel_until_its_payload_is_confirme
     app.check(&ctx);
     settle(&mut app, &ctx);
     assert!(app.cached_channel_matches());
-    app.select_channel(UpdateChannel::Test);
-    assert!(!app.cached_channel_matches());
     let fingerprint = app
         .installed
         .as_ref()
@@ -574,10 +577,20 @@ fn cached_offline_play_rejects_a_different_channel_until_its_payload_is_confirme
         .release
         .fingerprint()
         .unwrap();
+    app.select_channel(UpdateChannel::Test);
+    assert!(app.installed.is_none());
+    assert!(!app.cached_channel_matches());
+    assert!(app.data_ready());
     app.config
         .confirmed_releases
         .insert(app.config.manifest_url.clone(), fingerprint);
-    assert!(app.cached_channel_matches());
+    assert!(!app.cached_channel_matches());
+    app.select_channel(UpdateChannel::Prod);
+    assert!(app.installed.is_none());
+    assert!(!app.cached_channel_matches());
+    app.select_channel(UpdateChannel::Legacy);
+    assert!(app.installed.is_some());
+    assert!(!app.data_ready());
     app.save();
     assert_eq!(
         Config::load(root.path()).unwrap().confirmed_releases,

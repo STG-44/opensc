@@ -1,10 +1,10 @@
 [package]
 license = "MIT"
 name = "opensc-launcher"
-version = "0.4.4"
+version = "0.4.5"
 edition = "2024"
 rust-version = "1.99"
-description = "Launcher and update client for the Shadow Company engine recreation"
+description = "ZAIKIN Interactive launcher for Zero Mandate and OpenSC Legacy"
 
 [dependencies]
 opensc-localization = { path = "engine/crates/opensc-localization" }

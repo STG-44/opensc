@@ -723,6 +723,8 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             crate::environment::vegetation::install(&mut app);
             landscape::water::install(&mut app);
             landscape::glass::install(&mut app);
+            app.add_systems(Startup, landscape::grass::prepare)
+                .add_systems(Update, landscape::grass::stream.after(CameraUpdate));
             app.add_systems(
                 Update,
                 landscape::birds::update.after(crate::environment::WeatherPlayback),

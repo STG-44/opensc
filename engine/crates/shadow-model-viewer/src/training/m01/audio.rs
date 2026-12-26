@@ -104,7 +104,7 @@ impl VolumeControl {
 }
 
 pub(super) fn settings_path() -> PathBuf {
-    save::default_path().with_file_name("zero-mandate-audio.json")
+    save::campaign_file_path("zero-mandate-audio.json")
 }
 
 pub(super) fn install(app: &mut App, slot: &Path, silent: bool) {

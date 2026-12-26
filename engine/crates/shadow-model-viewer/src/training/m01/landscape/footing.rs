@@ -19,6 +19,7 @@ pub(in crate::training::m01) enum Ground {
 }
 
 struct Patch {
+    bounds: Rect,
     corners: [Vec2; 4],
     layer: f32,
     material: Ground,
@@ -26,6 +27,9 @@ struct Patch {
 
 impl Patch {
     fn contains(&self, p: Vec2) -> bool {
+        if !self.bounds.contains(p) {
+            return false;
+        }
         let [a, b, c, d] = self.corners;
         let triangle = |a: Vec2, b: Vec2, c: Vec2| {
             let side = |s: Vec2, t: Vec2| (t - s).perp_dot(p - s);
@@ -57,11 +61,16 @@ impl Footing {
         };
         let mut cells: Vec<Vec<Patch>> = (0..SIDE * SIDE).map(|_| vec![]).collect();
         let mut add = |material, corners: [Vec2; 4], _: Vec3, layer| {
-            let low = cell(corners.into_iter().fold(Vec2::splat(SIZE), Vec2::min));
-            let high = cell(corners.into_iter().fold(Vec2::ZERO, Vec2::max));
+            let bounds = Rect {
+                min: corners.into_iter().fold(Vec2::splat(SIZE), Vec2::min),
+                max: corners.into_iter().fold(Vec2::ZERO, Vec2::max),
+            };
+            let low = cell(bounds.min);
+            let high = cell(bounds.max);
             for y in low.y..=high.y {
                 for x in low.x..=high.x {
                     cells[y as usize * SIDE + x as usize].push(Patch {
+                        bounds,
                         corners,
                         layer,
                         material,

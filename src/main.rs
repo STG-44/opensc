@@ -5,7 +5,7 @@ mod ui;
 
 use anyhow::{Context, Result, bail};
 use opensc_launcher::{
-    config::{Config, default_root},
+    config::{Config, UpdateChannel, default_root},
     importer, resources, self_update, updater,
 };
 use std::{path::PathBuf, sync::atomic::AtomicBool};
@@ -24,7 +24,7 @@ fn run() -> Result<()> {
     match command.as_deref() {
         Some("--help" | "-h") => {
             println!(
-                "OpenSC Launcher {}\n\nБез аргументов: открыть лаунчер\n--check [URL]       Проверить опубликованные сборки\n--install [URL]     Установить сборку для текущей системы\n--verify            Проверить установленную сборку\n--verify-launcher-index FILE [URL]  Проверить подпись индекса лаунчера\n--launch [папка]     Запустить установленную игру без окна лаунчера\n--inspect <папка>    Инвентаризация ресурсов в JSON\n--import <источник>  Импорт игры из папки или MDF/MDS/ISO\n--data <папка>       Открыть лаунчер с выбранной папкой ресурсов\n\nOPENSC_HOME задаёт отдельную папку настроек и установок.",
+                "ZAIKIN Interactive Launcher {}\n\nБез аргументов: открыть лаунчер\n--check [URL]       Проверить опубликованные сборки\n--install [URL]     Установить сборку для текущей системы\n--verify            Проверить установленную сборку\n--verify-launcher-index FILE [URL]  Проверить подпись индекса лаунчера\n--launch [папка]     Запустить установленную игру без окна лаунчера\n--inspect <папка>    Инвентаризация ресурсов в JSON\n--import <источник>  Импорт игры из папки или MDF/MDS/ISO\n--data <папка>       Открыть лаунчер с выбранной папкой ресурсов\n\nOPENSC_HOME задаёт отдельную папку настроек и установок.",
                 env!("CARGO_PKG_VERSION")
             );
         }
@@ -69,6 +69,11 @@ fn run() -> Result<()> {
         Some("--check" | "--install") => {
             let config = Config::load(&root)?;
             let url = args.next().unwrap_or(config.manifest_url);
+            let channel = UpdateChannel::ALL
+                .into_iter()
+                .find(|c| c.manifest() == url)
+                .unwrap_or(config.channel);
+            let root = channel.install_root(&root);
             match updater::check(&url)? {
                 None => {
                     println!("Движок ещё не опубликован. Сервер обновлений доступен.")
@@ -91,28 +96,14 @@ fn run() -> Result<()> {
             }
         }
         Some("--verify") => {
+            let root = Config::load(&root)?.channel.install_root(&root);
             let installed = updater::Installed::load(&root)?.context("Движок ещё не установлен")?;
             installed.verify(&root)?;
             println!("Все файлы прошли проверку SHA-256");
         }
         Some("--launch") => {
             let config = Config::load(&root)?;
-            let data = args.next().unwrap_or(config.data_path);
-            anyhow::ensure!(
-                !data.trim().is_empty(),
-                "Укажи --launch PATH или папку в настройках"
-            );
-            let mut data_path = resources::resolve_data(&PathBuf::from(data));
-            if !importer::is_managed(&root, &data_path) {
-                let inventory =
-                    importer::import(&root, &data_path, &AtomicBool::new(false), |phase, p| {
-                        eprintln!("{phase}: {} / {}", p.downloaded, p.total)
-                    })?;
-                data_path = inventory.root;
-                let mut saved = Config::load(&root)?;
-                saved.data_path = data_path.to_string_lossy().into_owned();
-                saved.save(&root)?;
-            }
+            let root = config.channel.install_root(&root);
             let available = updater::check(&config.manifest_url)?
                 .context("В выбранном канале пока нет сборки")?;
             let installed = updater::Installed::load(&root)?;
@@ -125,7 +116,29 @@ fn run() -> Result<()> {
                     eprintln!("{}: {} / {} байт", p.file, p.downloaded, p.total)
                 })?
             };
-            let status = installed.launch(&root, &data_path)?.wait()?;
+            let status = if config.channel != UpdateChannel::Legacy {
+                installed.launch_campaign(&root, config.language)?.wait()?
+            } else {
+                let data = args.next().unwrap_or(config.data_path);
+                anyhow::ensure!(
+                    !data.trim().is_empty(),
+                    "Укажи --launch PATH или папку в настройках"
+                );
+                let mut data_path = resources::resolve_data(&PathBuf::from(data));
+                if !importer::is_managed(&root, &data_path) {
+                    let inventory = importer::import(
+                        &root,
+                        &data_path,
+                        &AtomicBool::new(false),
+                        |phase, p| eprintln!("{phase}: {} / {}", p.downloaded, p.total),
+                    )?;
+                    data_path = inventory.root;
+                    let mut saved = Config::load(&root)?;
+                    saved.data_path = data_path.to_string_lossy().into_owned();
+                    saved.save(&root)?;
+                }
+                installed.launch(&root, &data_path)?.wait()?
+            };
             anyhow::ensure!(
                 status.success(),
                 "Игра завершилась с ошибкой: {status}; см. engine.log"
@@ -167,7 +180,7 @@ fn run() -> Result<()> {
             };
             let options = eframe::NativeOptions {
                 viewport: eframe::egui::ViewportBuilder::default()
-                    .with_title("OpenSC Launcher")
+                    .with_title("ZAIKIN Interactive")
                     .with_app_id("opensc-launcher")
                     .with_inner_size([1280.0, 760.0])
                     .with_min_inner_size([960.0, 640.0])
@@ -175,7 +188,7 @@ fn run() -> Result<()> {
                 ..Default::default()
             };
             eframe::run_native(
-                "OpenSC Launcher",
+                "ZAIKIN Interactive",
                 options,
                 Box::new(move |cc| Ok(Box::new(ui::Launcher::new(cc, root, data)))),
             )
