@@ -1,33 +1,48 @@
-# OpenSC — Open Shadow Company
+# Zero Mandate and OpenSC Legacy
 
-A modern **Rust + Bevy** reimplementation of **Shadow Company: Left for Dead**,
-with a native launcher and an update server. OpenSC reads the player's original
-resources and supports replacement assets through the same catalog.
+ZAIKIN Interactive develops two Rust and Bevy games in this repository.
+[Zero Mandate](docs/zero-mandate/README.md) is an original tactical campaign.
+OpenSC Legacy is a reimplementation of Shadow Company: Left for Dead.
+Both share engine code and a native launcher. They have separate entry
+points, release packages and active installations.
 
-[Download & install](https://shadow-test.zaikinagroup.ru/) · [Engine](engine/README.md) ·
-[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Русский](README.ru.md)
+[Zero Mandate download](https://shadow-test.zaikinagroup.ru/downloads/zero-mandate/) ·
+[OpenSC downloads](https://shadow-test.zaikinagroup.ru/#downloads) ·
+[Engine](engine/README.md) · [Contributing](CONTRIBUTING.md) ·
+[Changelog](CHANGELOG.md) · [OpenSC in Russian](README.ru.md)
 
-**Status:** a playable training prototype. The complete campaign and full
-compatibility with the original executable are still in development. You need
-your own original game installation or disc image; original archives are not
-included in engine updates. Gameplay development is consolidated in [`main`](https://github.com/STG-44/opensc/tree/main);
-see the [engine guide](engine/README.md) for current build instructions.
+## Play Zero Mandate
 
-## Play
+The **Test** channel in launcher 0.4.5 offers an Intel Mac build of the
+first chapter, Still Water. Install the launcher manually, select Test
+and start a campaign from the menu. All game resources are included.
+Use F5 to save and F9 to resume. See the [playtest guide](docs/zero-mandate/PLAYTEST.md)
+for controls, the return visit and known limits. **Prod** is empty.
 
-1. Download the launcher for your system from the [project website](https://shadow-test.zaikinagroup.ru/).
-2. Choose your original game folder, **MDF/MDS**, or **ISO**. Supported data is
-   copied automatically into OpenSC's managed library.
+To run from source, use the engine workspace toolchain.
+
+```sh
+cd engine
+cargo run --release --locked -p shadow-model-viewer --bin zero-mandate
+```
+
+## Play OpenSC Legacy
+
+1. Choose **Legacy** in launcher 0.4.5 or **Stable** in older clients.
+2. Select your own game installation or a supported MDF/MDS or ISO image.
+   The launcher copies the supported data into the managed library.
 3. Let the launcher install the engine, then select **Play → Training**.
 
-Launcher **0.4.3** checks for updates on startup, before Play, and silently every
-five minutes while open. Stable is the default; the selected Stable/Test channel
-and shared game language are saved automatically. Game data, settings and
-overrides stay separate from versioned engine installations. Launcher
-self-updates use signed releases; older launchers may need one manual upgrade.
-[Import details — Russian](docs/IMPORTING-RU.md) · [Update channels](docs/UPDATE-CHANNELS.md) · [Languages](docs/LOCALIZATION.md).
+The Legacy prototype supports training. Its full campaign and complete
+compatibility with the original executable are still in development.
+Original game archives remain outside release packages.
 
-## Current features
+The launcher checks for updates on startup, before Play and every five
+minutes while open. It remembers the selected channel and shared language.
+Launcher self-updates require a signed release.
+[Import details in Russian](docs/IMPORTING-RU.md) · [Update channels](docs/UPDATE-CHANNELS.md) · [Languages](docs/LOCALIZATION.md).
+
+## OpenSC Legacy features
 
 | Area | Implementation |
 | --- | --- |
@@ -52,7 +67,7 @@ The UI supports modern **16:9 and 21:9** windows starting at **1280×720**.
 | Update/report server | Linux container |
 
 [Engine CI](https://github.com/STG-44/opensc/actions/workflows/engine.yml) builds
-and checks all five engine targets. Native rendering and injected mouse/UI
+and checks all five Legacy engine targets. Native rendering and injected mouse/UI
 scenarios are exercised on Linux; Windows and macOS still need hands-on
 rendering checks. Current Linux engine packages target glibc 2.35+, while
 launcher packages require glibc 2.39+. Compatibility with every distribution
@@ -74,8 +89,9 @@ flowchart LR
     Original[Player's original data] --> Catalog[Asset catalog]
     Overrides[Replacement assets] --> Catalog
     Catalog --> Engine[Bevy game runtime]
-    Server[Update server] --> Launcher[OpenSC launcher]
-    Launcher --> Engine
+    Server[Update server] --> Launcher[ZAIKIN Interactive launcher]
+    Launcher -->|Legacy| Engine
+    Launcher -->|Test| Campaign[Zero Mandate]
 ```
 
 Start with the [contributor guide](CONTRIBUTING.md) and

@@ -159,15 +159,18 @@ approved starting cash.
 
 The private Waldbrück 1985–1991 catalogue lists 236 references. Use the IDs
 below to find the source cards, dates and licence notes. These are review
-pointers. No photographs, signs or brand marks ship with the game.
+pointers. The package excludes the reference images and their brand marks.
 
-- Check the forest edge and reservoir against R001–R004, R006 and R007.
-  Inspect the slope in silhouette and from below as well as from the road.
-- Compare the rural approach with R087, R120 and R165. Look for a narrow
-  worn margin, uneven grass height, isolated seed heads and drainage.
-  Keep the gravel access distinct from paved roads.
-- Compare the village frontage with R028–R031. Vary render, masonry,
-  timber framing and roof lines. Check footways and parked cars together.
+- Check the reservoir against R001–R003, R006 and R007. R004 shows a
+  tunnel portal with pale trim, small capped lamps and a wooded slope
+  above the retaining wall. Inspect the slope in silhouette and from below.
+- Compare the rural approach with R087, R120 and R165. In R120 a strip
+  of rough cobbles separates two paved tracks. A worn earthen margin
+  runs along a raised grass verge. Keep the gravel HQ access distinct
+  from village paving and check the transition to taller meadow grass.
+- Compare the village frontage with R028–R031. R028 shows timber
+  framing over low masonry, shuttered windows, small roof openings and
+  tile repairs. Vary the roof and window lines from house to house.
 - R086 can inform twilight values. The fog and fuel station examples
   illustrate light spread and canopy proportions. They do not establish
   the presence of a particular brand, pump or sign in Waldbrück.

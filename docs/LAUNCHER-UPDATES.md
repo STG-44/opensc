@@ -1,8 +1,9 @@
 # Launcher update lifecycle
 
-Launcher and engine versions are independent. Stable and Test select the engine
-channel; choosing a channel must not change the user's language, original data,
-overrides or game preferences. A fresh installation defaults to Stable.
+Launcher and game versions are independent. Fresh installations of 0.4.5
+open Test. Legacy uses the existing OpenSC installation. Prod stays empty
+until a production release is promoted. Changing the [channel](UPDATE-CHANNELS.md)
+preserves the user's language, original data, overrides and game preferences.
 
 ## Startup and Play
 

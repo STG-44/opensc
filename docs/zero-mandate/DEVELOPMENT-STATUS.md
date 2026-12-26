@@ -625,6 +625,23 @@ manual installer is ad hoc signed. The signed launcher update index stays
 unchanged. Windows, Linux and Apple Silicon game packages remain open.
 GitHub builds were skipped at the owner's request.
 
+## 2026-12-27 — ZM-024 — Publish the first standalone Intel Mac test
+
+Released [launcher 0.4.5 for Intel Macs](https://shadow-test.zaikinagroup.ru/downloads/zero-mandate/)
+as a manual DMG and ZIP. Test serves `0.1.0-zm-test.20261226.1` from
+`6838b64`. Legacy and the original client alias serve the five-platform
+OpenSC release `0.1.0-test.20261124.1`. Prod has a null release. Old
+Stable and New game URLs and the signed 0.4.3 launcher index are intact.
+The installer has a local macOS signature and has no Apple notarization.
+
+Verified every public Test payload and both installers over HTTPS against
+their SHA-256 digests. On Intel macOS, the packaged launcher retained
+preferences across two native restarts, checked all three public channels,
+verified the signed index and repaired a damaged local test file from
+the published release. The verified game reopened at the campaign menu.
+Checked the 236 entries in the private photo library against its manifest.
+The archive, the separate seven photographs and the catalogue stay local.
+
 ## Current next task
 
 ZM-024. Keep development on M01. Inspect remaining bank transitions and the HQ interior and approach lighting. Measure grass streaming and lake reflection costs. The opening briefing, tree damage and final sound and art passes remain open.
