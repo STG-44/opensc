@@ -7,7 +7,8 @@ use bevy::{
     shader::ShaderRef,
 };
 use std::collections::HashMap;
-const SURFACE_SHADER: Handle<Shader> = uuid_handle!("cd45ed39-55bb-4724-883e-17215dafc6c0");
+pub(super) const SURFACE_SHADER: Handle<Shader> =
+    uuid_handle!("cd45ed39-55bb-4724-883e-17215dafc6c0");
 #[derive(Component, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum ExposedSurface {
     Puddles,

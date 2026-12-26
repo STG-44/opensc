@@ -424,7 +424,7 @@ pub(super) fn spawn(
         Name::new("Lakeside shrubs"),
         Mesh3d(meshes.add(shrubs.finish())),
         MeshMaterial3d(finishes.leaves.clone()),
-        ExposedSurface::Draining,
+        crate::environment::vegetation::Plant,
     ));
     let mut roads = super::roads::build(world, grid, &mut village);
     super::yards::draw(world, grid, &mut village, &mut roads, &mut glass, commands);

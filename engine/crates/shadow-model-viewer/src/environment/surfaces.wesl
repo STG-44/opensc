@@ -30,12 +30,17 @@ fn fragment(mesh:VertexOutput,@builtin(front_facing) front:bool)->FragmentOutput
     let up=clamp(pbr.world_normal.y,0.0,1.0);
     let large=coverage_noise(mesh.world_position.xyz*0.38);
     let fine=grain(floor(mesh.world_position.xyz*130.0));
-    let wet=weather.x*smoothstep(0.0,0.65,up);
+    // Vertical bark and the undersides of sprays retain moisture.
+    let plant=weather.w<0.0;
+    let wet=weather.x*max(select(0.0,0.72,plant),smoothstep(0.0,0.65,up));
     let snow=weather.y*smoothstep(0.34,0.85,up)*smoothstep(large*0.5,0.5+large*0.5,weather.y);
-    let water_film=wet*weather.w;
+    let water_film=wet*max(0.0,weather.w);
     let puddle=water_film*smoothstep(0.4,0.85,large);
     pbr.material.base_color=vec4(mix(pbr.material.base_color.rgb*(1.0-wet*0.22),vec3(0.84,0.90,0.96)*(0.93+fine*0.07),snow),pbr.material.base_color.a);
     pbr.material.perceptual_roughness=mix(mix(pbr.material.perceptual_roughness,0.15,puddle),0.78+fine*0.16,snow);
+    if plant {
+        pbr.material.perceptual_roughness=mix(pbr.material.perceptual_roughness,0.46,wet*(1.0-snow));
+    }
     pbr.material.metallic*=1.0-snow;
     pbr.material.clearcoat=max(pbr.material.clearcoat,water_film*0.4*(1.0-snow));
     var out:FragmentOutput;

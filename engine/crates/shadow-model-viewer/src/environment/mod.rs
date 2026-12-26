@@ -9,6 +9,7 @@ mod particles;
 pub(crate) mod profile;
 mod sky;
 mod surfaces;
+pub(crate) mod vegetation;
 pub(crate) use audio::{Gain, WeatherShelter};
 pub(crate) use checkpoint::WeatherCheckpoint;
 pub(crate) use diagnostics::Probe;
@@ -95,6 +96,10 @@ pub(crate) struct EnvironmentSample {
 }
 
 impl EnvironmentSample {
+    pub(crate) fn wind(&self) -> Vec2 {
+        self.profile.wind
+    }
+
     pub(crate) fn daylight(&self) -> f32 {
         self.daylight
     }

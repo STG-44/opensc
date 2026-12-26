@@ -719,6 +719,13 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
         });
     }
     if let Some(site) = site {
+        if site.has_landscape() {
+            crate::environment::vegetation::install(&mut app);
+            app.add_systems(
+                Update,
+                landscape::birds::update.after(crate::environment::WeatherPlayback),
+            );
+        }
         app.insert_resource(site)
             .add_systems(
                 Startup,

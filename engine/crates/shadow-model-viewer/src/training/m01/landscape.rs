@@ -9,6 +9,7 @@ use shadow_formats::TerrainGrid;
 
 pub(super) mod finishes;
 use finishes::{Finish, Finishes};
+pub(super) mod birds;
 mod canopy;
 mod footing;
 pub(super) use footing::{Footing, Ground};
@@ -106,6 +107,7 @@ struct Tree {
     foot: Vec3,
     height: f32,
     form: u32,
+    variety: usize,
 }
 
 pub(super) struct Landscape {
@@ -304,6 +306,21 @@ impl Landscape {
     pub(super) fn ground_colors(&self, grid: &TerrainGrid) -> Vec<u8> {
         let mut pixels = Vec::with_capacity(grid.heights.len() * 4);
         let w = grid.config.width;
+        // Scatter organic ground tint onto the survey lattice, once at load.
+        let mut litter = vec![0.0f32; grid.heights.len()];
+        for tree in self.woods.iter().flatten() {
+            let p = Vec2::new(tree.foot.x, -tree.foot.z) / (grid.config.edge * WORLD_SCALE);
+            let cell = p.floor().as_uvec2();
+            let radius = tree.height * 0.065 + 0.48;
+            for row in cell.y.saturating_sub(1)..=(cell.y + 2).min(grid.config.height as u32 - 1) {
+                for col in cell.x.saturating_sub(1)..=(cell.x + 2).min(w as u32 - 1) {
+                    let weight = 1.
+                        - p.distance_squared(Vec2::new(col as f32, row as f32)) / (radius * radius);
+                    let value = &mut litter[row as usize * w + col as usize];
+                    *value = value.max(weight);
+                }
+            }
+        }
         for (i, z) in grid.heights.iter().copied().enumerate() {
             let (x, y) = (i % w, i / w);
             let slope = ((z - grid.sample(x + 1, y)).abs() + (z - grid.sample(x, y + 1)).abs())
@@ -323,6 +340,7 @@ impl Landscape {
                 rock,
                 crate::environment::smooth(self.water + 0.3, self.water + 1.55, h),
             ) * (0.86 + variation);
+            let tint = tint.lerp(Vec3::new(70., 60., 38.), litter[i] * 0.8);
             pixels.extend([tint.x as u8, tint.y as u8, tint.z as u8, 255]);
         }
         pixels
@@ -467,7 +485,16 @@ pub(super) fn spawn(
         &mut materials,
         &finishes,
     );
+    canopy::understory(
+        &site,
+        world,
+        grid,
+        &mut commands,
+        &mut meshes,
+        &finishes.leaves,
+    );
     woodland::spawn(world, &mut commands, &mut meshes, &finishes);
+    birds::spawn(world, grid, &mut commands, &mut meshes, &mut materials);
 }
 
 #[cfg(test)]

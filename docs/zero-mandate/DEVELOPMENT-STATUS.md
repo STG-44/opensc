@@ -521,9 +521,28 @@ building surfaces still repeat, and vegetation can switch visibly.
 Final authored PBR maps, close-up detail, release frame times and
 loading budgets, Windows, Linux and Apple Silicon validation remain open.
 
+## 2026-12-26 — ZM-024 on main — Vary woodland stands and animate vegetation and perched magpies
+
+M01 selects 24 shared near-tree forms in mixed stands, with varied
+branching, understory and coordinated distant silhouettes. Root
+positions and collision stay fixed. A shared GPU wind deformation
+follows weather time in both the main pass and shadows. Bark and
+foliage respond to wetness and drying. Cosmetic magpies perch on
+branch forks and can fly to a second seat as the squad approaches.
+
+Intel macOS passed formatting, 894 locked workspace tests, strict
+all-target Clippy, the locked build, separate-process CH01, v3 and
+v7 migration, both Legacy routes, five older checkpoints and
+byte-identical training JSON. Reviewed 1280 × 720 hill, village and
+perch views. Flight timing and pause were unit tested. Other platforms
+and release performance remain open. CI skipped at the owner's request.
+
+Fire and vehicle impacts still require persistent damage, collision
+and route updates. No such events or wildlife simulation were added.
+
 ## Current next task
 
-ZM-024. Continue the M01 environment pass at the lakefront. Refine the shoreline, ground transitions, pier, cargo and glass, and profile the forest transitions and startup cost. Opening briefing and sound replacement remain pending.
+ZM-024. Refine the M01 shoreline, reservoir reflections, pier, skiff and materials. Cargo, glass, startup and forest profiling, briefing and sound replacement remain pending.
 
 ## Checks and blockers at the original design handoff
 

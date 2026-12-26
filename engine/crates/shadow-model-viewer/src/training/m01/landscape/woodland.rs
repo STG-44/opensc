@@ -88,6 +88,7 @@ impl Landscape {
                     foot,
                     height,
                     form: hash(id ^ 7),
+                    variety: canopy::variety(p, foot.y - self.water, id),
                 });
             }
         }
@@ -135,34 +136,35 @@ impl Batch {
     fn distant_forest(trees: &[Tree]) -> Mesh {
         let mut batch = Self::default();
         let mut uv = Vec::with_capacity(trees.len() * 8);
+        let mut bend = Vec::with_capacity(trees.len() * 8);
         for tree in trees {
             let h = tree.height;
-            let (cell, tint) = match tree.form % 10 {
-                0..=2 => match tree.form % 4 {
-                    0 => (0, Vec3::new(0.78, 0.74, 0.53)),
-                    1 => (0, Vec3::new(0.37, 0.9, 0.59)),
-                    2 => (1, Vec3::new(0.84, 0.79, 0.61)),
-                    _ => (0, Vec3::new(1.03, 1.07, 0.75)),
-                },
-                3..=7 => (2, Vec3::new(0.51, 0.87, 0.87)),
+            let (cell, tint) = match tree.variety {
+                0..=2 => (0, Vec3::new(0.78, 0.74, 0.53)),
+                3..=5 => (0, Vec3::new(0.37, 0.9, 0.59)),
+                6..=8 => (1, Vec3::new(0.84, 0.79, 0.61)),
+                9..=11 => (0, Vec3::new(1.03, 1.07, 0.75)),
+                12..=19 => (2, Vec3::new(0.51, 0.87, 0.87)),
                 _ => (3, Vec3::new(0.79, 0.92, 0.78)),
             };
             let u = 0.5 * (cell % 2) as f32 + 0.005;
             let v = 0.5 * (cell / 2) as f32 + 0.005;
             let color = tint * (0.73 + unit(tree.form) * 0.52);
             let (s, c) = (unit(tree.form ^ 72) * std::f32::consts::TAU).sin_cos();
-            let spread = h * (0.315 + unit(tree.form ^ 52) * 0.085);
+            let spread = h * tree.spread() * 0.355;
             let base = tree.foot - Vec3::Y * h * 0.045;
             for dir in [Vec3::new(c, 0., s), Vec3::new(-s, 0., c)] {
                 let edge = dir * spread;
                 let top = tree.foot + (Vec3::Y + dir.cross(Vec3::Y) * 0.105) * h;
                 batch.face([base - edge, base + edge, top + edge, top - edge], color);
+                bend.extend([[0., 0.], [0., 0.], [h * 0.055, 0.], [h * 0.055, 0.]]);
                 uv.extend([[u, v + 0.489], [u + 0.49, v + 0.489], [u + 0.49, v], [u, v]]);
             }
         }
         batch
             .finish()
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, bend)
     }
 }
 
@@ -184,7 +186,7 @@ pub(super) fn spawn(
             Name::new("Harz woodland"),
             Mesh3d(far.clone()),
             MeshMaterial3d(finishes.woodland.clone()),
-            ExposedSurface::Draining,
+            crate::environment::vegetation::Plant,
             Grove {
                 index,
                 far,
