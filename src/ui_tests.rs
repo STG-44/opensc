@@ -333,7 +333,7 @@ fn assert_fixture_launch(app: &mut Launcher) {
         assert!(
             app.error
                 .as_ref()
-                .is_some_and(|e| e.contains("Не удалось запустить движок"))
+                .is_some_and(|e| e.starts_with("Не удалось запустить OpenSC:"))
                 || app
                     .activity
                     .iter()
