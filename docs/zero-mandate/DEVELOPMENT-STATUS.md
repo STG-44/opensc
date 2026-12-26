@@ -540,9 +540,35 @@ and release performance remain open. CI skipped at the owner's request.
 Fire and vehicle impacts still require persistent damage, collision
 and route updates. No such events or wildlife simulation were added.
 
+## 2026-12-26 — ZM-024 on main — Model the M01 landing and reflect the lakeshore in weather-driven water
+
+The M01 water mesh reuses the survey diagonal and signed depths.
+Shallows, the exposed gravel strip, cobbles and wind-driven reed beds
+follow the bank. The original ramp and lamp positions are preserved.
+The landing has timber supports, bindings, hardware and a moored
+clinker-style skiff with seats and oars. The boat is static scenery.
+
+Waves use a filtered periodic slope texture and the weather clock.
+The shader responds to wind, rain, cloud cover and the sun and moon.
+Medium and High weather quality add a 512 × 256 raster reflection of
+the landing and simplified static scenery. The pass fades out between
+70 and 125 m from the landing. Low uses sky and celestial highlights.
+There is no second simulation, dynamic actor reflection or ray tracing.
+Movement, mission progress and save formats are unchanged.
+
+Intel macOS passed formatting, 902 locked workspace tests, strict
+all-target Clippy, the locked game build, separate-process CH01,
+v3 and v7 migration, both Legacy routes, five older checkpoints and
+byte-identical training JSON. Reviewed 1280 × 720 lake, pier and
+skiff captures, including clear morning on High and rain on Low.
+Projection, shoreline fit, reed anchoring and wave filtering have
+regression tests. See [camera checks](PLAYTEST.md#repeatable-m01-rendering-checks).
+Release frame times, other platforms and final art review remain open.
+CI skipped at the owner's request.
+
 ## Current next task
 
-ZM-024. Refine the M01 shoreline, reservoir reflections, pier, skiff and materials. Cargo, glass, startup and forest profiling, briefing and sound replacement remain pending.
+ZM-024. Continue the first map with the cargo and approach props, glass and ground transitions. Profile startup, forest detail changes and the reflection pass. The opening briefing and sound replacement remain pending.
 
 ## Checks and blockers at the original design handoff
 

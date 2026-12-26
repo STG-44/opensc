@@ -308,84 +308,25 @@ impl Batch {
     }
 }
 
+pub(super) fn silhouette(batch: &mut Batch, b: &Building) {
+    let wall = rgb(if matches!(b.kind, Kind::Boathouse | Kind::Shed) {
+        0x704932
+    } else {
+        0xc7ad82
+    });
+    batch.solid(b.base + Vec3::Y * b.size.y * 0.5, b.size, wall);
+    let roof = Roof::new(b);
+    for side in [-1., 1.] {
+        batch.face(roof.edges(side), rgb(0x8a3f2a));
+        batch.face(roof.end(side), wall);
+    }
+}
+
 pub(super) fn plank(grid: &TerrainGrid, water: f32, i: u32) -> Vec3 {
     let bank = Vec2::new(1760., 2388.);
     let deck = ground(grid, bank) + Vec3::Y * 0.20;
     let grade = ((i as f32 - 12.) / 30.).clamp(0., 1.);
     deck - Vec3::Z * (0.245 * i as f32) - Vec3::Y * (deck.y - water - 0.54) * grade
-}
-
-fn waterfront(batch: &mut Batch, grid: &TerrainGrid, water: f32) {
-    for i in 0..55 {
-        let p = plank(grid, water, i);
-        batch.solid(
-            p,
-            Vec3::new(2.4, 0.12, 0.23),
-            rgb(OAK) * (0.76 + 0.4 * unit(i)),
-        );
-        if i % 12 == 0 || i == 54 {
-            for side in [-1., 1.] {
-                batch.solid(
-                    p + Vec3::new(1.1 * side, -0.78, 0.),
-                    Vec3::new(0.19, 2.6, 0.19),
-                    rgb(WOOD),
-                );
-            }
-        }
-    }
-    let skiff = Vec3::new(1762.3, water + 0.07, -2399.);
-    let lengths = [(-2.2, 0.08), (-1.2, 0.72), (1.1, 0.7), (1.95, 0.48)];
-    for pair in lengths.windows(2) {
-        let [(a, w), (b, v)] = [pair[0], pair[1]];
-        let rim = |z: f32, x: f32| skiff + Vec3::new(x, 0.35, z);
-        batch.face([rim(a, -w), rim(a, w), rim(b, v), rim(b, -v)], rgb(WOOD));
-        for sign in [-1., 1.] {
-            batch.face(
-                [
-                    rim(a, w * sign),
-                    rim(b, v * sign),
-                    rim(b, v * sign * 0.6) - Vec3::Y * 0.5,
-                    rim(a, w * sign * 0.6) - Vec3::Y * 0.5,
-                ],
-                rgb(0x335956),
-            );
-        }
-    }
-    for z in [-1., 0., 1.] {
-        batch.solid(
-            skiff + Vec3::new(0., 0.39, z),
-            Vec3::new(1.33, 0.07, 0.22),
-            rgb(0xc29463),
-        );
-    }
-    // Survey the low bank for irregular reed beds and boulders.
-    for id in 0..8000 {
-        let p = Vec2::new(1680. + unit(id) * 205., 2320. + unit(id ^ 0x4567) * 130.);
-        let foot = ground(grid, p);
-        if (p.x - 1760.).abs() < 4. || foot.y < water - 0.23 || foot.y > water + 0.25 {
-            continue;
-        }
-        if id % 5 == 0 {
-            let r = 0.24 + unit(id ^ 52) * 0.52;
-            batch.crown(
-                foot - Vec3::Y * r * 0.35,
-                r,
-                r * 0.89,
-                rgb(0x827a68),
-                6,
-                true,
-            );
-        } else {
-            for i in 0..7 {
-                let a = foot + Vec3::new(unit(i * 37 + id) - 0.5, -0.16, unit(i * 91 + id) - 0.5);
-                let b = a + Vec3::new(0.12, 0.6 + unit(id ^ i) * 0.67, 0.09);
-                batch.face(
-                    [a - Vec3::X * 0.06, a + Vec3::X * 0.06, b],
-                    rgb(0xa3984c) * (0.62 + unit(i) * 0.45),
-                );
-            }
-        }
-    }
 }
 
 pub(super) fn spawn(
@@ -418,7 +359,8 @@ pub(super) fn spawn(
             ));
         }
     }
-    waterfront(&mut village, grid, world.water);
+    super::landing::spawn(grid, world.water, commands, meshes, materials, finishes);
+    super::shore::spawn(grid, world.water, commands, meshes, materials, finishes);
     let shrubs = yard(&mut village, &mut glass, grid, world.water, commands);
     commands.spawn((
         Name::new("Lakeside shrubs"),
@@ -456,7 +398,7 @@ pub(super) fn spawn(
         MeshMaterial3d(warm),
     ));
     commands.spawn((
-        Name::new("Waldbrück buildings and landing"),
+        Name::new("Waldbrück buildings"),
         Mesh3d(meshes.add(village.textured(Finish::Lime))),
         MeshMaterial3d(finishes.plaster.clone()),
         ExposedSurface::Draining,
@@ -916,13 +858,7 @@ fn yard(
             rgb(OAK),
         );
     }
-    let pier = plank(grid, water, 48) + Vec3::X * (-1.1);
-    batch.solid(pier + Vec3::Y * 0.98, Vec3::new(0.11, 2., 0.11), rgb(WOOD));
-    batch.solid(
-        pier + Vec3::Y * 2.36,
-        Vec3::new(0.38, 0.1, 0.38),
-        rgb(0x294338),
-    );
+    let pier = super::landing::lamp_post(grid, water);
     glass.solid(
         pier + Vec3::Y * 2.13,
         Vec3::new(0.24, 0.39, 0.24),

@@ -26,7 +26,7 @@ pub(crate) fn prepare_shelter(
     }
     commands.insert_resource(shelter);
 }
-fn shader_source(name: &str, embedded: &'static str) -> std::borrow::Cow<'static, str> {
+pub(crate) fn shader_source(name: &str, embedded: &'static str) -> std::borrow::Cow<'static, str> {
     #[cfg(debug_assertions)]
     if let Some(root) = std::env::var_os("OPENSC_WEATHER_SHADER_DIR") {
         let path = std::path::PathBuf::from(root).join(name);
@@ -98,6 +98,18 @@ pub(crate) struct EnvironmentSample {
 impl EnvironmentSample {
     pub(crate) fn wind(&self) -> Vec2 {
         self.profile.wind
+    }
+
+    pub(crate) fn reflected_sky(&self) -> (Vec4, Vec4) {
+        (
+            self.sun_to.extend(self.daylight),
+            Vec4::new(
+                self.profile.cloud,
+                self.profile.sun,
+                self.profile.dust,
+                self.profile.rain,
+            ),
+        )
     }
 
     pub(crate) fn daylight(&self) -> f32 {

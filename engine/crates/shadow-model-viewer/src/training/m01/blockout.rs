@@ -696,6 +696,7 @@ pub(super) fn spawn(
     squad: Res<super::Squad>,
     preview: Res<Preview>,
     finishes: Option<Res<super::Finishes>>,
+    lakes: Option<ResMut<Assets<super::landscape::water::Water>>>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -704,25 +705,39 @@ pub(super) fn spawn(
         .grid
         .as_ref()
         .expect("terrain startup precedes blockout");
-    let [x, z] = grid.extent().map(|n| n * WORLD_SCALE);
-    let mut sheet = Plane3d::default().mesh().size(x, z).build();
-    let mut water = StandardMaterial {
-        base_color: Color::srgb(0.052, 0.18, 0.22),
-        perceptual_roughness: 0.32,
-        reflectance: 0.26,
-        ..default()
-    };
     if site.has_landscape() {
-        super::landscape::water::prepare(&mut sheet, &mut water, &mut images, x);
-    }
-    let mut reservoir = commands.spawn((
-        Name::new("M01 reservoir"),
-        Mesh3d(meshes.add(sheet)),
-        MeshMaterial3d(materials.add(water)),
-        Transform::from_xyz(x / 2., site.water, -z / 2.),
-    ));
-    if site.has_landscape() {
-        reservoir.insert(super::landscape::water::Reservoir);
+        let mut lakes = lakes.expect("bundled M01 reservoir material");
+        let (sheet, gravel) = super::landscape::water::sheet(grid, site.water);
+        commands.spawn((
+            Name::new("Reservoir high-water mark"),
+            Mesh3d(meshes.add(gravel.textured(super::landscape::finishes::Finish::Track))),
+            MeshMaterial3d(
+                finishes
+                    .as_ref()
+                    .expect("bundled M01 finishes")
+                    .gravel
+                    .clone(),
+            ),
+            environment::ExposedSurface::Draining,
+        ));
+        commands.spawn((
+            Name::new("M01 reservoir"),
+            Mesh3d(meshes.add(sheet)),
+            MeshMaterial3d(lakes.add(super::landscape::water::material(&mut images))),
+        ));
+    } else {
+        let [x, z] = grid.extent().map(|n| n * WORLD_SCALE);
+        commands.spawn((
+            Name::new("M01 reservoir"),
+            Mesh3d(meshes.add(Plane3d::default().mesh().size(x, z))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: Color::srgb(0.052, 0.18, 0.22),
+                perceptual_roughness: 0.32,
+                reflectance: 0.26,
+                ..default()
+            })),
+            Transform::from_xyz(x / 2., site.water, -z / 2.),
+        ));
     }
     let mut material = |color| {
         materials.add(StandardMaterial {

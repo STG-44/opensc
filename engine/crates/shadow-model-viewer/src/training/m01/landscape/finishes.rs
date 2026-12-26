@@ -137,7 +137,7 @@ fn swatch(source: &Image, x: usize, y: usize, w: usize, h: usize) -> Vec<u8> {
 // Include every mip down to 1x1, including for non-power-of-two sources.
 // Keep RGB downsampling in approximately linear light. Normal vectors are
 // stored linearly and normalized by the PBR shader after filtering.
-fn pyramid(mut data: Vec<u8>, width: usize, height: usize, srgb: bool) -> Image {
+pub(super) fn pyramid(mut data: Vec<u8>, width: usize, height: usize, srgb: bool) -> Image {
     let format = if srgb {
         TextureFormat::Rgba8UnormSrgb
     } else {

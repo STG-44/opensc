@@ -721,6 +721,7 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
     if let Some(site) = site {
         if site.has_landscape() {
             crate::environment::vegetation::install(&mut app);
+            landscape::water::install(&mut app);
             app.add_systems(
                 Update,
                 landscape::birds::update.after(crate::environment::WeatherPlayback),
@@ -740,7 +741,6 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
                     interaction::roadside,
                     tactics::briefing,
                     landscape::woodland::detail.after(CameraUpdate),
-                    landscape::water::ripples,
                     landscape::window_lights.after(crate::environment::WeatherPlayback),
                 )
                     .after(squad::tick),
