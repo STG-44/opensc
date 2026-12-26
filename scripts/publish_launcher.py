@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sys
 import subprocess
 import tempfile
 
@@ -31,8 +32,20 @@ def prepare(args):
         raise ValueError('Private signing key must have permissions 0600')
     if key.is_relative_to(PROJECT):
         raise ValueError('Keep the signing key outside the repository')
-    public = subprocess.check_output(['openssl', 'pkey', '-in', str(key), '-pubout', '-outform', 'DER'])
-    if len(public) != 44 or public[-32:] != (PROJECT / 'src/launcher-update-key.bin').read_bytes():
+    # Stock macOS ships LibreSSL without the Ed25519 pkeyutl interface.
+    if sys.platform == 'darwin':
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        signer = serialization.load_pem_private_key(key.read_bytes(), password=None)
+        if not isinstance(signer, Ed25519PrivateKey):
+            raise ValueError('Expected an Ed25519 release key')
+        public = signer.public_key().public_bytes_raw()
+    else:
+        der = subprocess.check_output(['openssl', 'pkey', '-in', str(key), '-pubout', '-outform', 'DER'])
+        if len(der) != 44:
+            raise ValueError('Expected an Ed25519 release key')
+        public = der[-32:]
+    if public != (PROJECT / 'src/launcher-update-key.bin').read_bytes():
         raise ValueError('Signing key does not match the embedded public key')
     spec = importlib.util.spec_from_file_location('engine_package', PROJECT / 'engine/scripts/package-game.py')
     validator = importlib.util.module_from_spec(spec)
@@ -80,15 +93,21 @@ def prepare(args):
     manifest = dict(schema_version=1, release=dict(version=args.version, notes=args.notes,
                     data_directory=None, entrypoints=entrypoints, files=files))
     payload = json.dumps(manifest, ensure_ascii=False, indent=2) + '\n'
-    with tempfile.TemporaryDirectory(prefix='opensc-sign-') as temporary:
-        message, signature = Path(temporary) / 'message', Path(temporary) / 'signature'
-        message.write_bytes(DOMAIN + payload.encode())
-        subprocess.run(['openssl', 'pkeyutl', '-sign', '-rawin', '-inkey', str(key),
-                        '-in', str(message), '-out', str(signature)], check=True)
-        signed = dict(schema_version=1, payload=payload, signature=signature.read_bytes().hex())
-    (output / 'launcher-v1.json').write_text(json.dumps(signed, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    data = DOMAIN + payload.encode()
+    if sys.platform == 'darwin':
+        signature_bytes = signer.sign(data)
+        signer.public_key().verify(signature_bytes, data)
+    else:
+        with tempfile.TemporaryDirectory(prefix='opensc-sign-') as temporary:
+            message, signature = Path(temporary) / 'message', Path(temporary) / 'signature'
+            message.write_bytes(data)
+            subprocess.run(['openssl', 'pkeyutl', '-sign', '-rawin', '-inkey', str(key),
+                            '-in', str(message), '-out', str(signature)], check=True)
+            signature_bytes = signature.read_bytes()
+    signed = dict(schema_version=1, payload=payload, signature=signature_bytes.hex())
+    (output / 'launcher-v2.json').write_text(json.dumps(signed, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({'version': args.version, 'platforms': sorted(packages), 'files': len(files),
-                      'index_sha256': sha(output / 'launcher-v1.json'), 'source_sha256': expected['source_sha256']}))
+                      'index_sha256': sha(output / 'launcher-v2.json'), 'source_sha256': expected['source_sha256']}))
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
@@ -97,5 +116,5 @@ if __name__ == '__main__':
     parser.add_argument('--expected-source', type=Path, required=True)
     parser.add_argument('--signing-key', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--notes', default='Обновление лаунчера OpenSC')
+    parser.add_argument('--notes', default='Обновление лаунчера ZAIKIN Interactive')
     prepare(parser.parse_args())

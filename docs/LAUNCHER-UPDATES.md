@@ -1,9 +1,25 @@
 # Launcher update lifecycle
 
-Launcher and game versions are independent. Fresh installations of 0.4.5
+Launcher and game versions are independent. Fresh installations from 0.4.5 onward
 open Test. Legacy uses the existing OpenSC installation. Prod stays empty
 until a production release is promoted. Changing the [channel](UPDATE-CHANNELS.md)
 preserves the user's language, original data, overrides and game preferences.
+
+## Signing key transition in 0.4.6
+
+Install 0.4.6 manually once on all four platforms. Earlier clients trust a
+different key. Keep the signed 0.4.3 index at `/updates/launcher-v1.json`
+and its immutable payloads intact. Never serve the replacement key there.
+The 0.4.6 bootstrap uses `/updates/launcher-v2.json` and a separate
+`launcher-update-v2` cache. The signed envelope and domain are unchanged.
+Preferences and game installations stay in the existing profile.
+
+Use `scripts/publish_launcher.py` with all four packages. Signing on macOS
+uses Python 3.11+ with cryptography 40+ and on Linux uses OpenSSL 3.
+Keep the private Ed25519 key outside the repository, CI and web server.
+Check the unsigned package metadata, source hashes and binary targets,
+then verify the signed index with the packaged launcher. Publish and check
+all payloads before activating the new index.
 
 ## Startup and Play
 

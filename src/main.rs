@@ -32,7 +32,7 @@ fn run() -> Result<()> {
             use std::io::Read;
             let path = args.next().context("Укажи файл подписанного индекса")?;
             let source = args.next().unwrap_or_else(|| {
-                "https://shadow-test.zaikinagroup.ru/updates/launcher-v1.json".into()
+                "https://shadow-test.zaikinagroup.ru/updates/launcher-v2.json".into()
             });
             let mut bytes = Vec::new();
             std::fs::File::open(path)?

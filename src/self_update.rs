@@ -19,6 +19,9 @@ use url::Url;
 
 const DOMAIN: &[u8] = b"OPENSC-LAUNCHER-UPDATE-V1\n";
 const PUBLIC_KEY: &[u8; 32] = include_bytes!("launcher-update-key.bin");
+// Keep the v1 bootstrap and its signed offline cache usable after a manual upgrade.
+// The handoff directory stays shared with older launchers.
+const STORE: &str = "launcher-update-v2";
 const MAX_INDEX: u64 = 256 * 1024;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -118,7 +121,7 @@ pub fn cached(root: &Path) -> Result<Option<Prepared>> {
 }
 
 fn cached_verified(root: &Path, current: &str, key: &[u8; 32]) -> Result<Option<Prepared>> {
-    let store = root.join("launcher-update");
+    let store = root.join(STORE);
     let path = store.join("signed-index.json");
     if !path.is_file() {
         return Ok(None);
@@ -149,7 +152,7 @@ fn cached_verified(root: &Path, current: &str, key: &[u8; 32]) -> Result<Option<
 }
 
 pub fn prepare(root: &Path, game_source: &str) -> Result<Option<Prepared>> {
-    let source = Url::parse(game_source)?.join("/updates/launcher-v1.json")?;
+    let source = Url::parse(game_source)?.join("/updates/launcher-v2.json")?;
     validate_source(&source)?;
     let origin = source.origin();
     let client = reqwest::blocking::Client::builder()
@@ -194,7 +197,7 @@ fn prepare_verified(
     if version(&available.release.version)? <= version(current)? || !updater::supported(available) {
         return Ok(None);
     }
-    let store = root.join("launcher-update");
+    let store = root.join(STORE);
     // An installed launcher bootstrap can reopen the verified cached version.
     let installed = if let Some(installed) = updater::Installed::load(&store)?
         && installed.source.origin() == available.source.origin()
@@ -321,7 +324,7 @@ mod tests {
     #[test]
     fn launcher_signature_rejects_tampering_and_wrong_signer() {
         let key = SigningKey::from_bytes(&[7; 32]);
-        let source = Url::parse("https://example.com/updates/launcher-v1.json").unwrap();
+        let source = Url::parse("https://example.com/updates/launcher-v2.json").unwrap();
         let payload = serde_json::json!({"schema_version":1,"release":{"version":"0.5.0","notes":"test","data_directory":null,
             "entrypoints":{"linux-x86_64":"bin/opensc-launcher"},"files":[{"path":"bin/opensc-launcher","url":"launcher-releases/0.5.0/linux-x86_64/bin/opensc-launcher",
             "size":4,"sha256":"0".repeat(64),"executable":true,"platform":"linux-x86_64"},{"path":"THIRD-PARTY-NOTICES.txt","url":"launcher-releases/0.5.0/linux-x86_64/THIRD-PARTY-NOTICES.txt","size":1,"sha256":"0".repeat(64),"executable":false,"platform":"linux-x86_64"}]}}).to_string();
@@ -350,7 +353,7 @@ mod tests {
         use sha2::{Digest, Sha256};
         let temporary = tempfile::tempdir().unwrap();
         let root = temporary.path();
-        let store = root.join("launcher-update");
+        let store = root.join(STORE);
         let platform = crate::platform();
         let entry = if cfg!(windows) {
             "bin/opensc-launcher.exe"
@@ -361,7 +364,7 @@ mod tests {
         let notices = b"license";
         let release:crate::manifest::Release=serde_json::from_value(serde_json::json!({"version":"0.5.0","notes":"cache fixture","data_directory":null,"entrypoints":{platform.clone():entry},"files":[{"path":entry,"url":format!("launcher-releases/0.5.0/{platform}/{entry}"),"size":binary.len(),"sha256":crate::manifest::hex(&Sha256::digest(binary)),"executable":true,"platform":platform},{"path":"THIRD-PARTY-NOTICES.txt","url":format!("launcher-releases/0.5.0/{platform}/THIRD-PARTY-NOTICES.txt"),"size":notices.len(),"sha256":crate::manifest::hex(&Sha256::digest(notices)),"executable":false,"platform":platform}]})).unwrap();
         let available = Available {
-            source: Url::parse("http://127.0.0.1:9/updates/launcher-v1.json").unwrap(),
+            source: Url::parse("http://127.0.0.1:9/updates/launcher-v2.json").unwrap(),
             release,
         };
         let installed = updater::Installed {

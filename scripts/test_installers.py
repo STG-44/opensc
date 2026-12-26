@@ -19,7 +19,7 @@ def run(*args, **kwargs):
 def check_help(binary, version, root):
     env = dict(os.environ, OPENSC_HOME=str(root))
     result = run(binary, '--help', env=env, capture_output=True, text=True, encoding='utf-8')
-    assert f'OpenSC Launcher {version}' in result.stdout, result.stdout
+    assert f'ZAIKIN Interactive Launcher {version}' in result.stdout, result.stdout
 
 
 def check_mac(directory, stem, version, root):
@@ -28,7 +28,7 @@ def check_mac(directory, stem, version, root):
     mount = next(e['mount-point'] for e in info['system-entities'] if 'mount-point' in e)
     try:
         volume = Path(mount)
-        app = volume / 'OpenSC Launcher.app'
+        app = volume / 'ZAIKIN Interactive.app'
         run('codesign', '--verify', '--deep', '--strict', app)
         assert (volume / 'Applications').is_symlink()
         assert (volume / 'Applications').readlink() == Path('/Applications')
@@ -76,7 +76,7 @@ def check_linux(directory, stem, version, root):
     assert f'pkgver = {version}-1' in result.stdout
     assert 'depend = glibc>=2.39' in result.stdout
     check_help_appimage = run(directory / (stem + '.AppImage'), '--appimage-extract-and-run', '--help', env=dict(os.environ, OPENSC_HOME=str(root / 'appimage-profile')), capture_output=True, text=True, encoding='utf-8')
-    assert f'OpenSC Launcher {version}' in check_help_appimage.stdout
+    assert f'ZAIKIN Interactive Launcher {version}' in check_help_appimage.stdout
 
 
 if __name__ == '__main__':

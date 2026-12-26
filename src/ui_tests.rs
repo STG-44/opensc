@@ -75,7 +75,7 @@ impl Server {
                             release: Some(state.lock().unwrap().clone()),
                         })
                         .unwrap()
-                    } else if request.starts_with("GET /updates/launcher-v1.json ") {
+                    } else if request.starts_with("GET /updates/launcher-v2.json ") {
                         let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                         continue;
                     } else {

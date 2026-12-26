@@ -66,7 +66,7 @@ class LauncherPublication(unittest.TestCase):
         args = self.args()
         with patch.object(publisher,'PROJECT',self.project):
             publisher.prepare(args)
-        index = json.loads((args.output / 'launcher-v1.json').read_text())
+        index = json.loads((args.output / 'launcher-v2.json').read_text())
         payload = json.loads(index['payload'])
         self.assertEqual(len(payload['release']['files']),8)
         self.assertEqual(len(payload['release']['entrypoints']),4)
@@ -85,4 +85,4 @@ class LauncherPublication(unittest.TestCase):
             with self.assertRaises(ValueError): publisher.prepare(self.args())
             args=self.args('missing');args.package=self.packages[1:]
             with self.assertRaises(ValueError): publisher.prepare(args)
-        self.assertFalse((self.root/'site/launcher-v1.json').exists())
+        self.assertFalse((self.root/'site/launcher-v2.json').exists())

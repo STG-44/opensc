@@ -4,13 +4,13 @@
 
 [Setup]
 AppId={{AA41BA8F-0CA8-4DB5-A343-27FDC68E62F7}
-AppName=OpenSC Launcher
+AppName=ZAIKIN Interactive
 AppVersion={#AppVersion}
-AppPublisher=OpenSC
+AppPublisher=ZAIKIN Interactive
 AppPublisherURL=https://shadow-test.zaikinagroup.ru/
 AppSupportURL=https://shadow-test.zaikinagroup.ru/
 DefaultDirName={localappdata}\Programs\OpenSC Launcher
-DefaultGroupName=OpenSC
+DefaultGroupName=ZAIKIN Interactive
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -39,8 +39,8 @@ Source: "{#BinaryPath}"; DestDir: "{app}"; DestName: "opensc-launcher.exe"; Flag
 Source: "{#NoticesPath}"; DestDir: "{app}"; DestName: "THIRD-PARTY-NOTICES.txt"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\OpenSC Launcher"; Filename: "{app}\opensc-launcher.exe"
-Name: "{userdesktop}\OpenSC Launcher"; Filename: "{app}\opensc-launcher.exe"; Tasks: desktopicon
+Name: "{userprograms}\ZAIKIN Interactive"; Filename: "{app}\opensc-launcher.exe"
+Name: "{userdesktop}\ZAIKIN Interactive"; Filename: "{app}\opensc-launcher.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\opensc-launcher.exe"; Description: "{cm:LaunchProgram,OpenSC Launcher}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\opensc-launcher.exe"; Description: "{cm:LaunchProgram,ZAIKIN Interactive}"; Flags: nowait postinstall skipifsilent

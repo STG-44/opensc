@@ -642,6 +642,16 @@ the published release. The verified game reopened at the campaign menu.
 Checked the 236 entries in the private photo library against its manifest.
 The archive, the separate seven photographs and the catalogue stay local.
 
+## 2026-12-27 — ZM-024 — Prepare the four-platform launcher
+
+Launcher 0.4.6 starts a new Ed25519 trust chain with an isolated update
+index and cache. Existing installations require one manual upgrade.
+Installer checks now use the ZAIKIN Interactive app name. Retained the
+Windows installer identity and the macOS bundle identifier. Local Intel
+Mac checks passed all 59 launcher tests, formatting, strict Clippy and
+16 publication tests. Two OpenSSL tests run on Linux. Four native builds,
+signature verification and web publication are pending.
+
 ## Current next task
 
 ZM-024. Keep development on M01. Inspect remaining bank transitions and the HQ interior and approach lighting. Measure grass streaming and lake reflection costs. The opening briefing, tree damage and final sound and art passes remain open.

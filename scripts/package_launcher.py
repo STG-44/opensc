@@ -21,7 +21,7 @@ DESKTOP = '''[Desktop Entry]
 Type=Application
 Name=ZAIKIN Interactive
 Comment=Zero Mandate and OpenSC Legacy
-Comment[ru]=Лаунчер Open Shadow Company
+Comment[ru]=Лаунчер Zero Mandate и OpenSC Legacy
 Exec=opensc-launcher
 Icon=opensc-launcher
 Categories=Game;
@@ -146,12 +146,12 @@ Version: {args.version}
 Section: games
 Priority: optional
 Architecture: amd64
-Maintainer: OpenSC <55913434+STG-44@users.noreply.github.com>
+Maintainer: ZAIKIN Interactive <55913434+STG-44@users.noreply.github.com>
 Homepage: https://shadow-test.zaikinagroup.ru/
 Installed-Size: {size_kib}
 Depends: libc6 (>= 2.39), libgcc-s1, libstdc++6, libx11-6, libxkbcommon0, libegl1, libgl1, libwayland-client0, libxcb1
 Recommends: xdg-desktop-portal
-Description: Native launcher for Open Shadow Company
+Description: Native launcher for Zero Mandate and OpenSC Legacy
  Select original game resources and install verified engine updates.
  The game engine and game data are not included.
 ''')
@@ -166,10 +166,10 @@ Description: Native launcher for Open Shadow Company
 pkgbase = opensc-launcher
 xdata = pkgtype=pkg
 pkgver = {args.version}-1
-pkgdesc = Native launcher for Open Shadow Company
+pkgdesc = Native launcher for Zero Mandate and OpenSC Legacy
 url = https://shadow-test.zaikinagroup.ru/
 builddate = {int(time.time())}
-packager = OpenSC
+packager = ZAIKIN Interactive
 size = {size}
 arch = x86_64
 depend = glibc>=2.39
