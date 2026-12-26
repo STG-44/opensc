@@ -57,12 +57,62 @@ pub(super) fn project(
     }
 }
 
-pub(super) fn build(world: &Landscape, grid: &TerrainGrid, posts: &mut Batch) -> Batch {
+#[derive(Clone, Copy)]
+pub(super) enum Band {
+    Lane,
+    Shoulder,
+}
+
+fn distance(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+    let v = b - a;
+    let t = ((p - a).dot(v) / v.length_squared().max(0.000001)).clamp(0., 1.);
+    p.distance(a + v * t)
+}
+
+// Shoulder quads enter in inside-to-outside order. Evaluate the fade
+// after terrain clipping, including vertices introduced at tile edges.
+fn feather(verge: &mut Batch, grid: &TerrainGrid, corners: [Vec2; 4], color: Vec3, lift: f32) {
+    let start = verge.positions.len();
+    project(verge, grid, corners, color, lift);
+    let [a, b, c, d] = corners;
+    for (point, tint) in verge.positions[start..]
+        .iter()
+        .zip(&mut verge.colors[start..])
+    {
+        let p = Vec2::new(point[0], -point[2]);
+        let inner = distance(p, a, b);
+        let outer = distance(p, c, d);
+        tint[3] = outer / (inner + outer).max(0.000001);
+    }
+}
+
+pub(super) fn build(world: &Landscape, grid: &TerrainGrid, posts: &mut Batch) -> (Batch, Batch) {
     let mut strip = Batch::default();
-    visit(world, Some((grid, posts)), |_, corners, color, lift| {
-        project(&mut strip, grid, corners, color, lift);
-    });
-    strip
+    let mut verge = Batch::default();
+    visit(
+        world,
+        Some((grid, posts)),
+        |ground, corners, color, lift, band| match band {
+            Band::Shoulder => feather(&mut verge, grid, corners, color, lift),
+            Band::Lane => {
+                let start = strip.positions.len();
+                project(&mut strip, grid, corners, color, lift);
+                if matches!(ground, Ground::Gravel | Ground::Trail) {
+                    for (point, tint) in strip.positions[start..]
+                        .iter()
+                        .zip(&mut strip.colors[start..])
+                    {
+                        let p = Vec2::new(point[0], -point[2]);
+                        let f = 0.93
+                            + 0.092 * (p.x * 0.79 + p.y * 0.43).sin()
+                            + 0.07 * (p.y * 1.08 - p.x * 0.11).cos();
+                        tint[..3].iter_mut().for_each(|c| *c *= f);
+                    }
+                }
+            }
+        },
+    );
+    (strip, verge)
 }
 
 // Both the player surface lookup and the draped road mesh use these
@@ -70,7 +120,7 @@ pub(super) fn build(world: &Landscape, grid: &TerrainGrid, posts: &mut Batch) ->
 pub(super) fn visit(
     world: &Landscape,
     mut markers: Option<(&TerrainGrid, &mut Batch)>,
-    mut patch: impl FnMut(Ground, [Vec2; 4], Vec3, f32),
+    mut patch: impl FnMut(Ground, [Vec2; 4], Vec3, f32, Band),
 ) {
     for (index, road) in world.roads.iter().enumerate() {
         let (color, layer) = match road.surface {
@@ -103,9 +153,14 @@ pub(super) fn visit(
                         };
                         patch(
                             ground,
-                            [last[k], row[k], row[k + 1], last[k + 1]],
-                            if k == 1 { rgb(color) } else { rgb(0x918062) },
+                            if k == 0 {
+                                [row[1], last[1], last[0], row[0]]
+                            } else {
+                                [last[k], row[k], row[k + 1], last[k + 1]]
+                            },
+                            if k == 1 { rgb(color) } else { rgb(0x88785c) },
                             lift,
+                            if k == 1 { Band::Lane } else { Band::Shoulder },
                         );
                     }
                 }
@@ -131,6 +186,93 @@ pub(super) fn visit(
                 }
                 prev = Some(row);
             }
+        }
+    }
+}
+
+// A fine, survey-aligned overlay is limited to the occupied part of the
+// yard. The 20 subdivisions use the same diagonal as each 4 m ground cell.
+// It only changes the surface finish. Navigation and footfalls still use
+// the lane and plot outlines from visit().
+pub(super) fn approach(batch: &mut Batch, grid: &TerrainGrid, van: Vec2) {
+    use crate::environment::smooth;
+    let paths = [
+        (Vec2::new(1778., 2380.), Vec2::new(1782.5, 2380.), 0.95),
+        (Vec2::new(1780.5, 2381.), Vec2::new(1779.5, 2384.6), 0.64),
+        (Vec2::new(1779.5, 2384.6), Vec2::new(1774., 2386.2), 0.63),
+        (Vec2::new(1774., 2386.2), Vec2::new(1762., 2385.6), 0.53),
+        (Vec2::new(1762., 2385.6), Vec2::new(1760., 2388.), 0.57),
+        (Vec2::new(1783., 2381.), Vec2::new(1784.1, 2385.), 0.67),
+        (Vec2::new(1785.6, 2381.5), Vec2::new(1786., 2384.), 0.62),
+        (Vec2::new(1788.9, 2382.), Vec2::new(1789.5, 2385.5), 0.46),
+    ];
+    let contact =
+        |p: Vec2, centre: Vec2, half: Vec2| ((p - centre).abs() - half).max(Vec2::ZERO).length();
+    let mut last = Vec::new();
+    for row in 0..=80 {
+        let mut next = Vec::with_capacity(181);
+        for col in 0..=180 {
+            let p = Vec2::new(1756., 2374.) + Vec2::new(col as f32, row as f32) * 0.2;
+            let random = unit(181 * row + col);
+            let scatter = (random - 0.5) * 0.24 + (p.y * 4.1 + p.x * 1.3).sin() * 0.067;
+            let mut strength = 0f32;
+            for &(a, b, w) in &paths {
+                let d = distance(p, a, b);
+                strength = strength.max(0.66 * (1. - smooth(0.05, w + 0.23, d + scatter)));
+            }
+            let crate_dist = contact(p, Vec2::new(1782.5, 2385.), Vec2::new(0.82, 0.55));
+            let van_dist = contact(p, van, Vec2::new(2.1, 0.94));
+            let wear = 1. - smooth(0., 0.71, crate_dist.min(van_dist) + scatter);
+            let mut track = 0f32;
+            for side in [-1., 1.] {
+                let a = van + Vec2::new(-2.2, 0.77 * side);
+                let b = van + Vec2::new(2., 0.77 * side);
+                let c = van + Vec2::new(4.3, 1.08 + 0.77 * side);
+                let d = distance(p, a, b).min(distance(p, b, c));
+                track = track.max(1. - smooth(0.08, 0.34, d + scatter * 0.27));
+            }
+            let density = strength.max(wear * 0.85).max(track * 0.96);
+            let shade = 0.83 + 0.29 * random - 0.36 * wear;
+            let color = rgb(0x89724f).lerp(rgb(0x514333), track) * shade;
+            next.push((ground(grid, p) + Vec3::Y * 0.013, color.extend(density)));
+        }
+        if !last.is_empty() {
+            for i in 1..next.len() {
+                let patch: [(Vec3, Vec4); 4] = [last[i - 1], last[i], next[i], next[i - 1]];
+                if patch.iter().all(|(_, color)| color.w < 0.001) {
+                    continue;
+                }
+                let start = batch.colors.len();
+                batch.face(patch.map(|v| v.0), Vec3::ONE);
+                batch.colors[start..].copy_from_slice(&patch.map(|v| v.1.to_array()));
+            }
+        }
+        last = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::training::m01::{WORLD_TERRAIN, decode};
+
+    #[test]
+    fn worn_approach_follows_the_same_ground_at_every_triangle() {
+        let (mut grid, _) = decode(WORLD_TERRAIN).unwrap();
+        let _site = Blockout::world(&mut grid).unwrap();
+        let mut worn = Batch::default();
+        approach(&mut worn, &grid, Vec2::new(1782.5, 2376.4));
+        assert!(!worn.positions.is_empty());
+        assert!(worn.colors.iter().all(|v| (0. ..=1.).contains(&v[3])));
+        assert!(worn.colors.iter().any(|v| v[3] > 0.9));
+        for face in worn.indices.as_chunks::<3>().0 {
+            let [a, b, c] = face.map(|i| Vec3::from_array(worn.positions[i as usize]));
+            let p = (a + b + c) / 3.;
+            let height = player::surface(&grid, p).unwrap();
+            assert!(
+                (p.y - height - 0.013).abs() < 0.001,
+                "floating patch at {p:?}"
+            );
         }
     }
 }

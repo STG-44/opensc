@@ -42,6 +42,7 @@ fn wheel(body: &mut Batch, hub: Vec3, sign: f32) {
 }
 
 pub(super) fn draw(body: &mut Batch, panes: &mut Batch, p: Vec3) {
+    let start = panes.positions.len();
     let paint = rgb(0x426965);
     let cream = rgb(0xd9cfb2);
     let trim = rgb(0x252725);
@@ -229,7 +230,10 @@ pub(super) fn draw(body: &mut Batch, panes: &mut Batch, p: Vec3) {
         );
     }
 
-    for (point, paint) in panes.positions.iter().zip(&mut panes.colors) {
+    for (point, paint) in panes.positions[start..]
+        .iter()
+        .zip(&mut panes.colors[start..])
+    {
         let h = point[1] - p.y;
         if h > 1.12 {
             let v = ((h - 1.12) / 0.68).clamp(0., 1.);

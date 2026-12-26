@@ -566,9 +566,35 @@ regression tests. See [camera checks](PLAYTEST.md#repeatable-m01-rendering-check
 Release frame times, other platforms and final art review remain open.
 CI skipped at the owner's request.
 
+## 2026-12-26 — ZM-024 on main — Detail the M01 approach and add weather-responsive windows
+
+Added a timber packing case with skids, hardware and stencilled
+handling marks and a two-sheet roadside notice under a rain cap.
+The case keeps its original collision and cover point. The notice
+still follows Otto's routine. Documented both props in the historical
+register, with period and release review pending.
+
+Road verges, wheel tracks and worn ground follow the terrain triangles.
+Grass tufts move with the reeds. Surface classification and navigation
+still use the original boundaries. Two panoramas built in parallel at
+startup approximate the local hills, lake and trees in building and
+vehicle glass. The raster material responds to view angle, weather and
+light. Droplets fade with wetness. Curtains simulate depth behind
+opaque panes. The reflections omit moving objects and characters.
+
+On Intel macOS, formatting, the locked game build, 910 locked workspace
+tests and strict all-target Clippy passed. The separate-process CH01
+check now verifies that the soldier reaches cover and gains no items.
+Verified v3 and v7 migration, both Legacy routes, five older saves and
+byte-identical training JSON. The development screen accepted 15 historical profiles.
+Reviewed 1280 × 720 [camera checks](PLAYTEST.md#repeatable-m01-rendering-checks)
+in daylight, rain on Low and after dark. Other platforms, release
+performance and final art review remain open. CI skipped at the owner's
+request.
+
 ## Current next task
 
-ZM-024. Continue the first map with the cargo and approach props, glass and ground transitions. Profile startup, forest detail changes and the reflection pass. The opening briefing and sound replacement remain pending.
+ZM-024. Continue on M01 with the HQ interior and approach lamps. Profile startup, forest detail transitions and the lake reflection pass. The opening briefing, fire and vehicle damage to trees and sound replacement remain pending.
 
 ## Checks and blockers at the original design handoff
 

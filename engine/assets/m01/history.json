@@ -83,6 +83,15 @@
       "rights": "Generated locally from project code. No external textures."
     },
     {
+      "id": "FREIGHT",
+      "locator": "engine/crates/shadow-model-viewer/src/training/m01/landscape/freight.rs",
+      "title": "Roadside timber case and notice board",
+      "organization": "ZAIKIN Interactive",
+      "accessed_on": "2026-12-26",
+      "evidence_scope": "Authored playtest props and handling marks. No historical evidence for the case construction or the posting.",
+      "rights": "Project geometry and existing M01 timber. Material and period review pending."
+    },
+    {
       "id": "FURNITURE",
       "locator": "engine/crates/shadow-model-viewer/src/training/m01/premises.rs",
       "title": "M01 rented HQ fittings",
@@ -327,6 +336,24 @@
       "notes": "Review work coat, cap and hand lantern before release."
     },
     {
+      "asset_id": "roadside-crate",
+      "variant_id": "timber-cover",
+      "content_kind": "prop",
+      "display_name_key": "roadside-crate.timber-cover",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "SCENE",
+        "FREIGHT"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Cover at the approach. Check timber skids, straps and markings. The case grants no supplies."
+    },
+    {
       "asset_id": "m01-notice",
       "variant_id": "roadside",
       "content_kind": "street",
@@ -337,7 +364,8 @@
       "scenario": "CH01",
       "references": [
         "CANON",
-        "ROADSIDE"
+        "ROADSIDE",
+        "FREIGHT"
       ],
       "authenticity_status": "pending",
       "license_status": "pending",

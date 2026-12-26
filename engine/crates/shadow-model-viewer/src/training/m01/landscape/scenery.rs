@@ -98,6 +98,65 @@ impl Roof {
 }
 
 impl Batch {
+    // Vertex alpha records room occupancy. All exterior panes stay opaque.
+    pub(super) fn pane(
+        &mut self,
+        centre: Vec3,
+        across: Vec3,
+        outward: Vec3,
+        w: f32,
+        h: f32,
+        lit: bool,
+    ) {
+        let a = across * w * 0.5;
+        let b = Vec3::Y * h * 0.5;
+        let mut corners = [
+            centre - a - b,
+            centre + a - b,
+            centre + a + b,
+            centre - a + b,
+        ];
+        if a.cross(b).dot(outward) < 0. {
+            corners.swap(0, 1);
+            corners.swap(2, 3);
+        }
+        let first = self.colors.len();
+        self.face(corners, Vec3::ONE);
+        for (color, p) in self.colors[first..].iter_mut().zip(corners) {
+            let tint = if p.y > centre.y {
+                Vec3::new(1.04, 1.15, 1.19)
+            } else {
+                Vec3::new(0.47, 0.48, 0.41)
+            };
+            // The blue channel selects the curtain style in glass.wesl.
+            let style = unit(
+                centre.x.to_bits()
+                    ^ centre.y.to_bits().rotate_left(7)
+                    ^ centre.z.to_bits().rotate_left(13),
+            );
+            *color = tint.with_z(style).extend(f32::from(lit)).to_array();
+        }
+    }
+
+    // Office and village glazing share an atlas convention. Small
+    // lantern housings in this batch do not receive room interiors.
+    fn windows(self) -> Mesh {
+        let (quads, extra) = self.positions.as_chunks::<4>();
+        assert!(extra.is_empty());
+        let uv = quads
+            .iter()
+            .flat_map(|q| {
+                if q[2][1] - q[0][1] > 1. {
+                    [[0f32, 0.], [1., 0.], [1., 1.], [0., 1.]]
+                } else {
+                    [[-1., -1.]; 4]
+                }
+            })
+            .collect::<Vec<_>>();
+        self.finish()
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+    }
+
     fn window(&mut self, glass: &mut Self, centre: Vec3, across: Vec3, outward: Vec3, lit: bool) {
         let panel = |batch: &mut Self, x: f32, y: f32, depth: f32, w: f32, h: f32, colour: Vec3| {
             batch.solid(
@@ -107,26 +166,7 @@ impl Batch {
             );
         };
         panel(self, 0., 0., 0.04, 1.48, 1.55, rgb(WOOD));
-        let first = glass.positions.len();
-        panel(
-            if lit { &mut *glass } else { self },
-            0.,
-            0.,
-            0.08,
-            1.21,
-            1.3,
-            if lit { Vec3::ONE } else { rgb(0x34444a) },
-        );
-        for (p, c) in glass.positions[first..]
-            .iter()
-            .zip(&mut glass.colors[first..])
-        {
-            let v = ((p[1] - centre.y) / 1.3 + 0.5).clamp(0., 1.);
-            *c = Vec3::new(0.37, 0.44, 0.37)
-                .lerp(Vec3::new(1.23, 1.34, 1.45), v)
-                .extend(1.)
-                .to_array();
-        }
+        glass.pane(centre + outward * 0.108, across, outward, 1.21, 1.3, lit);
         panel(self, 0., 0., 0.13, 0.07, 1.35, rgb(WOOD));
         panel(self, 0., 0.19, 0.13, 1.22, 0.07, rgb(WOOD));
         panel(self, 0., -0.76, 0.13, 1.62, 0.09, rgb(0xc2b996));
@@ -360,7 +400,7 @@ pub(super) fn spawn(
         }
     }
     super::landing::spawn(grid, world.water, commands, meshes, materials, finishes);
-    super::shore::spawn(grid, world.water, commands, meshes, materials, finishes);
+    super::shore::spawn(grid, world, commands, meshes, materials, finishes);
     let shrubs = yard(&mut village, &mut glass, grid, world.water, commands);
     commands.spawn((
         Name::new("Lakeside shrubs"),
@@ -368,33 +408,49 @@ pub(super) fn spawn(
         MeshMaterial3d(finishes.leaves.clone()),
         crate::environment::vegetation::Plant,
     ));
-    let mut roads = super::roads::build(world, grid, &mut village);
+    let (mut roads, mut verge) = super::roads::build(world, grid, &mut village);
+    super::roads::approach(&mut verge, grid, VAN);
+    let mut gravel = materials.get(&finishes.gravel).expect("M01 gravel").clone();
+    gravel.alpha_mode = AlphaMode::Blend;
+    commands.spawn((
+        Name::new("Road verges and trampled ground"),
+        Mesh3d(meshes.add(verge.textured(Finish::Track))),
+        MeshMaterial3d(materials.add(gravel)),
+        ExposedSurface::Draining,
+        bevy::light::NotShadowCaster,
+    ));
     super::yards::draw(world, grid, &mut village, &mut roads, &mut glass, commands);
     let mut body = Batch::default();
     let mut panes = Batch::default();
-    super::parking::draw(world, grid, &mut body, &mut roads);
+    super::parking::draw(world, grid, &mut body, &mut panes, &mut roads);
     super::van::draw(&mut body, &mut panes, ground(grid, VAN));
-    for (name, batch, roughness) in [
-        ("Parked vehicle bodies", body, 0.49),
-        ("Service van glass", panes, 0.19),
-    ] {
-        commands.spawn((
-            Name::new(name),
-            Mesh3d(meshes.add(batch.finish())),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                perceptual_roughness: roughness,
-                double_sided: true,
-                cull_mode: None,
-                ..default()
-            })),
-            ExposedSurface::Draining,
-        ));
-    }
+    commands.spawn((
+        Name::new("Parked vehicle bodies"),
+        Mesh3d(meshes.add(body.finish())),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            perceptual_roughness: 0.49,
+            double_sided: true,
+            cull_mode: None,
+            ..default()
+        })),
+        ExposedSurface::Draining,
+    ));
+    commands.spawn((
+        Name::new("Parked vehicle windows"),
+        Glazing::Vehicle,
+        Mesh3d(meshes.add(panes.finish())),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            perceptual_roughness: 0.19,
+            double_sided: true,
+            cull_mode: None,
+            ..default()
+        })),
+    ));
     let warm = materials.add(warm_glass());
     commands.spawn((
         Name::new("Waldbrück windows"),
         Glazing::Village,
-        Mesh3d(meshes.add(glass.finish())),
+        Mesh3d(meshes.add(glass.windows())),
         MeshMaterial3d(warm),
     ));
     commands.spawn((
@@ -421,6 +477,7 @@ pub(super) fn spawn(
 pub(in crate::training::m01) enum Glazing {
     Village,
     Office,
+    Vehicle,
     Lamp,
 }
 
@@ -428,8 +485,9 @@ pub(in crate::training::m01) enum Glazing {
 pub(in crate::training::m01) struct OutdoorLamp(pub(in crate::training::m01) f32);
 
 impl Glazing {
-    fn emission(self, dusk: f32, office: bool) -> LinearRgba {
+    pub(super) fn emission(self, dusk: f32, office: bool) -> LinearRgba {
         match self {
+            Self::Vehicle => LinearRgba::BLACK,
             Self::Lamp => LinearRgba::rgb(14. * dusk, 7. * dusk, 3. * dusk),
             Self::Office if !office => LinearRgba::BLACK,
             _ => LinearRgba::rgb(1.27 * dusk, 0.62 * dusk, 0.23 * dusk),
@@ -445,6 +503,14 @@ fn warm_glass() -> StandardMaterial {
     }
 }
 
+pub(super) fn office_powered(squad: &super::super::Squad) -> bool {
+    squad
+        .mission
+        .documents
+        .contains(&super::super::interaction::Action::Lease)
+        && !squad.premises.lights_off
+}
+
 pub(in crate::training::m01) fn window_lights(
     weather: Res<crate::environment::Weather>,
     squad: Res<super::super::Squad>,
@@ -453,11 +519,7 @@ pub(in crate::training::m01) fn window_lights(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let dusk = 1. - weather.sample().daylight();
-    let office = squad
-        .mission
-        .documents
-        .contains(&super::super::interaction::Action::Lease)
-        && !squad.premises.lights_off;
+    let office = office_powered(&squad);
     for (lamp, mut light) in &mut lamps {
         let intensity = lamp.0 * dusk;
         if light.intensity != intensity {
@@ -659,7 +721,7 @@ pub(super) fn headquarters(
             Name::new("Headquarters glazing"),
             Glazing::Office,
             side,
-            Mesh3d(meshes.add(glass.finish())),
+            Mesh3d(meshes.add(glass.windows())),
             MeshMaterial3d(glazing.clone()),
         ));
     };
@@ -911,6 +973,29 @@ mod tests {
     use super::super::super::{WORLD_TERRAIN, decode};
     use super::*;
     use houses::Facade::*;
+
+    #[test]
+    fn both_sides_of_hq_keep_outward_normals_and_independent_room_lights() {
+        let mut windows = Batch::default();
+        for (axis, normal, lit) in [
+            (Vec3::Z, Vec3::X, true),
+            (Vec3::Z, -Vec3::X, false),
+            (Vec3::X, Vec3::Z, false),
+            (Vec3::X, -Vec3::Z, true),
+        ] {
+            windows.pane(Vec3::Y * 1.5, axis, normal, 1.28, 1.4, lit);
+            let last = windows.positions.len() - 4;
+            assert!(Vec3::from_array(windows.normals[last]).dot(normal) > 0.999);
+            assert!(
+                windows.colors[last..]
+                    .iter()
+                    .all(|v| v[3] == f32::from(lit))
+            );
+            assert!(windows.positions[last][1] < windows.positions[last + 2][1]);
+        }
+        assert_eq!(windows.windows().count_vertices(), 16);
+        assert_eq!(Glazing::Vehicle.emission(1., true), LinearRgba::BLACK);
+    }
 
     #[test]
     fn exterior_lighting_follows_twilight_and_office_power() {

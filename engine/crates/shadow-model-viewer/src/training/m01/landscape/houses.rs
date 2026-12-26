@@ -138,12 +138,13 @@ impl Wall {
         let frame = rgb(if timber { OAK } else { 0xe4d7b9 });
         let edge = if brick { rgb(0x6e3226) } else { rgb(SILL) };
         self.panel(batch, xy, (w + 0.22, h + 0.21), 0.052, frame);
-        self.panel(
-            if lit { glass } else { batch },
-            xy,
-            (w, h),
-            0.086,
-            if lit { Vec3::ONE } else { rgb(0x304449) },
+        glass.pane(
+            self.point(xy.0, xy.1, 0.114),
+            self.across,
+            self.normal,
+            w,
+            h,
+            lit,
         );
         self.panel(batch, xy, (0.065, h), 0.122, frame);
         self.panel(batch, (x, y + 0.17), (w, 0.065), 0.122, frame);

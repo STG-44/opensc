@@ -816,6 +816,7 @@ pub(super) fn spawn(
         &mut meshes,
         &mut materials,
         squad.campaign.is_some(),
+        finishes.as_deref(),
     );
     if site.has_chapter() {
         let door = site.centre + Vec3::new(site.size.x / 2. + 0.32, 2.45, 0.);

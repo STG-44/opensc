@@ -164,6 +164,9 @@ shadow-game --campaign new --language en --window 1280x720 --weather clear --tim
 
 | View | Replace the camera values with | Inspect |
 | --- | --- | --- |
+| HQ approach | `1782,5.7,-2381,2.27,0.38,21` | Fading shoulders, tire marks, worn ground and doorway access |
+| Roadside cover | `1783.92,6.6,-2384.1,1.02,0.46,3.52` | Skids, grain, metal straps, handles and picking |
+| Roadside notice | `1786,5.94,-2384,0.52,0.19,4.9` | Pinned sheets, rain cap and contact visibility at 13:00 |
 | HQ entrance | `1778,5.6,-2380,2.27,0.26,14` | Shutters, timber grain, ridge caps, chimney courses and porch lamp |
 | Parked van | `1782.5,5,-2376.4,0.96,0.26,8` | Paint, glass, wheels, roof ribs and the gravel edge |
 | Landing | `1760,5,-2396,1.13,0.31,19` | Pilings, rope, shoreline gravel, reed beds and ripples |
@@ -194,9 +197,22 @@ The lit panes follow the switch. The approach and street lights follow
 twilight independently. Move between the HQ and village, watching for
 missing trees, floating trunks or repeated swapping at the same distance.
 
+Orbit the van and the HQ to compare the angle of the reflections.
+The windows use two shared panoramas of terrain and tree crowns, one
+for the approach and one for the village. The fabric behind the panes
+is a shading approximation. Check that cars stay dark when the village
+lights come on. Wet glass retains beads as rain ends. Pause during rain
+and check that moving streaks freeze. The road edges should blend into
+grass without changing the lane, parking or footstep boundaries.
+
+Select the roadside case from the approach. The soldier should still
+take cover at the original marker without acquiring an item. At the
+notice, inspect the localized text and check the transition to Otto's
+outdoor routine. The marks on the paper are decorative.
+
 The [texture sources and prompts](../../engine/assets/m01/materials/provenance.json)
 record the original albedos. The renderer derives four normal maps from
-local contrast. Glass uses a baked tint gradient. Distant trees use
+local contrast. Distant trees use
 crossed cutouts. These are provisional materials. Review asset fidelity,
 LOD transitions and frame times on each target before release.
 

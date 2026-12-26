@@ -12,7 +12,9 @@ use finishes::{Finish, Finishes};
 pub(super) mod birds;
 mod canopy;
 mod footing;
+pub(super) mod freight;
 pub(super) use footing::{Footing, Ground};
+pub(super) mod glass;
 mod houses;
 mod landing;
 mod parking;
@@ -343,6 +345,15 @@ impl Landscape {
                 rock,
                 crate::environment::smooth(self.water + 0.3, self.water + 1.55, h),
             ) * (0.86 + variation);
+            // Broad moist greens break up the dry straw swatch around the HQ.
+            let meadow = ((h - self.water - 0.24) * 1.7).clamp(0., 1.);
+            let patch = 0.5
+                + 0.25 * (x as f32 * 1.07 + y as f32 * 0.47).sin()
+                + 0.25 * (x as f32 * 0.51 - y as f32 * 1.63).cos();
+            let tint = tint.lerp(
+                tint * Vec3::new(0.65, 0.84, 0.66),
+                meadow * (0.32 + patch * 0.68),
+            );
             let tint = tint.lerp(Vec3::new(70., 60., 38.), litter[i] * 0.8);
             pixels.extend([tint.x as u8, tint.y as u8, tint.z as u8, 255]);
         }
@@ -585,15 +596,20 @@ mod tests {
             assert!(b.base.y > world.water);
         }
         assert!(site.shelter_triangles().len() >= 6 + world.buildings.len() * 4);
-        let strips = roads::build(world, &grid, &mut Batch::default());
-        for triangle in strips.indices.as_chunks::<3>().0 {
-            let vertices = triangle.map(|i| Vec3::from_array(strips.positions[i as usize]));
-            let point = vertices.into_iter().sum::<Vec3>() / 3.;
-            let lift = point.y - player::surface(&grid, point).unwrap();
-            assert!(
-                (0.013..0.06).contains(&lift),
-                "road deviates from terrain by {lift} at {point:?}"
-            );
+        let (strips, verges) = roads::build(world, &grid, &mut Batch::default());
+        assert!(verges.colors.iter().all(|c| (0. ..=1.).contains(&c[3])));
+        assert!(verges.colors.iter().any(|c| c[3] < 0.01));
+        assert!(verges.colors.iter().any(|c| c[3] > 0.99));
+        for strips in [&strips, &verges] {
+            for triangle in strips.indices.as_chunks::<3>().0 {
+                let vertices = triangle.map(|i| Vec3::from_array(strips.positions[i as usize]));
+                let point = vertices.into_iter().sum::<Vec3>() / 3.;
+                let lift = point.y - player::surface(&grid, point).unwrap();
+                assert!(
+                    (0.013..0.06).contains(&lift),
+                    "road deviates from terrain by {lift} at {point:?}"
+                );
+            }
         }
         for road in &world.roads {
             for pair in road.points.windows(2) {

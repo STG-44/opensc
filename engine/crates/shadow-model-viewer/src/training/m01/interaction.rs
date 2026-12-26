@@ -278,8 +278,15 @@ pub(super) fn spawn_objects(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     campaign: bool,
+    finishes: Option<&super::Finishes>,
 ) {
     for object in objects {
+        if object.action == Action::Cover
+            && let Some(f) = finishes
+        {
+            super::landscape::freight::spawn(commands, object, meshes, materials, f);
+            continue;
+        }
         if campaign
             && matches!(
                 object.action,
@@ -305,7 +312,7 @@ pub(super) fn spawn_objects(
             Action::Inventory => Color::srgb(0.26, 0.31, 0.33),
             Action::Cover | Action::Manifest => Color::srgb(0.43, 0.33, 0.21),
             Action::Otto => {
-                spawn_otto(commands, object, meshes, materials);
+                spawn_otto(commands, object, meshes, materials, finishes);
                 continue;
             }
             Action::RepairLamp => {
@@ -369,6 +376,7 @@ fn spawn_otto(
     object: &Object,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
+    finishes: Option<&super::Finishes>,
 ) {
     let foot = object.centre - Vec3::Y * object.size.y / 2.;
     let facing = (object.approach - foot).with_y(0.).normalize();
@@ -386,25 +394,29 @@ fn spawn_otto(
             Transform::from_translation(foot).with_rotation(turn),
         ))
         .id();
-    let paper = materials.add(Color::srgb(0.96, 0.9, 0.74));
-    let cube = meshes.add(Cuboid::new(1., 1., 1.));
-    for (position, size, material) in [
-        ([0., 0.77, -0.06], [0.1, 1.54, 0.1], &leather),
-        ([0., 1.32, 0.03], [0.54, 0.62, 0.08], &coat),
-        ([0., 1.66, 0.02], [0.62, 0.06, 0.24], &leather),
-        ([0., 1.32, 0.077], [0.35, 0.46, 0.012], &paper),
-        ([0., 1.515, 0.09], [0.025, 0.025, 0.015], &leather),
-        ([0., 1.41, 0.086], [0.21, 0.02, 0.006], &cloth),
-        ([0., 1.34, 0.086], [0.25, 0.012, 0.006], &cloth),
-        ([0., 1.28, 0.086], [0.25, 0.012, 0.006], &cloth),
-        ([-0.05, 1.22, 0.086], [0.15, 0.012, 0.006], &cloth),
-    ] {
-        commands.spawn((
-            ChildOf(board),
-            Mesh3d(cube.clone()),
-            MeshMaterial3d(material.clone()),
-            Transform::from_translation(position.into()).with_scale(size.into()),
-        ));
+    if let Some(f) = finishes {
+        super::landscape::freight::notice(commands, board, meshes, materials, f);
+    } else {
+        let paper = materials.add(Color::srgb(0.96, 0.9, 0.74));
+        let cube = meshes.add(Cuboid::new(1., 1., 1.));
+        for (position, size, material) in [
+            ([0., 0.77, -0.06], [0.1, 1.54, 0.1], &leather),
+            ([0., 1.32, 0.03], [0.54, 0.62, 0.08], &coat),
+            ([0., 1.66, 0.02], [0.62, 0.06, 0.24], &leather),
+            ([0., 1.32, 0.077], [0.35, 0.46, 0.012], &paper),
+            ([0., 1.515, 0.09], [0.025, 0.025, 0.015], &leather),
+            ([0., 1.41, 0.086], [0.21, 0.02, 0.006], &cloth),
+            ([0., 1.34, 0.086], [0.25, 0.012, 0.006], &cloth),
+            ([0., 1.28, 0.086], [0.25, 0.012, 0.006], &cloth),
+            ([-0.05, 1.22, 0.086], [0.15, 0.012, 0.006], &cloth),
+        ] {
+            commands.spawn((
+                ChildOf(board),
+                Mesh3d(cube.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::from_translation(position.into()).with_scale(size.into()),
+            ));
+        }
     }
     let otto = commands
         .spawn((
@@ -691,6 +703,7 @@ mod tests {
                         &mut meshes,
                         &mut materials,
                         false,
+                        None,
                     );
                 },
             )

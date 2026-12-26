@@ -192,6 +192,15 @@ def check(game, data, root):
     assert rain["mission"]["side_objectives"][0]["status"] == "locked"
     assert run("continue")["campaign"]["district"] == contact
 
+    # The timber case still leads to the east cover marker and never grants loot.
+    cover = run("new", 15, "roadside-crate")
+    assert cover["last_context"]["object"] == "roadside-crate"
+    assert cover["player"]["motion"] == "low-rest" and not cover["squad"][0]["route_failed"]
+    x, _, z = cover["player"]["position_metres"]
+    assert abs(x - 1784.1) < 0.1 and abs(z + 2385.0) < 0.1
+    assert cover["campaign"]["items"] == first["campaign"]["items"]
+    assert cover["campaign"]["settlements"] == 0
+
     later = run("new", 25, "otto:later,otto-lamp")
     assert later["mission"]["side_objectives"][0]["status"] == "locked"
     assert later["campaign"]["district"]["conversation"] == {"speaker": 1, "reply": "later"}

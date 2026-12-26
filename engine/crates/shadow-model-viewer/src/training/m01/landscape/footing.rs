@@ -69,7 +69,9 @@ impl Footing {
                 }
             }
         };
-        roads::visit(world, None, &mut add);
+        roads::visit(world, None, |material, corners, color, layer, _| {
+            add(material, corners, color, layer)
+        });
         parking::paving(world, &mut add);
         for yard in &world.yards {
             yards::surfaces(yard, &mut add);

@@ -722,6 +722,7 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
         if site.has_landscape() {
             crate::environment::vegetation::install(&mut app);
             landscape::water::install(&mut app);
+            landscape::glass::install(&mut app);
             app.add_systems(
                 Update,
                 landscape::birds::update.after(crate::environment::WeatherPlayback),

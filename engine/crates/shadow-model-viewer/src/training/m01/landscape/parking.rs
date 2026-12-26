@@ -177,7 +177,7 @@ fn wheel(batch: &mut Batch, p: Vec3, side: f32) {
     }
 }
 
-fn car(batch: &mut Batch, paint: Vec3, estate: bool) {
+fn car(batch: &mut Batch, panes: &mut Batch, paint: Vec3, estate: bool) {
     let glass = rgb(0x314250);
     let trim = rgb(0x2e3432);
     batch.solid(Vec3::Y * 0.604, Vec3::new(4.08, 0.61, 1.67), paint);
@@ -194,7 +194,7 @@ fn car(batch: &mut Batch, paint: Vec3, estate: bool) {
     for side in [-1., 1.] {
         let low = |x| Vec3::new(x, 0.90, 0.81 * side);
         let top = |x| Vec3::new(x, height, 0.74 * side);
-        batch.face(
+        panes.face(
             [low(rear), low(1.17), top(roof_front), top(roof_rear)],
             glass,
         );
@@ -233,7 +233,7 @@ fn car(batch: &mut Batch, paint: Vec3, estate: bool) {
         }
     }
     for (x, y) in [(rear, roof_rear), (1.17, roof_front)] {
-        batch.face(
+        panes.face(
             [
                 Vec3::new(x, 0.9, -0.81),
                 Vec3::new(x, 0.9, 0.81),
@@ -246,7 +246,13 @@ fn car(batch: &mut Batch, paint: Vec3, estate: bool) {
     batch.solid(Vec3::new(2.06, 0.72, 0.), Vec3::new(0.06, 0.22, 0.75), trim);
 }
 
-pub(super) fn draw(world: &Landscape, grid: &TerrainGrid, batch: &mut Batch, pavement: &mut Batch) {
+pub(super) fn draw(
+    world: &Landscape,
+    grid: &TerrainGrid,
+    batch: &mut Batch,
+    panes: &mut Batch,
+    pavement: &mut Batch,
+) {
     paving(world, |_, corners, color, lift| {
         roads::project(pavement, grid, corners, color, lift)
     });
@@ -261,12 +267,15 @@ pub(super) fn draw(world: &Landscape, grid: &TerrainGrid, batch: &mut Batch, pav
         let rotation = Mat3::from_cols(face, normal, face.cross(normal));
         let base = sample(Vec2::ZERO) + Vec3::Y * 0.026;
         let start = batch.positions.len();
-        car(batch, rgb(bay.color), bay.estate);
-        for p in &mut batch.positions[start..] {
-            *p = (base + rotation * Vec3::from_array(*p)).to_array();
-        }
-        for n in &mut batch.normals[start..] {
-            *n = (rotation * Vec3::from_array(*n)).to_array();
+        let glass_start = panes.positions.len();
+        car(batch, panes, rgb(bay.color), bay.estate);
+        for (part, offset) in [(&mut *batch, start), (&mut *panes, glass_start)] {
+            for p in &mut part.positions[offset..] {
+                *p = (base + rotation * Vec3::from_array(*p)).to_array();
+            }
+            for n in &mut part.normals[offset..] {
+                *n = (rotation * Vec3::from_array(*n)).to_array();
+            }
         }
     }
 }

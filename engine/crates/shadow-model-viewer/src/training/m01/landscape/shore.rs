@@ -53,6 +53,39 @@ struct Reeds {
 }
 
 impl Reeds {
+    // Short, bent blades grow in patches along the last stretch of the
+    // approach. Reuse the shoreline vegetation batch and wind weights.
+    fn tuft(&mut self, foot: Vec3, seed: u32) {
+        let size = 0.14 + unit(seed ^ 16) * 0.21;
+        let tint = rgb(0x515e2d).lerp(rgb(0x9e873b), unit(seed ^ 453));
+        for i in 0..13 {
+            let id = hash(seed ^ i);
+            let (s, c) = (i as f32 * 2.4).sin_cos();
+            let out = Vec3::new(s, 0., c);
+            let across = Vec3::new(c, 0., -s) * (0.009 + unit(id) * 0.012);
+            let start = foot + out * unit(id ^ 57) * 0.083 - Vec3::Y * 0.024;
+            let rise = Vec3::Y * size * (0.54 + unit(id ^ 32) * 0.58);
+            let mid = start + rise * 0.68 + out * 0.042;
+            let tip = start + rise + out * (size * unit(id ^ 138) * 0.83);
+            let color = tint * (0.75 + unit(id ^ 82) * 0.52);
+            self.mesh.face(
+                [start - across, start + across, mid + across, mid - across],
+                color * 0.57,
+            );
+            self.mesh.face([mid - across, mid + across, tip], color);
+            let flex = [size * 0.1, 0.005];
+            self.bend.extend([
+                [0.; 2],
+                [0.; 2],
+                flex,
+                flex,
+                flex,
+                flex,
+                [size * 0.32, 0.015],
+            ]);
+        }
+    }
+
     fn blade(&mut self, root: Vec3, seed: u32) {
         let (s, c) = (unit(seed ^ 11) * std::f32::consts::TAU).sin_cos();
         let direction = Vec3::new(s, 0., c);
@@ -132,17 +165,59 @@ fn detail(grid: &TerrainGrid, water: f32) -> (Batch, Reeds) {
     (rock, reeds)
 }
 
+fn margins(grid: &TerrainGrid, world: &Landscape, rock: &mut Batch, plants: &mut Reeds) {
+    let mut id = 0;
+    roads::visit(world, None, |_, [a, b, c, d], _, _, band| {
+        if !matches!(band, roads::Band::Shoulder)
+            || a.distance_squared(Vec2::new(1783., 2380.)) > 50. * 50.
+        {
+            return;
+        }
+        for i in 0..18 {
+            id += 1;
+            let seed = hash(id);
+            let t = (i as f32 + unit(seed)) / 18.;
+            let inner = a.lerp(b, t);
+            let edge = d.lerp(c, t);
+            let normal = (edge - inner).normalize_or_zero();
+            let p = edge + normal * (unit(seed ^ 5) * 0.76 - 0.073);
+            if p.x < 1778.55 || (p - Vec2::new(1786., 2384.)).length_squared() < 0.75 {
+                continue;
+            }
+            let foot = ground(grid, p);
+            if foot.y < world.water + 0.32 || world.blocked(foot, foot) {
+                continue;
+            }
+            let density = 0.55 + 0.29 * (p.x * 2.26 + p.y * 1.8).sin();
+            if unit(seed ^ 21) < density {
+                plants.tuft(foot, seed);
+            }
+            let stone = ground(grid, inner.lerp(edge, unit(seed ^ 32)));
+            let radius = 0.023 + unit(seed ^ 49) * 0.045;
+            rock.crown(
+                stone + Vec3::Y * 0.009,
+                radius,
+                radius * 0.83,
+                rgb(0x87745e) * (0.58 + unit(seed ^ 347)),
+                5,
+                true,
+            );
+        }
+    });
+}
+
 pub(super) fn spawn(
     grid: &TerrainGrid,
-    water: f32,
+    world: &Landscape,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     finishes: &Finishes,
 ) {
-    let (stones, reeds) = detail(grid, water);
+    let (mut stones, mut reeds) = detail(grid, world.water);
+    margins(grid, world, &mut stones, &mut reeds);
     commands.spawn((
-        Name::new("Shoreline cobbles"),
+        Name::new("Shoreline cobbles and roadside gravel"),
         Mesh3d(meshes.add(stones.textured(Finish::Track))),
         MeshMaterial3d(finishes.gravel.clone()),
         ExposedSurface::Draining,
@@ -153,7 +228,7 @@ pub(super) fn spawn(
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.; 2]; reeds.bend.len()])
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, reeds.bend);
     commands.spawn((
-        Name::new("Reed beds"),
+        Name::new("Reed beds and verge grass"),
         Mesh3d(meshes.add(blades)),
         MeshMaterial3d(materials.add(StandardMaterial {
             perceptual_roughness: 0.87,
