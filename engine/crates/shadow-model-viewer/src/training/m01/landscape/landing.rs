@@ -9,7 +9,7 @@ const PAINT: u32 = 0x29534b;
 
 // Rectangular rails, strakes, ropes and spars. End faces close exposed
 // edges; all timber faces are quads so the normal map follows the grain.
-fn beam(batch: &mut Batch, a: Vec3, b: Vec3, width: f32, height: f32, tint: Vec3) {
+pub(super) fn beam(batch: &mut Batch, a: Vec3, b: Vec3, width: f32, height: f32, tint: Vec3) {
     let axis = (b - a).normalize();
     let u = axis.cross(Vec3::Y).normalize_or(Vec3::X);
     let v = axis.cross(u) * (height * 0.5);

@@ -652,6 +652,18 @@ Mac checks passed all 59 launcher tests, formatting, strict Clippy and
 16 publication tests. Two OpenSSL tests run on Linux. Four native builds,
 signature verification and web publication are pending.
 
+## 2026-12-27 — ZM-024 on main — Waldbrück streets and shops
+
+Reworked 25 village homes, the grocery, gutters, roof details and street
+surfaces. Added a bakery with a bicycle and a two-pump station with a
+kiosk. The 53 buildings outside HQ are exterior studies. Trading and
+refuelling are still open. No reference photographs or logos are packaged.
+The Intel Mac workspace run passed 918 tests, formatting and strict Clippy.
+The development history screen accepted all 17 profiles. Historical review,
+rights and names still block a final art release. Inspected the bakery,
+station and a rainy street in native captures. This is a source change only.
+Next, profile M01 zoom and sector rendering around the lakeside HQ.
+
 ## Current next task
 
 ZM-024. Keep development on M01. Inspect remaining bank transitions and the HQ interior and approach lighting. Measure grass streaming and lake reflection costs. The opening briefing, tree damage and final sound and art passes remain open.

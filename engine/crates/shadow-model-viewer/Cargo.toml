@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+ab_glyph = "=0.2.32"
 opensc-localization = { path = "../opensc-localization" }
 shadow-formats.workspace = true
 serde = { version = "1", features = ["derive"] }

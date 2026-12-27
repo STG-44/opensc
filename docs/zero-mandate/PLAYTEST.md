@@ -168,6 +168,11 @@ pointers. The package excludes the reference images and their brand marks.
   of rough cobbles separates two paved tracks. A worn earthen margin
   runs along a raised grass verge. Keep the gravel HQ access distinct
   from village paving and check the transition to taller meadow grass.
+- Compare mixed masonry and timber homes with R012 and R013, the grocery
+  storefront proportions with R014 and the paving transitions with R232.
+  Check the bicycle at the bakery, both pump labels at the filling station
+  and the kiosk windows in daylight and after rain. The three storefronts
+  are exterior studies. Purchasing and refuelling are outside this pass.
 - Compare the village frontage with R028–R031. R028 shows timber
   framing over low masonry, shuttered windows, small roof openings and
   tile repairs. Vary the roof and window lines from house to house.
@@ -214,6 +219,9 @@ zero-mandate --campaign new --language en --window 1280x720 --weather clear --ti
 | Lakefront | `1766,5,-2393,2.55,0.53,44` | Opposite bank, wave filtering and paths to the HQ |
 | Woodland | `1746,7,-2361,2.96,0.39,55` | Silhouettes, undergrowth and moving foliage |
 | Village fork | `2127.1,80,-2225.9,0.63,0.54,4.1` | Resting magpie, branch attachment and bark |
+| Bakery | `2110,5,-2272,0.42,0.32,21` | Display windows, entrance, bicycle and dormers |
+| Filling station | `2322,5,-2179,-0.69,0.20,22` | Two pumps, canopy, kiosk and road access |
+| Wet street | `2137,5,-2213,1.06,0.29,26` | Kerbs, repairs, gutters, fog and reflections |
 | Village | `2139,5,-2214,0.8,0.43,47` | Leaf gaps, shadows, trunk position, distant treeline and roof pitch |
 
 Change the output name for each capture. Try rain at 18:00 and snow at

@@ -60,7 +60,7 @@ fn fragment(mesh:VertexOutput,@builtin(front_facing) front:bool)->FragmentOutput
         // its folds fixed to the window as the observer moves past.
         if mesh.uv.x>=0.0 {
             let slide=vec2(dot(pbr.V,horizontal),pbr.V.y)/max(0.36,cosine);
-            let style=mesh.color.b;
+            let style=min(1.0,mesh.color.b);
             let room=mesh.uv-slide*(0.065+0.07*style);
             let pleat=0.68+0.16*cos(room.x*87.0+room.y*0.54)+0.08*sin(room.x*51.0);
             let gather=0.07+style*0.16+0.18*pow(clamp(room.y,0.0,1.0),2.0);
@@ -71,9 +71,21 @@ fn fragment(mesh:VertexOutput,@builtin(front_facing) front:bool)->FragmentOutput
             let shade=(0.56+0.44*recess)*(1.0-0.34*mullion);
             let cloth=mix(vec3(0.17,0.19,0.16),vec3(0.27,0.205,0.135),style)*pleat;
             let interior=vec3(pbr.material.base_color.rg,0.026+0.076*mesh.uv.y);
-            let inside=mix(interior,cloth,fabric);
-            pbr.material.base_color=vec4(inside*shade,1.0);
-            pbr.material.emissive*=shade*mix(1.0,pleat*0.83,fabric);
+            if mesh.color.b>1.5 {
+                // Shelves sit behind the reflected street. No domestic curtains.
+                let shelf=room*vec2(15.0,4.0);
+                let stock=hash2(floor(shelf));
+                let unit=fract(shelf);
+                let carton_mask=step(0.16,unit.x)*step(unit.x,0.90)*step(unit.y,0.36+0.47*stock.y);
+                let product=mix(vec3(0.18,0.058,0.03),vec3(0.32,0.25,0.13),stock.x);
+                let inside=interior*0.48+product*carton_mask;
+                pbr.material.base_color=vec4(inside,1.0);
+                pbr.material.emissive*=vec4(inside*1.27,1.0);
+            } else {
+                let inside=mix(interior,cloth,fabric);
+                pbr.material.base_color=vec4(inside*shade,1.0);
+                pbr.material.emissive*=shade*mix(1.0,pleat*0.83,fabric);
+            }
         }
     }
     pbr.N=n;

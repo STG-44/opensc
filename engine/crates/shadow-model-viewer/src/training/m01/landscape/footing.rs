@@ -78,10 +78,10 @@ impl Footing {
                 }
             }
         };
-        roads::visit(world, None, |material, corners, color, layer, _| {
-            add(material, corners, color, layer)
-        });
-        parking::paving(world, &mut add);
+        let mut lay = |material, corners, color, layer, _| add(material, corners, color, layer);
+        roads::visit(world, None, &mut lay);
+        parking::paving(world, &mut lay);
+        forecourt::paving(world, &mut lay);
         for yard in &world.yards {
             yards::surfaces(yard, &mut add);
         }
@@ -137,6 +137,9 @@ mod tests {
         // Includes a trail crossing the asphalt, a kerb and a parking bay.
         for (east, north, expected) in [
             (1924., 2394., Ground::Asphalt),
+            (2091., 2214., Ground::Stone),
+            (2091., 2212., Ground::Stone),
+            (2138., 2212., Ground::Asphalt),
             (2064., 2262., Ground::Gravel),
             (1728., 2369., Ground::Trail),
             (2138., 2216., Ground::Stone),

@@ -98,6 +98,34 @@ impl Wall {
         for y in [lower, upper - 0.11] {
             self.panel(batch, (0., y), (self.half * 2., 0.19), 0.05, color);
         }
+        // R012/R232: narrow infill under the sill and a deeper floor rail.
+        let sill = lower + 0.69;
+        self.panel(
+            batch,
+            (0., sill),
+            (self.half * 2., 0.105),
+            0.037,
+            color * 0.84,
+        );
+        let posts = if self.half > 4. { 6 } else { 4 };
+        for j in -posts..=posts {
+            let x = j as f32 * (self.half - 0.2) / posts as f32;
+            if x.abs() < 0.88 && lower < 1. {
+                continue;
+            }
+            self.panel(batch, (x, lower + 0.36), (0.096, 0.61), 0.041, color);
+        }
+        self.panel(
+            batch,
+            (0., upper - 0.21),
+            (self.half * 2., 0.073),
+            0.103,
+            color * 0.62,
+        );
+        for j in -posts..=posts {
+            let x = j as f32 * (self.half - 0.28) / posts as f32;
+            self.panel(batch, (x, upper - 0.12), (0.18, 0.134), 0.13, color * 1.21);
+        }
         for sign in [-1., 1.] {
             let inner = if self.half > 4. { 1.64 } else { 1.3 };
             for x in [inner, self.half - 0.11] {
@@ -135,9 +163,12 @@ impl Wall {
             1.35
         };
         let h = if brick { 1.54 } else { 1.30 };
-        let frame = rgb(if timber { OAK } else { 0xe4d7b9 });
+        let frame = rgb(if timber { 0xefe6ce } else { 0xe4d7b9 });
         let edge = if brick { rgb(0x6e3226) } else { rgb(SILL) };
-        self.panel(batch, xy, (w + 0.22, h + 0.21), 0.052, frame);
+        if timber {
+            self.panel(batch, xy, (w + 0.42, h + 0.36), 0.06, rgb(OAK));
+        }
+        self.panel(batch, xy, (w + 0.19, h + 0.17), 0.081, frame);
         glass.pane(
             self.point(xy.0, xy.1, 0.114),
             self.across,
@@ -147,7 +178,28 @@ impl Wall {
             lit,
         );
         self.panel(batch, xy, (0.065, h), 0.122, frame);
-        self.panel(batch, (x, y + 0.17), (w, 0.065), 0.122, frame);
+        self.panel(batch, (x, y + 0.19), (w, 0.065), 0.126, frame);
+        if !brick {
+            self.panel(batch, (x, y - 0.23), (w, 0.032), 0.119, frame);
+        }
+        if timber || brick {
+            for dx in [-0.25, 0.25] {
+                self.panel(
+                    batch,
+                    (x + w * dx, y + 0.25 * h + 0.09),
+                    (0.032, 0.5 * h - 0.18),
+                    0.119,
+                    frame,
+                );
+            }
+        }
+        self.panel(
+            batch,
+            (x, y - h * 0.5 - 0.16),
+            (w + 0.48, 0.056),
+            0.154,
+            edge * 0.72,
+        );
         for sign in [-1., 1.] {
             self.panel(
                 batch,
@@ -157,13 +209,24 @@ impl Wall {
                 edge,
             );
             if matches!(style, Facade::Fachwerk | Facade::Limewash) {
-                self.panel(
-                    batch,
-                    (x + sign * (w * 0.5 + 0.34), y),
-                    (0.43, h + 0.12),
-                    0.054,
-                    rgb(if timber { 0x35544a } else { 0x43536a }),
-                );
+                let centre = x + sign * (w * 0.5 + 0.488);
+                let coat = rgb(if timber { 0x35544a } else { 0x43536a });
+                self.panel(batch, (centre, y), (0.51, h + 0.12), 0.092, coat);
+                for dy in [-0.47, 0.47] {
+                    self.panel(batch, (centre, y + dy), (0.50, 0.063), 0.131, coat * 0.59);
+                }
+                for dx in [-0.125, 0., 0.125] {
+                    let line = centre + dx;
+                    batch.face(
+                        [
+                            self.point(line - 0.009, y - 0.68, 0.121),
+                            self.point(line + 0.009, y - 0.68, 0.121),
+                            self.point(line + 0.009, y + 0.68, 0.121),
+                            self.point(line - 0.009, y + 0.68, 0.121),
+                        ],
+                        coat * 0.61,
+                    );
+                }
             }
         }
     }
@@ -204,7 +267,9 @@ impl Facade {
         ridge: Vec3,
     ) -> (Vec3, Vec3) {
         let s = b.size;
-        let plaster = rgb([0xe6d2b2, 0xf0e6d0, 0xd7c195, 0xc9c4ac][index as usize % 4]);
+        let plaster =
+            rgb([0xe6d2b2, 0xefe8d6, 0xd7c195, 0xc9c4ac, 0xbcbaa7, 0xcfb099]
+                [hash(index) as usize % 6]);
         let (wall, tile, joinery) = match self {
             Self::Fieldstone => (rgb(0x524e44), 0x404d56, 0x526047),
             Self::StoneAndTimber => (plaster, 0x8c3c29, 0x57342a),
@@ -290,10 +355,45 @@ impl Facade {
             };
             if end {
                 w.panel(batch, (0., s.y), (w.half * 2., 0.16), 0.06, rgb(OAK));
+                let rise = ridge.y - b.base.y - s.y;
+                let top = s.y + rise;
+                for sign in [-1., 1.] {
+                    landing::beam(
+                        batch,
+                        w.point(0., top - 0.04, 0.115),
+                        w.point(sign * (w.half + 0.49), s.y - 0.04, 0.115),
+                        0.125,
+                        0.19,
+                        rgb(OAK),
+                    );
+                }
                 if self != Self::Fieldstone {
+                    let joinery = rgb(joinery);
+                    let half = w.half + 0.52;
+                    let width = 2. * half * (1. - 2.14 / rise);
+                    w.panel(batch, (0., s.y + 2.14), (width, 0.15), 0.051, joinery);
+                    w.panel(
+                        batch,
+                        (0., top - (rise - 2.14) * 0.5),
+                        (0.14, rise - 2.14),
+                        0.052,
+                        joinery,
+                    );
+                    for sign in [-1., 1.] {
+                        let x = sign * half * 0.59;
+                        let h = rise * 0.41;
+                        landing::beam(
+                            batch,
+                            w.point(sign * 1.38, s.y + 0.06, 0.072),
+                            w.point(x, s.y + h - 0.07, 0.072),
+                            0.116,
+                            0.14,
+                            joinery,
+                        );
+                    }
                     for x in [-1.38_f32, 1.38] {
                         let h = (ridge.y - b.base.y - s.y) * (1. - x.abs() / (w.half + 0.52));
-                        w.panel(batch, (x, s.y + h * 0.5), (0.14, h), 0.052, rgb(joinery));
+                        w.panel(batch, (x, s.y + h * 0.5), (0.14, h), 0.052, joinery);
                     }
                 }
                 w.window(batch, glass, (0., s.y + 1.25), self, false);
@@ -302,22 +402,18 @@ impl Facade {
         let offset = match self {
             Self::StoneAndTimber => Vec3::new(0.57, 0., -1.72),
             Self::Limewash => Vec3::new(1., 0., 0.53),
+            Self::Fachwerk => Vec3::new(0., 0., 0.16),
             _ => Vec3::new(if index.is_multiple_of(2) { 2.21 } else { -2.21 }, 0., 0.69),
         };
         let chimney = ridge + offset;
-        batch.solid(chimney, Vec3::new(0.75, 2.15, 0.72), rgb(0x784937));
-        batch.solid(
-            chimney + Vec3::Y,
-            Vec3::new(0.93, 0.19, 0.91),
-            rgb(0x554e45),
-        );
+        scenery::chimney_stack(batch, chimney);
         (
             if self == Self::Fieldstone {
                 rgb(0x745239)
             } else {
                 plaster
             },
-            rgb(tile),
+            rgb(tile) * (0.74 + 0.48 * unit(index ^ 77)),
         )
     }
 }

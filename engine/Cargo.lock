@@ -4962,6 +4962,7 @@ dependencies = [
 name = "shadow-model-viewer"
 version = "0.1.0"
 dependencies = [
+ "ab_glyph",
  "bevy",
  "hound",
  "opensc-localization",

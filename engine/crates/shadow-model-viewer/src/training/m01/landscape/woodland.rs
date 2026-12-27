@@ -30,6 +30,9 @@ impl Landscape {
         }
         for yard in &self.yards {
             exclude(&yard.path, yard.half_width() + 1.6);
+            if matches!(yard.kind(self), Kind::Shop | Kind::Bakery) {
+                exclude(&yard.path, 7.9);
+            }
             if yard.enclosed() {
                 exclude(
                     &[
@@ -39,6 +42,10 @@ impl Landscape {
                     7.5,
                 );
             }
+        }
+        for station in forecourt::sites(self) {
+            let p = forecourt::island(station);
+            exclude(&[p - Vec2::Y * 16., p + Vec2::Y * 10.], 17.);
         }
         for bay in &self.parking {
             let extent = bay.heading * 4.;

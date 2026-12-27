@@ -1,6 +1,8 @@
 //! Original modular buildings, road strips and waterfront dressing.
 use super::*;
 
+mod roofline;
+
 const WOOD: u32 = 0x59392b;
 const OAK: u32 = 0x966944;
 const STONE: u32 = 0x787468;
@@ -28,6 +30,7 @@ impl Roof {
         let width = across.abs().dot(b.size);
         let rise = match b.kind {
             Kind::Stop => 0.55,
+            Kind::FillingStation => 0.38,
             Kind::Garage | Kind::Workshop | Kind::Boathouse => 1.2,
             _ => width * pitch,
         };
@@ -203,6 +206,13 @@ impl Batch {
         if let Some(style) = facade {
             let (gable, tile) = style.draw(b, index, self, glass, cap.ridge);
             cap.draw(self, roofs, gable, tile);
+            cap.details(b, self, roofs, glass, tile);
+            return;
+        }
+        if matches!(kind, Kind::Shop | Kind::Bakery | Kind::FillingStation) {
+            let (paint, tile) = storefronts::building(b, self, glass);
+            cap.draw(self, roofs, paint, tile);
+            cap.details(b, self, roofs, glass, tile);
             return;
         }
         let utility = matches!(kind, Kind::Garage | Kind::Workshop | Kind::Boathouse);
@@ -384,7 +394,7 @@ pub(super) fn spawn(
         village.building(b, index as u32, &mut glass, &mut roofs);
         if matches!(
             b.kind,
-            Kind::LakeHouse | Kind::Inn | Kind::Shop | Kind::Workshop
+            Kind::LakeHouse | Kind::Inn | Kind::Shop | Kind::Bakery | Kind::Workshop
         ) {
             commands.spawn((
                 Name::new("Porch lantern"),
@@ -395,10 +405,23 @@ pub(super) fn spawn(
                     range: 11.,
                     ..default()
                 },
-                Transform::from_translation(b.base + Vec3::new(0., 2.72, -b.size.z * 0.5 - 0.74)),
+                Transform::from_translation(
+                    b.base
+                        + Vec3::new(
+                            0.,
+                            2.36,
+                            if matches!(b.kind, Kind::Shop | Kind::Bakery) {
+                                b.size.z * 0.5 + 0.74
+                            } else {
+                                -b.size.z * 0.5 - 0.74
+                            },
+                        ),
+                ),
             ));
         }
     }
+    storefronts::signs(world, &mut village, commands, meshes, finishes);
+    forecourt::draw(world, &mut village, commands, meshes, materials);
     super::landing::spawn(grid, world.water, commands, meshes, materials, finishes);
     super::shore::spawn(grid, world, commands, meshes, materials, finishes);
     let shrubs = yard(&mut village, &mut glass, grid, world.water, commands);
@@ -408,7 +431,27 @@ pub(super) fn spawn(
         MeshMaterial3d(finishes.leaves.clone()),
         crate::environment::vegetation::Plant,
     ));
-    let (mut roads, mut verge) = super::roads::build(world, grid, &mut village);
+    let mut roads = roads::build(world, grid, &mut village);
+    yards::draw(world, grid, &mut village, &mut roads, &mut glass, commands);
+    let roads::Roads {
+        track,
+        mut verge,
+        asphalt,
+        setts,
+        slabs,
+    } = roads;
+    for (name, surface, finish) in [
+        ("Bound asphalt", asphalt, &finishes.asphalt),
+        ("Waldbrück stone setts", setts, &finishes.setts),
+        ("Waldbrück flagstones", slabs, &finishes.slabs),
+    ] {
+        commands.spawn((
+            Name::new(name),
+            Mesh3d(meshes.add(surface.finish())),
+            MeshMaterial3d(finish.clone()),
+            ExposedSurface::Puddles,
+        ));
+    }
     super::roads::approach(&mut verge, grid, VAN);
     let mut gravel = materials.get(&finishes.gravel).expect("M01 gravel").clone();
     gravel.alpha_mode = AlphaMode::Blend;
@@ -419,10 +462,9 @@ pub(super) fn spawn(
         ExposedSurface::Draining,
         bevy::light::NotShadowCaster,
     ));
-    super::yards::draw(world, grid, &mut village, &mut roads, &mut glass, commands);
     let mut body = Batch::default();
     let mut panes = Batch::default();
-    super::parking::draw(world, grid, &mut body, &mut panes, &mut roads);
+    super::parking::draw(world, grid, &mut body, &mut panes);
     super::van::draw(&mut body, &mut panes, ground(grid, VAN));
     commands.spawn((
         Name::new("Parked vehicle bodies"),
@@ -467,7 +509,7 @@ pub(super) fn spawn(
     ));
     commands.spawn((
         Name::new("Village roads and forest paths"),
-        Mesh3d(meshes.add(roads.textured(Finish::Track))),
+        Mesh3d(meshes.add(track.textured(Finish::Track))),
         MeshMaterial3d(finishes.gravel.clone()),
         ExposedSurface::Puddles,
     ));
@@ -546,6 +588,11 @@ impl Landscape {
                 if roof.top != roof.run {
                     triangles.push(roof.end(sign));
                 }
+            }
+            roof.dormer_cover(b, triangles);
+            if b.kind == Kind::FillingStation {
+                let [a, b, c, d] = forecourt::canopy(b);
+                triangles.extend([[a, b, c], [a, c, d]]);
             }
             if b.kind == Kind::Church {
                 let tower = b.base + Vec3::X * 4.;
@@ -655,7 +702,7 @@ fn ridge_caps(batch: &mut Batch, ridge: Vec3, width: f32) {
     }
 }
 
-fn chimney_stack(batch: &mut Batch, chimney: Vec3) {
+pub(super) fn chimney_stack(batch: &mut Batch, chimney: Vec3) {
     batch.solid(chimney, Vec3::new(0.75, 2.42, 0.63), rgb(0x76645a));
     for course in 0..18 {
         for (axis, depth, half) in [(Vec3::X, 0.38, 0.32), (Vec3::Z, 0.32, 0.38)] {
@@ -1034,8 +1081,28 @@ mod tests {
                 assert_eq!(roof.top != roof.run, matches!(style, Brick | Limewash));
                 let mut mesh = Batch::default();
                 roof.draw(&mut Batch::default(), &mut mesh, Vec3::ONE, Vec3::ONE);
+                let mut dormers = Vec::new();
+                roof.dormer_cover(home, &mut dormers);
+                let mut lids = Batch::default();
+                roof.details(
+                    home,
+                    &mut Batch::default(),
+                    &mut lids,
+                    &mut Batch::default(),
+                    Vec3::ONE,
+                );
+                assert_eq!(lids.indices.len(), dormers.len() * 3);
+                for tri in &dormers {
+                    assert!(shelter.contains(tri));
+                    let [a, b, c] = *tri;
+                    assert!((b - a).cross(c - a).y > 0.);
+                    for p in tri {
+                        assert!(lids.positions.contains(&p.to_array()));
+                    }
+                }
                 let covered = shelter
                     .iter()
+                    .filter(|tri| !dormers.contains(tri))
                     .filter(|tri| {
                         tri.iter().all(|p| {
                             let d = (*p - roof.eaves).xz().abs();

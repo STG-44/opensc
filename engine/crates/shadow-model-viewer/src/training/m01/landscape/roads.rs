@@ -55,13 +55,15 @@ pub(super) fn project(
             for normal in [Vec2::new(1., -1.), Vec2::new(-1., 1.)] {
                 let polygon = clip(&cell, normal, 0.);
                 for i in 2..polygon.len() {
-                    let points = [polygon[0], polygon[i - 1], polygon[i]];
-                    if (points[1] - points[0])
-                        .perp_dot(points[2] - points[0])
-                        .abs()
-                        < 1e-6
-                    {
+                    let mut points = [polygon[0], polygon[i - 1], polygon[i]];
+                    let area = (points[1] - points[0]).perp_dot(points[2] - points[0]);
+                    if area.abs() < 1e-6 {
                         continue;
+                    }
+                    // Both sidewalks face up. With reversed winding the two-sided
+                    // material would flip the interpolated normals on one bank.
+                    if area < 0. {
+                        points.swap(1, 2);
                     }
                     let first = batch.positions.len();
                     batch.face(
@@ -80,6 +82,8 @@ pub(super) fn project(
 pub(super) enum Band {
     Lane,
     Shoulder,
+    Setts(Vec2, f32),
+    Slabs(Vec2),
 }
 
 fn distance(p: Vec2, a: Vec2, b: Vec2) -> f32 {
@@ -105,33 +109,204 @@ fn feather(verge: &mut Batch, grid: &TerrainGrid, corners: [Vec2; 4], color: Vec
     }
 }
 
-pub(super) fn build(world: &Landscape, grid: &TerrainGrid, posts: &mut Batch) -> (Batch, Batch) {
-    let mut strip = Batch::default();
-    let mut verge = Batch::default();
-    visit(
-        world,
-        Some((grid, posts)),
-        |ground, corners, color, lift, band| match band {
-            Band::Shoulder => feather(&mut verge, grid, corners, color, lift),
+// Keep paving joints aligned with each street through terrain clipping.
+// Projecting in map space also keeps the pattern continuous between quads.
+#[derive(Default)]
+pub(super) struct Paving {
+    pub(super) mesh: Batch,
+    uv: Vec<[f32; 2]>,
+    tangents: Vec<[f32; 4]>,
+}
+
+impl Paving {
+    #[cfg(test)]
+    pub(super) fn check_mapping(&self) {
+        assert_eq!(self.mesh.positions.len(), self.uv.len());
+        assert_eq!(self.uv.len(), self.tangents.len());
+        for (i, t) in self.tangents.iter().enumerate() {
+            assert!(Vec2::from_array(self.uv[i]).is_finite());
+            let u = Vec4::from_array(*t).truncate();
+            assert!(
+                u.is_normalized() && u.dot(Vec3::from_array(self.mesh.normals[i])).abs() < 0.0001
+            );
+        }
+    }
+
+    pub(super) fn finish(self) -> Mesh {
+        self.mesh
+            .finish()
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uv)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, self.tangents)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Roads {
+    pub(super) track: Batch,
+    pub(super) verge: Batch,
+    pub(super) asphalt: Paving,
+    pub(super) setts: Paving,
+    pub(super) slabs: Paving,
+}
+
+impl Roads {
+    pub(super) fn lay(
+        &mut self,
+        grid: &TerrainGrid,
+        material: Ground,
+        corners: [Vec2; 4],
+        color: Vec3,
+        lift: f32,
+        band: Band,
+    ) {
+        let (surface, along, repeat) = match band {
+            Band::Shoulder => return feather(&mut self.verge, grid, corners, color, lift),
+            Band::Setts(axis, size) => (&mut self.setts, axis, size),
+            Band::Slabs(axis) => (&mut self.slabs, axis, 2.8),
+            Band::Lane if material == Ground::Asphalt => (&mut self.asphalt, Vec2::X, 1.49),
             Band::Lane => {
+                let strip = &mut self.track;
                 let start = strip.positions.len();
-                project(&mut strip, grid, corners, color, lift);
-                if matches!(ground, Ground::Gravel | Ground::Trail) {
-                    for (point, tint) in strip.positions[start..]
-                        .iter()
-                        .zip(&mut strip.colors[start..])
-                    {
-                        let p = Vec2::new(point[0], -point[2]);
-                        let f = 0.93
-                            + 0.092 * (p.x * 0.79 + p.y * 0.43).sin()
-                            + 0.07 * (p.y * 1.08 - p.x * 0.11).cos();
-                        tint[..3].iter_mut().for_each(|c| *c *= f);
-                    }
+                project(strip, grid, corners, color, lift);
+                for (point, tint) in strip.positions[start..]
+                    .iter()
+                    .zip(&mut strip.colors[start..])
+                {
+                    let p = Vec2::new(point[0], -point[2]);
+                    let f = 0.93
+                        + 0.092 * (p.x * 0.79 + p.y * 0.43).sin()
+                        + 0.07 * (p.y * 1.08 - p.x * 0.11).cos();
+                    tint[..3].iter_mut().for_each(|c| *c *= f);
+                }
+                return;
+            }
+        };
+        let start = surface.mesh.positions.len();
+        project(&mut surface.mesh, grid, corners, color, lift);
+        let axis = Vec3::new(along.x, 0., -along.y);
+        for i in start..surface.mesh.positions.len() {
+            let p = Vec3::from_array(surface.mesh.positions[i]);
+            let n = Vec3::from_array(surface.mesh.normals[i]);
+            let u = (axis - n * n.dot(axis)).normalize();
+            surface
+                .uv
+                .push([p.dot(axis) / repeat, p.dot(axis.cross(Vec3::Y)) / repeat]);
+            surface.tangents.push(u.extend(-1.).to_array());
+            let f = 1.93
+                + 0.14 * (p.x * 0.53 + p.z * 0.37).sin()
+                + 0.09 * (p.z * 1.37 - p.x * 0.82).cos();
+            surface.mesh.colors[i][..3].iter_mut().for_each(|c| *c *= f);
+        }
+    }
+}
+
+pub(super) fn build(world: &Landscape, grid: &TerrainGrid, posts: &mut Batch) -> Roads {
+    let mut roads = Roads::default();
+    let mut lay =
+        |ground, corners, color, lift, band| roads.lay(grid, ground, corners, color, lift, band);
+    visit(world, Some((grid, posts)), &mut lay);
+    parking::paving(world, &mut lay);
+    forecourt::paving(world, &mut lay);
+    repairs(world, grid, &mut roads);
+    roads
+}
+
+// Worn margins, irregular asphalt repairs and iron drain covers. All lifts
+// are under 6 cm. The thin overlays keep the underlying footstep type.
+fn repairs(world: &Landscape, grid: &TerrainGrid, roads: &mut Roads) {
+    for road in world
+        .roads
+        .iter()
+        .filter(|r| matches!(r.surface, Surface::Asphalt))
+    {
+        for (i, pair) in road.points.windows(2).enumerate() {
+            if road.stone_blocks.contains(&i) {
+                continue;
+            }
+            let dir = (pair[1] - pair[0]).normalize();
+            let side = dir.perp();
+            let distance = pair[0].distance(pair[1]);
+            for k in 0..(distance / 12.) as u32 {
+                let seed = hash(i as u32 * 129 + k);
+                let at = pair[0]
+                    + dir * (5. + k as f32 * 12. + unit(seed) * 2.)
+                    + side * (unit(seed ^ 5) * 2.86 - 1.43);
+                let axis = dir * (0.59 + unit(seed ^ 63) * 1.62);
+                let across = side * (0.18 + unit(seed ^ 14) * 0.47);
+                let point = |x, y| at + axis * x + across * y;
+                let shade = rgb(0x4f4d4d) * (0.76 + unit(seed ^ 18) * 0.69);
+                let mut a = point(-1., -0.54);
+                let mut b = point(-1., 0.68);
+                for j in 1..=5 {
+                    let x = -1. + 0.4 * j as f32;
+                    let u = point(x, -0.68 - unit(seed ^ j) * 0.42);
+                    let v = point(x, 0.69 + unit(seed ^ (j * 71)) * 0.4);
+                    roads.lay(
+                        grid,
+                        Ground::Asphalt,
+                        [a, u, v, b],
+                        shade,
+                        0.052,
+                        Band::Lane,
+                    );
+                    a = u;
+                    b = v;
                 }
             }
-        },
-    );
-    (strip, verge)
+        }
+    }
+    for p in [
+        Vec2::new(2128., 2210.),
+        Vec2::new(2145., 2213.8),
+        Vec2::new(2162., 2210.5),
+    ] {
+        for i in 0..16 {
+            let ring = |j: u32| Vec2::from_angle(j as f32 * std::f32::consts::FRAC_PI_8);
+            let (a, b) = (ring(i), ring(i + 1));
+            for (r, t, tint) in [
+                (0.0, 0.30, 0x4b4640),
+                (0.30, 0.327, 0x292826),
+                (0.327, 0.36, 0x6a655d),
+            ] {
+                roads.lay(
+                    grid,
+                    Ground::Asphalt,
+                    [p + a * r, p + a * t, p + b * t, p + b * r],
+                    rgb(tint),
+                    0.056,
+                    Band::Lane,
+                );
+            }
+        }
+    }
+}
+
+// R120: a retained strip of rounded stones between two more even runs.
+// Cut all three bands from the same end sections so the bends stay closed.
+fn stone_lanes(
+    [a, b, c, d]: [Vec2; 4],
+    axis: Vec2,
+    lift: f32,
+    mut patch: impl FnMut(Ground, [Vec2; 4], Vec3, f32, Band),
+) {
+    let mut left = [a, b];
+    for (t, shade, scale) in [
+        (0.06, 0x69635c, 2.1),
+        (0.39, 0x96928b, 2.85),
+        (0.61, 0x79736e, 2.05),
+        (0.94, 0x96928b, 2.85),
+        (1., 0x69635c, 2.1),
+    ] {
+        let right = [a.lerp(d, t), b.lerp(c, t)];
+        patch(
+            Ground::Stone,
+            [left[0], left[1], right[1], right[0]],
+            rgb(shade),
+            lift,
+            Band::Setts(axis, scale),
+        );
+        left = right;
+    }
 }
 
 // Both the player surface lookup and the draped road mesh use these
@@ -143,7 +318,7 @@ pub(super) fn visit(
 ) {
     for (index, road) in world.roads.iter().enumerate() {
         let (color, layer) = match road.surface {
-            Surface::Asphalt => (0x494b49, 0.046),
+            Surface::Asphalt => (0x585758, 0.046),
             Surface::Gravel => (0x87765d, 0.03),
             Surface::Trail => (0x826b4b, 0.015),
         };
@@ -165,6 +340,15 @@ pub(super) fn visit(
                     .map(|offset| (p + side * offset).clamp(Vec2::ZERO, Vec2::splat(SIZE)));
                 if let Some(last) = prev {
                     for k in 0..3 {
+                        if k == 1 && road.stone_blocks.contains(&i) {
+                            stone_lanes(
+                                [last[1], row[1], row[2], last[2]],
+                                (pair[1] - pair[0]).normalize(),
+                                lift,
+                                &mut patch,
+                            );
+                            continue;
+                        }
                         let ground = match (k, road.surface) {
                             (1, Surface::Asphalt) => Ground::Asphalt,
                             (1, Surface::Trail) => Ground::Trail,
@@ -187,6 +371,7 @@ pub(super) fn visit(
                     && matches!(road.surface, Surface::Asphalt)
                     && j % 8 == 3
                     && !(2050. ..2240.).contains(&p.x)
+                    && forecourt::sites(world).all(|b| (p.x - b.base.x).abs() > 16.)
                     && world.yards.iter().all(|yard| yard.path[2].distance(p) > 5.)
                     && world.parking.iter().all(|bay| bay.centre.distance(p) > 7.)
                 {

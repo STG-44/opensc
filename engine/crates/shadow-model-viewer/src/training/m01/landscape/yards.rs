@@ -41,6 +41,9 @@ pub(super) struct Yard {
 }
 
 impl Yard {
+    pub(super) fn kind(&self, world: &Landscape) -> Kind {
+        world.buildings[self.building].kind
+    }
     pub(super) fn enclosed(&self) -> bool {
         matches!(self.style, Style::Timber | Style::Garden | Style::Hedge)
     }
@@ -126,6 +129,9 @@ pub(super) fn prepare(world: &mut Landscape, frontages: Vec<Frontage>) -> Result
                 world.add_bounds((a + b) * 0.5, (a - b).abs() * 0.5 + Vec2::splat(radius));
             }
         }
+        if kind == Kind::Bakery {
+            world.add_bounds(bicycle_site(&yard), Vec2::new(0.96, 0.28));
+        }
         if kind == Kind::Shop {
             for side in [-1., 1.] {
                 world.add_bounds(
@@ -159,12 +165,6 @@ pub(super) fn strip(
         color,
         lift,
     );
-}
-
-fn approach(yard: &Yard, batch: &mut Batch, grid: &TerrainGrid) {
-    surfaces(yard, |_, corners, color, lift| {
-        roads::project(batch, grid, corners, color, lift)
-    });
 }
 
 pub(super) fn surfaces(yard: &Yard, mut patch: impl FnMut(Ground, [Vec2; 4], Vec3, f32)) {
@@ -388,17 +388,111 @@ pub(super) fn draw(
     world: &Landscape,
     grid: &TerrainGrid,
     detail: &mut Batch,
-    paving: &mut Batch,
+    paving: &mut roads::Roads,
     glass: &mut Batch,
     commands: &mut Commands,
 ) {
     for yard in &world.yards {
-        approach(yard, paving, grid);
+        surfaces(yard, |material, corners, color, lift| {
+            if material == Ground::Stone && yard.style == Style::Paved {
+                paving.lay(
+                    grid,
+                    material,
+                    corners,
+                    color * 0.57,
+                    lift,
+                    roads::Band::Setts(Vec2::X, 2.38),
+                );
+            } else {
+                roads::project(&mut paving.track, grid, corners, color, lift);
+            }
+        });
         if yard.enclosed() {
-            garden(yard, detail, paving, grid);
+            garden(yard, detail, &mut paving.track, grid);
         }
     }
     street(world, grid, detail, glass, commands);
+}
+
+fn bicycle_site(yard: &Yard) -> Vec2 {
+    yard.path[0] + yard.facing() * 0.76 - Vec2::X * 2.84
+}
+
+// R029: a plain roadster by a plaster wall. Both tyres touch the forecourt,
+// even where the lane drops away from the shop.
+fn bicycle(batch: &mut Batch, grid: &TerrainGrid, p: Vec2) {
+    use landing::beam;
+    let ground_at = |x| ground(grid, p + Vec2::X * x) + Vec3::Y * 0.018;
+    let rear = ground_at(-0.54) + Vec3::Y * 0.346;
+    let front = ground_at(0.54) + Vec3::Y * 0.346;
+    let frame = rgb(0x26494d);
+    let chrome = rgb(0xb4b5aa);
+    let rubber = rgb(0x242425);
+    let crank = rear.lerp(front, 0.42) - Vec3::Y * 0.054;
+    let saddle = crank + Vec3::new(-0.15, 0.65, 0.);
+    let fork = front + Vec3::new(-0.18, 0.61, 0.);
+    let ring = |i: u32| {
+        let (s, c) = (i as f32 * std::f32::consts::TAU / 32.).sin_cos();
+        Vec3::new(c, s, 0.)
+    };
+    for hub in [rear, front] {
+        for i in 0..32 {
+            let (a, b) = (ring(i), ring(i + 1));
+            beam(batch, hub + a * 0.326, hub + b * 0.326, 0.041, 0.04, rubber);
+            beam(
+                batch,
+                hub + a * 0.298,
+                hub + b * 0.298,
+                0.029,
+                0.016,
+                chrome,
+            );
+            if i % 2 == 0 {
+                beam(batch, hub, hub + a * 0.294, 0.005, 0.005, chrome);
+            }
+        }
+    }
+    let stem = fork - Vec3::Y * 0.156;
+    let seat = saddle - Vec3::Y * 0.123;
+    for (a, b) in [
+        (rear, seat),
+        (rear, crank),
+        (crank, saddle),
+        (seat, stem),
+        (crank, stem),
+        (front, fork),
+    ] {
+        beam(batch, a, b, 0.036, 0.036, frame);
+    }
+    let rack = rear + Vec3::Y * 0.41;
+    beam(batch, rear, rack, 0.018, 0.02, chrome);
+    batch.solid(rack, Vec3::new(0.41, 0.032, 0.16), frame);
+    batch.solid(saddle, Vec3::new(0.23, 0.077, 0.156), rgb(0x40281e));
+    let bar = fork + Vec3::Y * 0.136;
+    beam(batch, fork, bar, 0.028, 0.028, chrome);
+    beam(
+        batch,
+        bar - Vec3::Z * 0.25,
+        bar + Vec3::Z * 0.25,
+        0.023,
+        0.023,
+        chrome,
+    );
+    for sign in [-1., 1.] {
+        let grip = bar + Vec3::Z * sign * 0.25;
+        beam(batch, grip, grip - Vec3::X * 0.116, 0.032, 0.032, rubber);
+        let pedal = crank + Vec3::Z * sign * 0.125 - Vec3::Y * sign * 0.136;
+        beam(batch, crank, pedal, 0.024, 0.03, chrome);
+        batch.solid(pedal, Vec3::new(0.068, 0.039, 0.093), rubber);
+    }
+    beam(
+        batch,
+        crank,
+        ground_at(-0.18) + Vec3::Z * 0.18,
+        0.019,
+        0.019,
+        chrome,
+    );
 }
 
 fn street(
@@ -429,6 +523,9 @@ fn street(
     }
     for yard in &world.yards {
         let b = &world.buildings[yard.building];
+        if b.kind == Kind::Bakery {
+            bicycle(batch, grid, bicycle_site(yard));
+        }
         if !matches!(b.kind, Kind::Shop | Kind::Clinic | Kind::Inn) {
             continue;
         }
@@ -510,7 +607,7 @@ mod tests {
         let site = Blockout::world(&mut grid).unwrap();
         let world = site.landscape.as_ref().unwrap();
         let nav = navigation::World::blockout(&grid, &site, 1.8);
-        assert_eq!(world.yards.len(), 35);
+        assert_eq!(world.yards.len(), 36);
         assert_eq!(world.yards.iter().filter(|y| y.enclosed()).count(), 25);
         for yard in &world.yards {
             let [door, bend, junction] = yard.path;

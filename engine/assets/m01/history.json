@@ -99,6 +99,24 @@
       "accessed_on": "2026-12-20",
       "evidence_scope": "Procedural sliding entrance, steel cabinet and desk light for playtesting. No claim of typical local furnishings.",
       "rights": "Generated locally from project code. No external textures."
+    },
+    {
+      "id": "HARZ_STREETS",
+      "locator": "docs/zero-mandate/PLAYTEST.md#m01-visual-reference-checks",
+      "title": "Waldbrück catalogue R012–R014, R029, R120, R232",
+      "organization": "Felix O / Sludge G and Aad van der Drift",
+      "accessed_on": "2026-12-27",
+      "evidence_scope": "Regional images dated 1989–1990 in the catalogue. Timber bays, dormers, grocery frontage, street bicycle, stone bands and pavement edges. No historical address implied.",
+      "rights": "Reference only. See the private catalogue for source credits and licences. All game meshes and paving maps are original."
+    },
+    {
+      "id": "FORECOURT",
+      "locator": "engine/crates/shadow-model-viewer/src/training/m01/landscape/forecourt.rs",
+      "title": "Fictional filling station exterior",
+      "organization": "ZAIKIN Interactive",
+      "accessed_on": "2026-12-27",
+      "evidence_scope": "Two owner-supplied forecourt images suggest canopy and pump proportions only. Exact dates, equipment type and local use in October 1990 remain open.",
+      "rights": "No photographs, commercial names, prices or logos included. Rights review pending."
     }
   ],
   "profiles": [
@@ -184,7 +202,8 @@
       ],
       "scenario": "CH01",
       "references": [
-        "LAYOUT"
+        "LAYOUT",
+        "HARZ_STREETS"
       ],
       "authenticity_status": "pending",
       "license_status": "pending",
@@ -201,7 +220,8 @@
       ],
       "scenario": "CH01",
       "references": [
-        "LAYOUT"
+        "LAYOUT",
+        "HARZ_STREETS"
       ],
       "authenticity_status": "pending",
       "license_status": "pending",
@@ -371,6 +391,42 @@
       "license_status": "pending",
       "naming_clearance": "pending",
       "notes": "Review proportions, timber and pinned note. Placeholder strokes carry no printed text."
+    },
+    {
+      "asset_id": "m01-village",
+      "variant_id": "grocery-and-bakery",
+      "content_kind": "buildings",
+      "display_name_key": "m01-village.grocery-and-bakery",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "LAYOUT",
+        "HARZ_STREETS"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "The grocer draws on R014. Bakery, lettering, bicycle placement and stock are fictional. Review business types and sign styles."
+    },
+    {
+      "asset_id": "m01-village",
+      "variant_id": "filling-station",
+      "content_kind": "buildings",
+      "display_name_key": "m01-village.filling-station",
+      "region_tags": [
+        "DE-Harz"
+      ],
+      "scenario": "CH01",
+      "references": [
+        "LAYOUT",
+        "FORECOURT"
+      ],
+      "authenticity_status": "pending",
+      "license_status": "pending",
+      "naming_clearance": "pending",
+      "notes": "Independent kiosk, canopy and two mechanical dispensers on the eastern approach. Validate pump design, markings and local availability before final art."
     }
   ]
 }

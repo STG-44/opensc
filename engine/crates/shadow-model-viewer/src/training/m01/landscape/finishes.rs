@@ -24,6 +24,10 @@ pub(crate) struct Finishes {
     pub plaster: Handle<StandardMaterial>,
     pub oak: Handle<StandardMaterial>,
     pub gravel: Handle<StandardMaterial>,
+    pub asphalt: Handle<StandardMaterial>,
+    pub setts: Handle<StandardMaterial>,
+    pub slabs: Handle<StandardMaterial>,
+    pub signs: Handle<StandardMaterial>,
     pub tile: Handle<StandardMaterial>,
     pub bark: Handle<StandardMaterial>,
     pub leaves: Handle<StandardMaterial>,
@@ -206,6 +210,53 @@ struct Maps {
 }
 
 impl Maps {
+    // Tileable relief at street scale. The darker joint and rounded shoulder
+    // are filtered together so mortar disappears gradually in the distance.
+    fn paving(slabs: bool) -> Self {
+        const SIDE: usize = 384;
+        let mut pixels = Vec::with_capacity(4 * SIDE * SIDE);
+        let (w, h) = if slabs { (96, 96) } else { (32, 24) };
+        for y in 0..SIDE {
+            let row = y / h;
+            for x in 0..SIDE {
+                let u = (x + if slabs { 0 } else { row % 2 * w / 2 }) % SIDE;
+                let seed = (row * 41 + u / w) as u32;
+                let grain = unit((y * SIDE + x) as u32);
+                let fleck = unit(((y / 4) * 173 + x / 4) as u32);
+                let edge = |v: usize, step: usize| (v % step).min(step - 1 - v % step) as f32;
+                let a = edge(u, w);
+                let b = edge(y, h);
+                let bevel = if slabs {
+                    (a.min(b) / 2.4).min(1.)
+                } else {
+                    ((a.min(b).min((a + b) * 0.72 - 0.9) + fleck * 1.6 + grain - 1.2) / 3.9)
+                        .clamp(0., 1.)
+                };
+                let stone = 167. + unit(seed) * if slabs { 27. } else { 56. };
+                let tone = 83. + (stone - 83.) * bevel + (grain - 0.5) * 31. + (fleck - 0.5) * 13.;
+                let warmth = (unit(seed ^ 779) - 0.5) * 17.;
+                pixels.extend([
+                    (tone + warmth) as u8,
+                    tone as u8,
+                    (tone - warmth) as u8,
+                    255,
+                ]);
+            }
+        }
+        Self::new(pixels, SIDE, SIDE, if slabs { 1.15 } else { 2.2 })
+    }
+
+    fn asphalt(yard: &Image) -> Self {
+        // Reuse the original aggregate at a finer scale under a cool binder.
+        let mut pixels = swatch(yard, 636, 636, 608, 608);
+        for p in pixels.as_chunks_mut::<4>().0 {
+            let grit = (u16::from(p[0]) + u16::from(p[1]) * 2 + u16::from(p[2])) / 4;
+            let tone = (97 + grit * 3 / 5) as u8;
+            p.copy_from_slice(&[tone, tone, tone + 3, 255]);
+        }
+        Self::new(pixels, 608, 608, 1.05)
+    }
+
     fn whole(bytes: &[u8]) -> Self {
         let image = decode(bytes);
         let (w, h) = (image.width() as usize, image.height() as usize);
@@ -265,6 +316,9 @@ impl Finishes {
                     .spawn(async move { Maps::new(swatch(yard, x, y, 608, 608), 608, 608, depth) });
             }
             scope.spawn(async move { Maps::new(swatch(clay, 0, 93, 1254, 1098), 1254, 1098, 1.8) });
+            scope.spawn(async move { Maps::asphalt(yard) });
+            scope.spawn(async { Maps::paving(false) });
+            scope.spawn(async { Maps::paving(true) });
             for bytes in [BARK, LEAVES, SPRUCE, WOODLAND] {
                 scope.spawn(async move { Maps::whole(bytes) });
             }
@@ -276,12 +330,15 @@ impl Finishes {
                 grass,
                 gravel,
                 tile,
+                asphalt,
+                setts,
+                slabs,
                 bark,
                 leaves,
                 needles,
                 woodland,
             ],
-        ) = <[Maps; 9]>::try_from(maps)
+        ) = <[Maps; 12]>::try_from(maps)
         else {
             unreachable!()
         };
@@ -297,10 +354,21 @@ impl Finishes {
             })
         };
         Self {
+            signs: add(
+                Maps {
+                    albedo: storefronts::atlas(),
+                    normals: None,
+                },
+                0.58,
+                AlphaMode::Opaque,
+            ),
             plaster: add(lime, 0.91, AlphaMode::Opaque),
             oak: add(oak, 0.79, AlphaMode::Opaque),
             ground: add(grass, 0.96, AlphaMode::Opaque),
             gravel: add(gravel, 0.92, AlphaMode::Opaque),
+            asphalt: add(asphalt, 0.87, AlphaMode::Opaque),
+            setts: add(setts, 0.81, AlphaMode::Opaque),
+            slabs: add(slabs, 0.88, AlphaMode::Opaque),
             tile: add(tile, 0.78, AlphaMode::Opaque),
             bark: add(bark, 0.93, AlphaMode::Opaque),
             leaves: add(leaves, 0.86, AlphaMode::Mask(0.42)),
@@ -330,9 +398,11 @@ mod tests {
         let mut materials = Assets::<StandardMaterial>::default();
         let mut images = Assets::<Image>::default();
         let f = Finishes::load(&mut images, &mut materials);
-        assert_eq!(materials.len(), 9);
-        assert_eq!(images.len(), 13);
-        for handle in [&f.oak, &f.plaster, &f.gravel, &f.tile] {
+        assert_eq!(materials.len(), 13);
+        assert_eq!(images.len(), 20);
+        for handle in [
+            &f.oak, &f.plaster, &f.gravel, &f.tile, &f.asphalt, &f.setts, &f.slabs,
+        ] {
             let mat = materials.get(handle).unwrap();
             let base = images
                 .get(mat.base_color_texture.as_ref().unwrap())

@@ -34,6 +34,9 @@ fn anchors(grid: &TerrainGrid, site: &Blockout, world: &Landscape) -> Vec<bool> 
     }
     for house in &world.buildings {
         pin(plan(house.base), house.size.xz() * 0.5);
+        if house.kind == Kind::FillingStation {
+            pin(forecourt::island(house), forecourt::HALF);
+        }
     }
     for bay in &world.parking {
         pin(

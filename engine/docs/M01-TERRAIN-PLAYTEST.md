@@ -7,9 +7,9 @@ local game installation when there is room at the spawn.
 
 ## Landscape prototype
 
-The headquarters remains the accessible interior. The 51 additional buildings
-include 26 homes, three boathouses, two stops, a church, a clinic, a shop,
-an inn and service buildings. They are exterior studies. The parked cars,
+The headquarters remains the accessible interior. The 53 additional buildings
+include 26 homes, three boathouses, two stops, a church, a clinic, a grocery,
+a bakery, a filling station with a kiosk, an inn and service buildings. They are exterior studies. The parked cars,
 van, landing and skiff are set dressing. The waterline still stops movement.
 
 ### From the headquarters to Waldbrück
@@ -19,8 +19,8 @@ The main junction at 2118 east, 2212 north is about 455 m from the
 headquarters by road. The local terrain is based on real elevation surveys.
 The town, buildings, roads, planted forest and shoreline dressing are fictional.
 
-All 26 homes and nine civic or service buildings have a path or driveway
-from the road to the front step. The lake house has open access. The other
+All 26 homes and ten civic or service buildings have a path or driveway
+from the road to the front step. The filling station has separate vehicle access. The lake house has open access. The other
 25 homes have a garden fence or hedge with an open entrance. Street lamps,
 produce stands, fences and parked vehicles have collision footprints.
 The clinic has a green canopy and the shop a striped red canopy. Try

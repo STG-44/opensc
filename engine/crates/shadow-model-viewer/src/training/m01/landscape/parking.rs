@@ -90,7 +90,10 @@ pub(super) fn prepare(world: &mut Landscape, grid: &mut TerrainGrid) -> Result<(
     Ok(())
 }
 
-pub(super) fn paving(world: &Landscape, mut patch: impl FnMut(Ground, [Vec2; 4], Vec3, f32)) {
+pub(super) fn paving(
+    world: &Landscape,
+    mut patch: impl FnMut(Ground, [Vec2; 4], Vec3, f32, roads::Band),
+) {
     // The kerb and footway detour behind the parked car. Outside the centre
     // the gravel turnout meets the roadside directly.
     for road in &world.roads {
@@ -125,6 +128,11 @@ pub(super) fn paving(world: &Landscape, mut patch: impl FnMut(Ground, [Vec2; 4],
                         ],
                         rgb(if urban { 0x67655f } else { 0x897c68 }),
                         0.026,
+                        if urban {
+                            roads::Band::Setts(axis, 2.2)
+                        } else {
+                            roads::Band::Lane
+                        },
                     );
                     sections.extend([
                         (a, outward, 0.),
@@ -140,9 +148,13 @@ pub(super) fn paving(world: &Landscape, mut patch: impl FnMut(Ground, [Vec2; 4],
                 sections.sort_by(|a, b| axis.dot(a.0).total_cmp(&axis.dot(b.0)));
                 for interval in sections.windows(2) {
                     let [(p, n, u), (q, m, v)] = [interval[0], interval[1]];
-                    for (inside, outside, tint, lift) in
-                        [(3.12, 4.7, 0xa29c8e, 0.028), (3.04, 3.26, 0xc3bca9, 0.038)]
-                    {
+                    // R232: rectangular flags between a kerb and rough setts.
+                    for (inside, outside, tint, lift, finish) in [
+                        (3.04, 3.26, 0xc3bca9, 0.038, roads::Band::Slabs(axis)),
+                        (3.26, 3.59, 0x77746d, 0.034, roads::Band::Setts(axis, 2.12)),
+                        (3.59, 4.35, 0xaba69e, 0.034, roads::Band::Slabs(axis)),
+                        (4.35, 4.7, 0x77746d, 0.034, roads::Band::Setts(axis, 2.12)),
+                    ] {
                         patch(
                             Ground::Stone,
                             [
@@ -153,6 +165,7 @@ pub(super) fn paving(world: &Landscape, mut patch: impl FnMut(Ground, [Vec2; 4],
                             ],
                             rgb(tint),
                             lift,
+                            finish,
                         );
                     }
                 }
@@ -246,16 +259,7 @@ fn car(batch: &mut Batch, panes: &mut Batch, paint: Vec3, estate: bool) {
     batch.solid(Vec3::new(2.06, 0.72, 0.), Vec3::new(0.06, 0.22, 0.75), trim);
 }
 
-pub(super) fn draw(
-    world: &Landscape,
-    grid: &TerrainGrid,
-    batch: &mut Batch,
-    panes: &mut Batch,
-    pavement: &mut Batch,
-) {
-    paving(world, |_, corners, color, lift| {
-        roads::project(pavement, grid, corners, color, lift)
-    });
+pub(super) fn draw(world: &Landscape, grid: &TerrainGrid, batch: &mut Batch, panes: &mut Batch) {
     for bay in &world.parking {
         // Fit a rigid body to both axles instead of warping the silhouette.
         let sample = |offset: Vec2| ground(grid, bay.centre + offset);

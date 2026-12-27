@@ -14,6 +14,7 @@ mod canopy;
 mod footing;
 pub(super) mod freight;
 pub(super) use footing::{Footing, Ground};
+mod forecourt;
 pub(super) mod glass;
 pub(super) mod grass;
 mod houses;
@@ -24,6 +25,7 @@ pub(super) mod relief;
 mod roads;
 mod scenery;
 mod shore;
+mod storefronts;
 pub(super) use scenery::{Glazing, OutdoorLamp, window_lights};
 mod van;
 pub(super) mod water;
@@ -69,6 +71,9 @@ impl Surface {
 #[serde(deny_unknown_fields)]
 struct Road {
     surface: Surface,
+    // First point of each block with a retained stone carriageway.
+    #[serde(default)]
+    stone_blocks: Vec<usize>,
     points: Vec<Vec2>,
 }
 
@@ -84,6 +89,8 @@ enum Kind {
     Workshop,
     Clinic,
     Shop,
+    Bakery,
+    FillingStation,
     Church,
     Stop,
 }
@@ -97,7 +104,10 @@ impl Kind {
             Self::Shed => Vec3::new(5., 2.5, 4.),
             Self::Inn => Vec3::new(14., 6., 8.),
             Self::Garage | Self::Workshop => Vec3::new(13., 4.2, 8.),
-            Self::Clinic | Self::Shop => Vec3::new(12., 4., 7.),
+            Self::Clinic => Vec3::new(12., 4., 7.),
+            Self::Shop => Vec3::new(12., 5.74, 7.),
+            Self::Bakery => Vec3::new(9.8, 5.85, 7.),
+            Self::FillingStation => Vec3::new(9.6, 3.45, 5.6),
             Self::Church => Vec3::new(14., 7., 8.),
             Self::Stop => Vec3::new(3.5, 2.35, 1.5),
         }
@@ -222,10 +232,14 @@ impl Landscape {
         }
         result.roads.push(Road {
             surface: Surface::Gravel,
+            stone_blocks: vec![],
             points: access.to_vec(),
         });
         for road in &result.roads {
             if road.points.len() < 2
+                || road.stone_blocks.iter().any(|&i| {
+                    !matches!(road.surface, Surface::Asphalt) || i >= road.points.len() - 1
+                })
                 || road
                     .points
                     .iter()
@@ -238,6 +252,7 @@ impl Landscape {
                 return Err("invalid Still Water road");
             }
         }
+        forecourt::prepare(&mut result, grid)?;
         scenery::reserve_yard(&mut result);
         yards::prepare(&mut result, plan.frontages)?;
         parking::prepare(&mut result, grid)?;
@@ -603,11 +618,22 @@ mod tests {
             assert!(b.base.y > world.water);
         }
         assert!(site.shelter_triangles().len() >= 6 + world.buildings.len() * 4);
-        let (strips, verges) = roads::build(world, &grid, &mut Batch::default());
+        let roads = roads::build(world, &grid, &mut Batch::default());
+        for surface in [&roads.asphalt, &roads.setts, &roads.slabs] {
+            surface.check_mapping();
+        }
+        let verges = &roads.verge;
         assert!(verges.colors.iter().all(|c| (0. ..=1.).contains(&c[3])));
         assert!(verges.colors.iter().any(|c| c[3] < 0.01));
         assert!(verges.colors.iter().any(|c| c[3] > 0.99));
-        for strips in [&strips, &verges] {
+        for strips in [
+            &roads.track,
+            verges,
+            &roads.asphalt.mesh,
+            &roads.setts.mesh,
+            &roads.slabs.mesh,
+        ] {
+            assert!(!strips.positions.is_empty());
             for triangle in strips.indices.as_chunks::<3>().0 {
                 let vertices = triangle.map(|i| Vec3::from_array(strips.positions[i as usize]));
                 let point = vertices.into_iter().sum::<Vec3>() / 3.;
