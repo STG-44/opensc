@@ -82,3 +82,59 @@ class Channels(unittest.TestCase):
             (root / 'releases/test/bin/game').write_bytes(b'broken')
             with self.assertRaises(ValueError):channels.promote(root, source, 'test')
             self.assertFalse((root / 'manifest-test-v1.json').exists())
+
+    def test_test_promotion_refreshes_marked_pages_from_entrypoints(self):
+        with tempfile.TemporaryDirectory() as folder:
+            public = Path(folder)
+            root = public / 'updates'
+            root.mkdir()
+            pages = [public / path for path in channels.TEST_PAGES]
+            for path in pages:
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_bytes(b'prefix<span data-zm="version">old</span><span data-zm="platforms">old</span>suffix')
+            source = self.release(root)
+            channels.promote(root, source, 'test')
+            for path in pages:
+                self.assertEqual(path.read_text(encoding='utf-8'),
+                                 'prefix<span data-zm="version">test</span><span data-zm="platforms">Пока только на Linux x64</span>suffix')
+
+    def test_site_templates_cover_all_launcher_targets_and_escape_version(self):
+        project = Path(__file__).resolve().parents[1]
+        targets = ['macos-aarch64', 'macos-x86_64', 'windows-x86_64', 'linux-x86_64']
+        release = dict(version='1<&', entrypoints=dict.fromkeys(targets, 'zero-mandate'))
+        for page in ['site', 'zero-mandate', 'updates']:
+            text = (project / 'deploy' / page / 'index.html').read_text(encoding='utf-8')
+            rendered = channels.render_test_page(text, release)
+            self.assertIn('Windows x64 · Linux x64 · Mac с Intel · Mac с Apple Silicon', rendered)
+            self.assertNotIn('Пока только на Mac с Intel', rendered)
+            if page == 'updates':
+                self.assertIn('1&lt;&amp;', rendered)
+            self.assertEqual(rendered, channels.render_test_page(rendered, release))
+
+    def test_failed_site_write_restores_test_pointer_and_other_pages(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            public = Path(folder)
+            root = public / 'updates'
+            root.mkdir()
+            source = self.release(root)
+            pointer = root / 'manifest-test-v1.json'
+            pointer.write_bytes(b'previous')
+            original = b'<span data-zm="platforms">old</span>'
+            home = public / 'index.html'
+            home.write_bytes(original)
+            news = root / 'index.html'
+            news.write_bytes(original)
+            replace = channels.replace_file
+
+            def fail_news(path, data):
+                if path == news.resolve():
+                    raise OSError("No space")
+                replace(path, data)
+
+            with patch.object(channels, 'replace_file', fail_news):
+                with self.assertRaises(OSError):
+                    channels.promote(root, source, 'test', channels.sha(b'previous'))
+            self.assertEqual(pointer.read_bytes(), b'previous')
+            self.assertEqual(home.read_bytes(), original)
+            self.assertEqual(news.read_bytes(), original)

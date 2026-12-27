@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#101712">
-  <meta name="description" content="Лаунчер ZAIKIN Interactive 0.4.6 для Windows, Linux, Mac с Intel и Apple Silicon. Zero Mandate в канале Test для Mac с Intel. OpenSC в канале Legacy.">
+  <meta name="description" content="Лаунчер ZAIKIN Interactive 0.4.6 для Windows, Linux, Mac с Intel и Apple Silicon. Zero Mandate в канале Test и OpenSC в Legacy. Узнайте, какие системы поддерживает каждая игра.">
   <title>ZAIKIN Interactive — Zero Mandate и OpenSC Legacy</title>
   <link rel="preload" as="image" href="/downloads/zero-mandate/still-water.png">
   <style>
@@ -34,24 +34,31 @@
     .intro { padding-block:clamp(52px,6vw,96px) }
     h1,h2,h3,p { margin:0 }
     h1 { font:800 clamp(62px,7.5vw,116px)/.87 "Helvetica Neue",Arial,sans-serif; letter-spacing:-.055em; margin:25px 0 }
-    h2 { font-size:clamp(32px,4vw,50px); line-height:1.1; letter-spacing:-.04em }
+    h2 { font-size:clamp(32px,4vw,50px); line-height:1.1; letter-spacing:-.04em; text-wrap:balance }
     h3 { font-weight:650; font-size:21px }
     .intro p { max-width:390px; font-size:18px; text-wrap:pretty }
     .intro .options { margin-top:31px }
     .primary { padding:13px 22px; background:var(--amber); color:var(--ink); font-weight:700; text-decoration:none; border-radius:3px }
     .primary:hover { background:#ffe1ac; color:#111 }
     .downloads { padding:54px 0 62px }
-    .version { color:#c1d3ac }
-    .notice { max-width:900px; margin:22px 0 28px; color:var(--muted) }
+    .release { margin-top:12px; row-gap:6px }
+    .release strong { font-size:18px; text-wrap:balance }
+    .version { color:#c1d3ac; font-size:13px; letter-spacing:.06em }
+    .notice { max-width:900px; margin:16px 0 24px; color:var(--muted) }
     .notice strong { color:var(--paper) }
     .platform { display:grid; grid-template-columns:1fr 1fr auto; align-items:center; gap:10px 22px; border-top:1px solid var(--line); padding:21px 0 }
     .platform small { display:block; color:var(--muted); font-size:14px; margin-top:3px }
     .platform .options { justify-content:end; font-size:14px; gap:10px 18px }
-    .platform .primary { text-align:center; min-width:182px }
+    .platform .primary { grid-row:1; grid-column:-2; text-align:center; min-width:182px }
     .fine { border-top:1px solid var(--line); padding-top:22px; font-size:14px; color:var(--muted) }
     #start { padding-block:55px; background:#18231a; border-block:1px solid var(--line) }
     .columns { display:grid; grid-template-columns:repeat(3,1fr); gap:30px 5%; margin-top:35px }
-    .columns h3 { margin:9px 0 }
+    .columns > div { border-top:2px solid var(--line); padding-top:17px }
+    .columns .test { border-color:var(--amber) }
+    .columns h3 { margin:8px 0 2px }
+    .availability { display:block; margin-bottom:12px; color:#c1d3ac }
+    .test .availability { color:var(--amber) }
+    .prod .availability { color:var(--muted) }
     .columns p { color:var(--muted); font-size:15px }
     .columns a { display:inline-block; margin-top:14px }
     @media(max-width:900px) {
@@ -71,11 +78,13 @@
       .intro .options { align-items:start; flex-direction:column; gap:21px }
       h1 { font-size:clamp(44px,15vw,79px) }
       .downloads,#start { padding-block:37px }
+      .release { flex-direction:column; align-items:start }
+      .release strong { font-size:16px }
+      .release a { font-size:15px }
       .platform { display:flex; flex-direction:column; align-items:start; gap:17px }
-      .platform .primary { order:1; width:100% }
-      .platform .options { order:2 }
+      .platform .primary { width:100% }
       .fine { align-items:start; flex-direction:column }
-      .tag,.version { font-size:11px }
+      .tag { font-size:11px }
     }
   </style>
 </head>
@@ -92,7 +101,7 @@
       <div class="wrap intro">
         <div class="tag">Глава 01 &nbsp; / &nbsp; Тихая вода</div>
         <h1 id="hero-title">ZERO<br>MANDATE</h1>
-        <p>Примите командование отрядом в Вальдбрюке. Первая глава доступна для тестирования на Mac с Intel.</p>
+        <p>Примите командование отрядом в Вальдбрюке. Первая глава «Тихая вода» доступна в тестовом канале.</p>
         <div class="options">
           <a class="primary" href="#downloads">Скачать лаунчер ↓</a>
           <a href="/downloads/zero-mandate/">О первой главе →</a>
@@ -100,34 +109,35 @@
       </div>
     </section>
     <section class="wrap downloads" id="downloads" aria-labelledby="downloads-title">
-      <div class="row">
-        <h2 id="downloads-title">Лаунчер ZAIKIN Interactive</h2>
-        <span class="version">Версия 0.4.6</span>
+      <h2 id="downloads-title">Лаунчер ZAIKIN Interactive</h2>
+      <div class="row release">
+        <strong>Версия 0.4.6 доступна на всех четырёх платформах.</strong>
+        <a href="#start">Доступность игр по платформам&nbsp;↓</a>
       </div>
       <p class="notice"><strong>У вас 0.4.3 или 0.4.5?</strong> Закройте старый лаунчер, установите 0.4.6 вручную и откройте ZAIKIN Interactive. Ключ подписи изменился. Следующие обновления лаунчер будет получать автоматически.</p>
       <div class="platform">
-        <div><h3>Windows x64</h3><small>OpenSC Legacy</small></div>
-        <div class="options"><a href="/downloads/opensc-launcher-0.4.6-windows-x86_64.zip" aria-label="ZIP для Windows x64">ZIP без установки</a></div>
+        <div><h3>Windows x64</h3><small><span class="version">Лаунчер 0.4.6</span></small></div>
         <a class="primary" href="/downloads/opensc-launcher-0.4.6-windows-x86_64-setup.exe">Скачать EXE ↓</a>
+        <div class="options"><a href="/downloads/opensc-launcher-0.4.6-windows-x86_64.zip" aria-label="ZIP для Windows x64">ZIP без установки</a></div>
       </div>
       <div class="platform">
-        <div><h3>macOS · Intel</h3><small>Zero Mandate Test и OpenSC Legacy</small></div>
-        <div class="options"><a href="/downloads/opensc-launcher-0.4.6-macos-x86_64.zip" aria-label="ZIP для Mac с Intel">Архив ZIP</a></div>
+        <div><h3>macOS · Intel</h3><small><span class="version">Лаунчер 0.4.6</span></small></div>
         <a class="primary" href="/downloads/opensc-launcher-0.4.6-macos-x86_64.dmg" aria-label="Скачать DMG для Mac с Intel">Скачать DMG ↓</a>
+        <div class="options"><a href="/downloads/opensc-launcher-0.4.6-macos-x86_64.zip" aria-label="ZIP для Mac с Intel">Архив ZIP</a></div>
       </div>
       <div class="platform">
-        <div><h3>macOS · Apple Silicon</h3><small>M1 и новее · OpenSC Legacy</small></div>
-        <div class="options"><a href="/downloads/opensc-launcher-0.4.6-macos-aarch64.zip" aria-label="ZIP для Mac с Apple Silicon">Архив ZIP</a></div>
+        <div><h3>macOS · Apple Silicon</h3><small><span class="version">Лаунчер 0.4.6</span> · M1 и новее</small></div>
         <a class="primary" href="/downloads/opensc-launcher-0.4.6-macos-aarch64.dmg" aria-label="Скачать DMG для Mac с Apple Silicon">Скачать DMG ↓</a>
+        <div class="options"><a href="/downloads/opensc-launcher-0.4.6-macos-aarch64.zip" aria-label="ZIP для Mac с Apple Silicon">Архив ZIP</a></div>
       </div>
       <div class="platform">
-        <div><h3>Linux x64</h3><small>glibc 2.39+ · OpenSC Legacy</small></div>
+        <div><h3>Linux x64</h3><small><span class="version">Лаунчер 0.4.6</span> · glibc 2.39+</small></div>
+        <a class="primary" href="/downloads/opensc-launcher-0.4.6-linux-x86_64.AppImage">AppImage ↓</a>
         <div class="options">
           <a href="/downloads/opensc-launcher-0.4.6-linux-x86_64.deb">DEB</a>
           <a href="/downloads/opensc-launcher-0.4.6-linux-x86_64.pkg.tar.zst">Arch / CachyOS</a>
           <a href="/downloads/opensc-launcher-0.4.6-linux-x86_64.tar.gz">tar.gz</a>
         </div>
-        <a class="primary" href="/downloads/opensc-launcher-0.4.6-linux-x86_64.AppImage">AppImage ↓</a>
       </div>
       <div class="fine row">
         <span>Приложение для macOS подписано локально и не заверено Apple.</span>
@@ -138,15 +148,23 @@
       <div class="wrap">
         <h2 id="start-title">Выберите канал в лаунчере</h2>
         <div class="columns" id="launcher">
-          <div><div class="tag">Test</div><h3>Zero Mandate</h3>
-            <p>На Mac с Intel выберите Test и дождитесь загрузки игры. Все ресурсы входят в сборку. В главном меню нажмите N, чтобы начать кампанию.</p>
+          <div class="test">
+            <div class="tag">Test</div>
+            <h3>Zero Mandate</h3>
+            <strong class="availability"><span data-zm="platforms">Пока только на Mac с Intel</span></strong>
+            <p>На поддерживаемой платформе выберите Test и дождитесь загрузки игры. Все ресурсы входят в сборку. В главном меню нажмите N, чтобы начать кампанию.</p>
             <a href="/downloads/zero-mandate/">«Тихая вода» →</a>
           </div>
-          <div><div class="tag">Legacy</div><h3>OpenSC</h3>
+          <div>
+            <div class="tag">Legacy</div>
+            <h3>OpenSC</h3>
+            <strong class="availability">На всех четырёх платформах</strong>
             <p>Укажите папку Data вашей копии Shadow Company: Left for Dead или выберите образ диска для импорта. Доступны меню, видео и обучение.</p>
           </div>
-          <div><div class="tag">Prod</div><h3>Основной выпуск</h3>
-            <p>В этом канале пока нет сборок. Для тестирования первой главы на Mac с Intel выберите Test.</p>
+          <div class="prod">
+            <div class="tag">Prod</div>
+            <h3>Основной выпуск</h3>
+            <strong class="availability">Пока нет сборок</strong>
           </div>
         </div>
       </div>

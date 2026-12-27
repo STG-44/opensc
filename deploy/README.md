@@ -12,6 +12,18 @@ Follow the [signing and migration procedure](../docs/LAUNCHER-UPDATES.md).
 Preserve the old index and payloads. The three game channels use separate
 manifests. A launcher publication must leave them unchanged.
 
+## Platform labels on the download pages
+
+The homepage shows the availability of launcher 0.4.6 separately from game
+support. The campaign and updates pages use the same Test platform labels.
+Use the current `scripts/publish_engine_channel.py` when promoting a new Test
+manifest. For a document root containing `updates/`, it fills the marked
+`data-zm` spans from validated entrypoints and version, without client-side
+scripts. The same operation restores the previous pointer and pages on
+a write failure, preserving intervening edits. After promotion verify the
+three pages over HTTPS. When redeploying HTML separately, render the pages
+against the live Test release first to avoid restoring outdated labels.
+
 ## Historical deployment notes
 
 # Тестовое обновление — 3 ноября 2026

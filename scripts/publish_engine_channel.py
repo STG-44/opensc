@@ -2,6 +2,8 @@
 """Promote an already uploaded engine manifest to a channel with SHA-256 guards."""
 import argparse
 import hashlib
+import html
+import re
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -10,6 +12,57 @@ import tempfile
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+PLATFORM_NAMES = {
+    'windows-x86_64': 'Windows x64',
+    'linux-x86_64': 'Linux x64',
+    'macos-x86_64': 'Mac с Intel',
+    'macos-aarch64': 'Mac с Apple Silicon',
+    'linux-aarch64': 'Linux ARM64',
+}
+TEST_PAGES = ('index.html', 'updates/index.html', 'downloads/zero-mandate/index.html')
+
+
+def render_test_page(page, release):
+    """Fill only the marked Test fields. The site serves no JavaScript."""
+    targets = release['entrypoints']
+    systems = [name for key, name in PLATFORM_NAMES.items() if key in targets]
+    systems.extend(sorted(set(targets) - PLATFORM_NAMES.keys()))
+    platforms = ('Пока только на ' if len(systems) == 1 else '') + ' · '.join(systems)
+    values = {'platforms': platforms, 'version': release['version']}
+    return re.sub(r'<span data-zm="(platforms|version)">[^<]*</span>',
+                  lambda m: f'<span data-zm="{m[1]}">{html.escape(values[m[1]])}</span>', page)
+
+
+def test_page_changes(root, release):
+    # Non-site installs and pages without marked fields are left alone.
+    if root.name != 'updates':
+        return
+    for name in TEST_PAGES:
+        path = root.parent / name
+        if not path.is_file() or path.resolve() != path:
+            continue
+        old = path.read_bytes()
+        if b'<span data-zm="' not in old:
+            continue
+        new = render_test_page(old.decode('utf-8'), release).encode('utf-8')
+        if old != new:
+            yield path, old, new
+
+
+def replace_file(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.channel-', delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+            stream.close()
+            temporary.chmod(0o644)
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 def promote(root, manifest, channel, expected=None, legacy_expected=None):
@@ -52,22 +105,33 @@ def promote(root, manifest, channel, expected=None, legacy_expected=None):
     # The original client alias must always stay with OpenSC.
     if channel == 'legacy':
         pointers.append((root / 'manifest-v1.json', legacy_expected))
+    changes = []
     for path, guard in pointers:
-        actual = sha(path.read_bytes()) if path.exists() else None
+        old = path.read_bytes() if path.exists() else None
+        actual = sha(old) if old is not None else None
         if actual != guard:
             raise ValueError('Channel changed; inspect it before retrying: ' + path.name)
-    for path, _ in pointers:
-        with tempfile.NamedTemporaryFile(dir=root, prefix='.channel-', delete=False) as stream:
-            temporary = Path(stream.name)
-            try:
-                stream.write(data)
-                stream.flush()
-                os.fsync(stream.fileno())
-                stream.close()
-                temporary.chmod(0o644)
-                os.replace(temporary, path)
-            finally:
-                temporary.unlink(missing_ok=True)
+        changes.append((path, old, data))
+    if channel == 'test':
+        changes.extend(test_page_changes(root, release))
+
+    # Publish the validated manifest first. Do not overwrite concurrent edits
+    # when rolling back an interrupted multi-file promotion.
+    written = []
+    try:
+        for path, old, new in changes:
+            if (path.read_bytes() if path.exists() else None) != old:
+                raise ValueError('Publication target changed: ' + path.name)
+            replace_file(path, new)
+            written.append((path, old, new))
+    except Exception:
+        for path, old, new in reversed(written):
+            if path.is_file() and path.read_bytes() == new:
+                if old is None:
+                    path.unlink()
+                else:
+                    replace_file(path, old)
+        raise
     return {'channel': channel, 'version': release and release['version'], 'sha256': sha(data)}
 
 

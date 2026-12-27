@@ -754,6 +754,24 @@ No public binaries changed. Existing 0.4.6 clients require a higher version
 for automatic launcher replacement. Check native packages on all four
 platforms before distribution.
 
+## 2026-12-28 — ZM-024 on main — Separate launcher and game availability
+
+Published three Russian pages after backing up the previous HTML. All
+four installer rows show launcher 0.4.6. Test currently advertises the Intel
+Mac build of Zero Mandate. Legacy supports all four launcher platforms and
+Prod remains empty. Updated the promotion tool to derive the Test version
+and platform labels from the validated manifest on the next Test promotion.
+
+Checked all three pages at ten widths with both the current manifest and
+a four-platform fixture, plus homepage navigation and links at twelve
+widths. Publication tests passed (19 passed, two Linux-only skips on macOS),
+including rollback on a simulated page write failure. HTTPS checks matched
+all three HTML files, all ten launcher links, the Still Water image and the
+four launcher/game feeds. Server-side checks confirmed that all 24 guarded
+update and checksum files stayed unchanged. No game or launcher binary was
+published. Check the native workflows for the standalone game and launcher
+before staging any release.
+
 ## Current next task
 
 ZM-024. Reduce long frame times during fast camera movement, comparing
