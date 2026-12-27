@@ -24,6 +24,7 @@ mod reflection;
 pub(super) mod relief;
 mod roads;
 mod scenery;
+mod sectors;
 mod shore;
 mod storefronts;
 pub(super) use scenery::{Glazing, OutdoorLamp, window_lights};

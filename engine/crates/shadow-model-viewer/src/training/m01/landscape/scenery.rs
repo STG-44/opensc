@@ -445,74 +445,97 @@ pub(super) fn spawn(
         ("Waldbrück stone setts", setts, &finishes.setts),
         ("Waldbrück flagstones", slabs, &finishes.slabs),
     ] {
-        commands.spawn((
-            Name::new(name),
-            Mesh3d(meshes.add(surface.finish())),
-            MeshMaterial3d(finish.clone()),
-            ExposedSurface::Puddles,
-        ));
+        for mesh in sectors::split(surface.finish()) {
+            commands.spawn((
+                Name::new(name),
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(finish.clone()),
+                ExposedSurface::Puddles,
+            ));
+        }
     }
     super::roads::approach(&mut verge, grid, VAN);
     let mut gravel = materials.get(&finishes.gravel).expect("M01 gravel").clone();
     gravel.alpha_mode = AlphaMode::Blend;
-    commands.spawn((
-        Name::new("Road verges and trampled ground"),
-        Mesh3d(meshes.add(verge.textured(Finish::Track))),
-        MeshMaterial3d(materials.add(gravel)),
-        ExposedSurface::Draining,
-        bevy::light::NotShadowCaster,
-    ));
+    let verge_material = materials.add(gravel);
+    for mesh in sectors::split(verge.textured(Finish::Track)) {
+        commands.spawn((
+            Name::new("Road verges and trampled ground"),
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(verge_material.clone()),
+            ExposedSurface::Draining,
+            bevy::light::NotShadowCaster,
+        ));
+    }
     let mut body = Batch::default();
     let mut panes = Batch::default();
     super::parking::draw(world, grid, &mut body, &mut panes);
     super::van::draw(&mut body, &mut panes, ground(grid, VAN));
-    commands.spawn((
-        Name::new("Parked vehicle bodies"),
-        Mesh3d(meshes.add(body.finish())),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            perceptual_roughness: 0.49,
-            double_sided: true,
-            cull_mode: None,
-            ..default()
-        })),
-        ExposedSurface::Draining,
-    ));
-    commands.spawn((
-        Name::new("Parked vehicle windows"),
-        Glazing::Vehicle,
-        Mesh3d(meshes.add(panes.finish())),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            perceptual_roughness: 0.19,
-            double_sided: true,
-            cull_mode: None,
-            ..default()
-        })),
-    ));
-    let warm = materials.add(warm_glass());
-    commands.spawn((
-        Name::new("Waldbrück windows"),
-        Glazing::Village,
-        Mesh3d(meshes.add(glass.windows())),
-        MeshMaterial3d(warm),
-    ));
-    commands.spawn((
-        Name::new("Waldbrück buildings"),
-        Mesh3d(meshes.add(village.textured(Finish::Lime))),
-        MeshMaterial3d(finishes.plaster.clone()),
-        ExposedSurface::Draining,
-    ));
-    commands.spawn((
-        Name::new("Waldbrück pitched roofs"),
-        Mesh3d(meshes.add(roofs.textured(Finish::Roof))),
-        MeshMaterial3d(finishes.tile.clone()),
-        ExposedSurface::Draining,
-    ));
-    commands.spawn((
-        Name::new("Village roads and forest paths"),
-        Mesh3d(meshes.add(track.textured(Finish::Track))),
-        MeshMaterial3d(finishes.gravel.clone()),
-        ExposedSurface::Puddles,
-    ));
+    let vehicle = |perceptual_roughness| StandardMaterial {
+        perceptual_roughness,
+        double_sided: true,
+        cull_mode: None,
+        ..default()
+    };
+    let paint = materials.add(vehicle(0.49));
+    for (name, source, material, exposure) in [
+        (
+            "Parked vehicle bodies",
+            body.finish(),
+            &paint,
+            ExposedSurface::Draining,
+        ),
+        (
+            "Waldbrück buildings",
+            village.textured(Finish::Lime),
+            &finishes.plaster,
+            ExposedSurface::Draining,
+        ),
+        (
+            "Waldbrück pitched roofs",
+            roofs.textured(Finish::Roof),
+            &finishes.tile,
+            ExposedSurface::Draining,
+        ),
+        (
+            "Village roads and forest paths",
+            track.textured(Finish::Track),
+            &finishes.gravel,
+            ExposedSurface::Puddles,
+        ),
+    ] {
+        for mesh in sectors::split(source) {
+            commands.spawn((
+                Name::new(name),
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(material.clone()),
+                exposure,
+            ));
+        }
+    }
+    for (name, source, material, kind) in [
+        (
+            "Parked vehicle windows",
+            panes.finish(),
+            materials.add(vehicle(0.19)),
+            Glazing::Vehicle,
+        ),
+        (
+            "Waldbrück windows",
+            glass.windows(),
+            materials.add(warm_glass()),
+            Glazing::Village,
+        ),
+    ] {
+        for mesh in sectors::split(source) {
+            commands.spawn((
+                Name::new(name),
+                kind,
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(material.clone()),
+            ));
+        }
+    }
 }
 
 #[derive(Component, Clone, Copy)]

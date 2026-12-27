@@ -34,6 +34,7 @@ struct Config {
     screenshot: Option<PathBuf>,
     scene_json: Option<PathBuf>,
     cpu_profile: Option<PathBuf>,
+    benchmark: Option<PathBuf>,
     environment_preview: Option<String>,
     weather_json: Option<PathBuf>,
     environment: crate::environment::Options,
@@ -821,7 +822,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             "shadow-map-viewer --tutorial-smoke-json FILE.json | --combat-smoke-json FILE.json | --bda-smoke-json FILE.json | --grenade-smoke-json FILE.json | --fence-smoke-json FILE.json | --smg-smoke-json FILE.json | --medical-smoke-json FILE.json | --armor-smoke-json FILE.json | --vehicle-smoke-json FILE.json | --gate-smoke-json FILE.json | --jack-smoke-json FILE.json | --evacuation-smoke-json FILE.json | --selection-smoke-json FILE.json [--window 1280x720] [--language ru|en] --game-dir PATH [--overrides PATH] [--map NAME.mtf] [--terrain NAME] [--camera overview|camp] [--player on|off] [--player-action idle|walk|run|wave|pickup|stab|shoot|grenade|fence|smg|medical|armor|vehicle --player-seconds SECONDS] [--player-json FILE.json] [--scene-json FILE.json] [--screenshot FILE.png]\nБоец: ЛКМ — выбор/идти; двойной ЛКМ — бег; ПКМ — снять выбор, удержание — камера; H — остановить; T — слежение; Numpad — камера; Ctrl+P — пауза; Esc — учебная пауза; Ctrl+X — выход. Учебные: Home — начало, [ / ] — кадр. Просмотр карты: WASD — камера, ЛКМ/стрелки — вращение, C — площадка, Esc — выход."
         );
         println!(
-            "Zero Mandate: --campaign menu|new|continue [--campaign-file FILE.json] [--campaign-view hq|personnel|inventory|finance] [--language ru|en].\nOpenSC campaign: --game-dir PATH --new-game on [--m01-load FILE.json [--m01-revisit on]].\nM01 terrain playtest: --game-dir PATH --m01-terrain FILE [--m01-layout FILE.json] [--scene-json FILE.json].\nRender diagnostics: --camera-orbit X,Y,Z,YAW,PITCH,DISTANCE reproduces a fixed camera pose; combine with --screenshot FILE.png."
+            "Zero Mandate: --campaign menu|new|continue [--campaign-file FILE.json] [--campaign-view hq|personnel|inventory|finance] [--language ru|en].\nOpenSC campaign: --game-dir PATH --new-game on [--m01-load FILE.json [--m01-revisit on]].\nM01 terrain playtest: --game-dir PATH --m01-terrain FILE [--m01-layout FILE.json] [--scene-json FILE.json].\nRender diagnostics: --camera-orbit X,Y,Z,YAW,PITCH,DISTANCE reproduces a fixed camera pose; combine with --screenshot FILE.png. Use --campaign new --benchmark-json FILE.json for the M01 camera route."
         );
         return Ok(None);
     }
@@ -845,6 +846,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
         screenshot: None,
         scene_json: None,
         cpu_profile: None,
+        benchmark: None,
         environment_preview: None,
         weather_json: None,
         environment: crate::environment::Options::default(),
@@ -940,6 +942,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
             }
             "--screenshot" => config.screenshot = Some(value.into()),
             "--scene-json" => config.scene_json = Some(value.into()),
+            "--benchmark-json" => config.benchmark = Some(value.into()),
             "--cpu-profile-json" => {
                 config.cpu_profile = Some(value.into());
                 config.player = true;
@@ -1101,6 +1104,16 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
     if config.smoke.is_some() {
         config.player = true;
     }
+    if config.benchmark.is_some()
+        && (!config.campaign
+            || config.resume
+            || config.campaign_view.open()
+            || config.camera_orbit.is_some())
+    {
+        return Err(
+            "--benchmark-json requires --campaign new without a view or camera override".into(),
+        );
+    }
     if !config.campaign && (config.campaign_file.is_some() || config.campaign_view.open()) {
         return Err("Campaign options require --campaign new or continue".into());
     }
@@ -1140,10 +1153,11 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
         + usize::from(config.scene_json.is_some())
         + usize::from(config.player_json.is_some())
         + usize::from(config.cpu_profile.is_some())
+        + usize::from(config.benchmark.is_some())
         > 1
     {
         return Err(
-            "выбери один выходной файл: --screenshot, --scene-json, --player-json или --cpu-profile-json".into(),
+            "выбери один выходной файл: --screenshot, --scene-json, --player-json, --benchmark-json или --cpu-profile-json".into(),
         );
     }
     if config.weather_json.is_some() && config.screenshot.is_none() {
@@ -1175,6 +1189,7 @@ fn config() -> Result<Option<Config>, Box<dyn Error>> {
         (config.scene_json.as_ref(), "json"),
         (config.player_json.as_ref(), "json"),
         (config.cpu_profile.as_ref(), "json"),
+        (config.benchmark.as_ref(), "json"),
         (config.weather_json.as_ref(), "json"),
         (config.environment_json.as_ref(), "json"),
     ] {
@@ -1284,6 +1299,10 @@ pub(crate) fn setup(
     ));
     commands.insert_resource(DirectionalLightShadowMap { size: 1024 });
     if site.as_ref().is_some_and(|s| s.has_landscape()) {
+        // Reject occluded fragments before shading the layered canopy and buildings.
+        commands
+            .entity(camera)
+            .insert(bevy::core_pipeline::prepass::DepthPrepass);
         // Reserve multisampling for High. The other presets filter the
         // 3D scene before the native HUD is drawn.
         if options.quality != crate::environment::Quality::High {

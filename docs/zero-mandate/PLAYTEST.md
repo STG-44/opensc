@@ -204,6 +204,24 @@ The reference library stays outside source control and release packages.
   comparisons. Timed 120-frame captures include startup, image readback
   and shutdown. Measure interactive frame times separately.
 
+## Measure camera motion
+
+Use a release build and a fresh output path. This route is available in
+the standalone new campaign. It ignores player input and uses a fixed-size
+render target, independent of Retina scaling. It neither loads nor writes
+a campaign save. Run the same command at 5.85 hours for the dawn comparison.
+
+```sh
+zero-mandate --campaign new --language en --window 1280x720 --weather clear --time-of-day 13 --day-length 0 --benchmark-json noon.json
+```
+
+After 90 warmup frames the camera moves from the lakeside approach to HQ,
+crosses the woods, enters the village and zooms out on the return. Each leg
+has 96 intervals. The JSON reports wall time between camera updates, including
+render backpressure, aggregate throughput, nearest-rank percentiles and raw
+milliseconds. Compare the same hardware, settings and route revision. This
+does not measure display presentation or isolated GPU time.
+
 ## Repeatable M01 rendering checks
 
 Run the local game with a separate test profile and these arguments.

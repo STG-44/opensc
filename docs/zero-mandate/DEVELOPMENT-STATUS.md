@@ -713,10 +713,31 @@ from 904 to 794 MB. Inspected the final 12, 54 and 180 m captures. The bright
 boundary was absent. These stationary samples do not measure panning.
 Live trackpad and cross-platform checks remain open. No game update shipped.
 
+## 2026-12-28 — ZM-024 on main — Profile M01 camera motion and split static geometry
+
+Added a [repeatable route](PLAYTEST.md#measure-camera-motion) and a depth
+prepass for the M01 landscape. Split building, glass, vehicle, road and
+verge geometry into 100 m cells, keeping triangle winding, colours, normals,
+UVs and tangents. Collision, movement and saved state use the same data.
+
+Intel Mac release, 1280 × 720 offscreen, clear weather, Auto, 384 moving
+frames after warmup. At 13:00 the control measured 17.12 fps with p95
+119.9 ms. Depth alone reached 21.07 fps, partitioning alone 17.43 fps,
+and both together 21.71–23.85 fps. The final build measured 23.80 fps
+with p95 87.1 ms and a 183.3 ms peak at noon. At 05:51 it reached
+30.03 fps with p95 67.8 ms. These are single-machine throughput samples.
+Spikes during camera movement remain. Inspected HQ, village and drizzle
+captures. The Intel workspace passed formatting, strict Clippy and 936
+tests. The locally staged game reported CH01 without original resources.
+
+Added a manual four-target Zero Mandate workflow. It packages the dedicated
+campaign executable and checks CH01 on each runner. Artifacts remain
+separate from the Legacy workflow. No server promotion occurs.
+
 ## Current next task
 
-ZM-024. Profile frame times during movement from HQ to the village, including
-grass streaming, reflections and daylight shadows. Check bank transitions,
+ZM-024. Reduce long frame times during fast camera movement, comparing
+grass streaming, reflection and daylight shadow costs separately. Check bank transitions,
 indoor lighting and pointer accuracy at different display scales. The opening
 briefing, tree damage and final sound and art passes remain open.
 

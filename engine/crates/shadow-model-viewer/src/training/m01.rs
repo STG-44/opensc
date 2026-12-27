@@ -10,6 +10,7 @@ use std::{collections::HashSet, fs::File, io::Read};
 
 mod archive;
 mod audio;
+mod benchmark;
 mod blockout;
 mod campaign;
 mod dialogue;
@@ -65,6 +66,7 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
         "--scene-json",
         "--screenshot",
         "--camera-orbit",
+        "--benchmark-json",
         "--weather",
         "--weather-quality",
         "--time-of-day",
@@ -100,6 +102,7 @@ pub(super) fn validate_arguments(seen: &HashSet<&String>, config: &Config) -> Re
         for output in [
             &config.player_json,
             &config.screenshot,
+            &config.benchmark,
             &config.environment_json,
         ]
         .into_iter()
@@ -613,6 +616,7 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
     } else {
         "OpenSC · M01 Still Water"
     };
+    let benchmark = config.benchmark.is_some();
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
@@ -645,9 +649,11 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
     .add_systems(
         Update,
         (
-            tactics::input,
-            controls,
-            save::shortcuts.run_if(resource_exists::<save::Slot>),
+            tactics::input.run_if(move || !benchmark),
+            controls.run_if(move || !benchmark),
+            save::shortcuts
+                .run_if(resource_exists::<save::Slot>)
+                .run_if(move || !benchmark),
             squad::tick,
             tactics::status,
             squad::visuals,
@@ -656,7 +662,10 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
         )
             .chain(),
     );
-    if config.campaign && config.screenshot.is_some() {
+    if let Some(file) = &config.benchmark {
+        benchmark::install(&mut app, file)?;
+    }
+    if config.campaign && (config.screenshot.is_some() || benchmark) {
         app.add_systems(Startup, snapshot_target.after(setup));
     } else if config.campaign {
         display::install(&mut app);
@@ -670,14 +679,17 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             .add_systems(Update, menu::refresh.after(save::shortcuts));
     }
     if let Some(path) = &campaign_path {
-        audio::install(&mut app, path, config.screenshot.is_some());
+        audio::install(&mut app, path, config.screenshot.is_some() || benchmark);
         app.add_systems(
             Startup,
             (hq::spawn, dialogue::spawn, premises::spawn, roster::spawn).after(setup),
         )
         .add_systems(
             Update,
-            premises::input.after(save::shortcuts).before(squad::tick),
+            premises::input
+                .after(save::shortcuts)
+                .before(squad::tick)
+                .run_if(move || !benchmark),
         )
         .add_systems(
             Update,
