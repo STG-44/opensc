@@ -4,7 +4,7 @@ use super::*;
 pub(in crate::training::m01) struct Grove {
     index: usize,
     far: Handle<Mesh>,
-    detailed: bool,
+    detailed: std::collections::BTreeMap<usize, [Entity; 2]>,
 }
 
 impl Landscape {
@@ -140,10 +140,11 @@ impl Batch {
     }
     // Two intersecting vertical planes per distant tree. Shift the top and
     // base slightly in opposite directions so the canopy also reads overhead.
-    fn distant_forest(trees: &[Tree]) -> Mesh {
+    fn distant_forest<'a>(trees: impl Iterator<Item = &'a Tree>) -> Mesh {
+        let capacity = trees.size_hint().1.unwrap_or_default();
         let mut batch = Self::default();
-        let mut uv = Vec::with_capacity(trees.len() * 8);
-        let mut bend = Vec::with_capacity(trees.len() * 8);
+        let mut uv = Vec::with_capacity(capacity * 8);
+        let mut bend = Vec::with_capacity(capacity * 8);
         for tree in trees {
             let h = tree.height;
             let (cell, tint) = match tree.variety {
@@ -188,16 +189,17 @@ pub(super) fn spawn(
         .enumerate()
         .filter(|(_, t)| !t.is_empty())
     {
-        let far = meshes.add(Batch::distant_forest(trees));
+        let far = meshes.add(Batch::distant_forest(trees.iter()));
         commands.spawn((
             Name::new("Harz woodland"),
+            bevy::light::NotShadowCaster,
             Mesh3d(far.clone()),
             MeshMaterial3d(finishes.woodland.clone()),
             crate::environment::vegetation::Plant,
             Grove {
                 index,
                 far,
-                detailed: false,
+                detailed: default(),
             },
         ));
     }
@@ -207,45 +209,70 @@ pub(in crate::training::m01) fn detail(
     site: Res<Blockout>,
     camera: Single<&Transform, With<crate::training::MapCamera>>,
     mut groves: Query<(Entity, &mut Grove)>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut last: Local<Option<Vec3>>,
     models: Option<Res<canopy::Models>>,
     mut commands: Commands,
 ) {
     let Some(world) = &site.landscape else { return };
     let Some(models) = models else { return };
+    let eye = camera.translation;
+    if last.is_some_and(|p| eye.distance_squared(p) < 4.) {
+        return;
+    }
+    *last = Some(eye);
     for (entity, mut grove) in &mut groves {
-        let p = Vec3::new(
+        let centre = Vec2::new(
             (grove.index % ACROSS) as f32 + 0.5,
-            0.,
             -((grove.index / ACROSS) as f32 + 0.5),
         ) * SECTOR;
-        // Hysteresis prevents constant switching along a sector boundary.
-        let distance =
-            ((p - camera.translation).xz().abs() - Vec2::splat(SECTOR * 0.5)).max(Vec2::ZERO);
-        let near = distance.length_squared()
-            < if grove.detailed {
-                165. * 165.
-            } else {
-                125. * 125.
-            };
-        if near == grove.detailed {
+        let gap = ((centre - eye.xz()).abs() - Vec2::splat(SECTOR * 0.5)).max(Vec2::ZERO);
+        if grove.detailed.is_empty() && gap.length_squared() > ENTER * ENTER {
             continue;
         }
-        // Only nearby sectors own instances. The sector retains its far mesh
-        // and material while the children share a small library of models.
-        if near {
-            commands.entity(entity).remove::<Mesh3d>();
-            for tree in &world.woods[grove.index] {
-                models.spawn(tree, entity, &mut commands);
+        let trees = &world.woods[grove.index];
+        let mut changed = false;
+        for (i, tree) in trees.iter().enumerate() {
+            let d2 = (tree.foot + Vec3::Y * (0.5 * tree.height)).distance_squared(eye);
+            if d2 > EXIT * EXIT {
+                if let Some(parts) = grove.detailed.remove(&i) {
+                    for part in parts {
+                        commands.entity(part).despawn();
+                    }
+                    changed = true;
+                }
+            } else if d2 < ENTER * ENTER {
+                grove.detailed.entry(i).or_insert_with(|| {
+                    changed = true;
+                    models.spawn(tree, entity, &mut commands)
+                });
             }
+        }
+        if !changed {
+            continue;
+        }
+        // Replace just this sector's distant silhouettes. Each tree appears
+        // exactly once and retained trunks keep their handles and transforms.
+        if grove.detailed.is_empty() {
+            commands.entity(entity).insert(Mesh3d(grove.far.clone()));
+        } else if grove.detailed.len() == trees.len() {
+            commands.entity(entity).remove::<Mesh3d>();
         } else {
+            let distant = trees
+                .iter()
+                .enumerate()
+                .filter_map(|(i, t)| (!grove.detailed.contains_key(&i)).then_some(t));
             commands
                 .entity(entity)
-                .despawn_children()
-                .insert(Mesh3d(grove.far.clone()));
+                .insert(Mesh3d(meshes.add(Batch::distant_forest(distant))));
         }
-        grove.detailed = near;
     }
 }
+
+// Camera-to-crown distance, in metres. Avoid switching every tree in a
+// 200 m square as soon as the camera reaches one corner.
+const ENTER: f32 = 82.;
+const EXIT: f32 = 101.;
 
 #[cfg(test)]
 mod tests {
@@ -264,17 +291,14 @@ mod tests {
             .unwrap();
         let trees = &world.woods[index];
         let mut meshes = Assets::<Mesh>::default();
-        let far = meshes.add(Batch::distant_forest(trees));
+        let far = meshes.add(Batch::distant_forest(trees.iter()));
         let models = canopy::Models::new(&mut meshes, &Finishes::default());
-        let instances = trees.len() * 2;
-        let edge = Vec3::new(
-            (index % ACROSS + 1) as f32,
-            0.,
-            -((index / ACROSS) as f32 + 0.5),
-        ) * SECTOR;
+        let count = trees.len();
+        let edge = trees[0].foot + Vec3::Y * trees[0].height * 0.5;
         let mut app = App::new();
         app.insert_resource(site)
             .insert_resource(models)
+            .insert_resource(meshes)
             .add_systems(Update, detail);
         let camera = app
             .world_mut()
@@ -290,34 +314,45 @@ mod tests {
                 Grove {
                     index,
                     far: far.clone(),
-                    detailed: false,
+                    detailed: default(),
                 },
             ))
             .id();
         for (d, near) in [
-            (200., false),
-            (100., true),
-            (145., true),
-            (170., false),
-            (145., false),
+            (400., false),
+            (0., true),
             (90., true),
-            (190., false),
+            (104., false),
+            (90., false),
+            (72., true),
+            (400., false),
         ] {
             app.world_mut()
                 .get_mut::<Transform>(camera)
                 .unwrap()
-                .translation = edge + Vec3::X * d;
+                .translation = edge + Vec3::Y * d;
             app.update();
-            if near {
-                assert!(app.world().get::<Mesh3d>(sector).is_none());
-                assert_eq!(
-                    app.world().get::<Children>(sector).unwrap().len(),
-                    instances
-                );
-            } else {
-                assert_eq!(app.world().get::<Mesh3d>(sector).unwrap().0, far);
-                assert!(app.world().get::<Children>(sector).is_none());
+            let state = app.world().get::<Grove>(sector).unwrap();
+            assert_eq!(state.detailed.contains_key(&0), near);
+            let instances = app
+                .world()
+                .get::<Children>(sector)
+                .map_or(0, |kids| kids.len());
+            assert_eq!(instances, 2 * state.detailed.len());
+            let mesh = app.world().get::<Mesh3d>(sector);
+            if d == 400. {
+                assert_eq!(instances, 0);
+                assert_eq!(mesh.unwrap().0, far);
             }
+            let proxies = mesh.map_or(0, |m| {
+                app.world()
+                    .resource::<Assets<Mesh>>()
+                    .get(&m.0)
+                    .unwrap()
+                    .count_vertices()
+                    / 8
+            });
+            assert_eq!(proxies + instances / 2, count);
         }
     }
 }

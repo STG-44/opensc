@@ -13,6 +13,7 @@ mod audio;
 mod blockout;
 mod campaign;
 mod dialogue;
+mod display;
 mod district;
 mod footsteps;
 mod hq;
@@ -20,6 +21,7 @@ pub(super) use hq::View;
 mod interaction;
 mod landscape;
 pub(crate) use landscape::finishes::Finishes;
+pub(crate) use landscape::terrain::{TerrainSector, TerrainTint};
 mod menu;
 mod mission;
 mod premises;
@@ -306,7 +308,11 @@ fn prepare(
             terrain: if config.scene_json.is_some() || config.player_json.is_some() {
                 Vec::new()
             } else if world.is_some() {
-                landscape::terrain_tiles(&grid, texture.data.as_deref().expect("M01 terrain tints"))
+                landscape::terrain::tiles(
+                    &grid,
+                    texture.data.as_deref().expect("M01 terrain tints"),
+                    false,
+                )
             } else {
                 vec![map_scene::terrain_mesh(&grid)]
             },
@@ -652,6 +658,8 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
     );
     if config.campaign && config.screenshot.is_some() {
         app.add_systems(Startup, snapshot_target.after(setup));
+    } else if config.campaign {
+        display::install(&mut app);
     }
     if config.campaign_view == View::Menu {
         app.add_systems(Startup, menu::spawn.after(setup))
@@ -724,7 +732,10 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             landscape::water::install(&mut app);
             landscape::glass::install(&mut app);
             app.add_systems(Startup, landscape::grass::prepare)
-                .add_systems(Update, landscape::grass::stream.after(CameraUpdate));
+                .add_systems(
+                    Update,
+                    (landscape::terrain::stream, landscape::grass::stream).after(CameraUpdate),
+                );
             app.add_systems(
                 Update,
                 landscape::birds::update.after(crate::environment::WeatherPlayback),

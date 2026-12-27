@@ -1,7 +1,7 @@
 //! Общая учебная сцена для витрины и игры с меню.
 use crate::{combat, fence, grenade, inventory, map_scene, orders, pickup, player, tutorial};
 use bevy::{
-    input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
+    input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
     light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap},
     prelude::*,
     render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
@@ -1284,6 +1284,13 @@ pub(crate) fn setup(
     ));
     commands.insert_resource(DirectionalLightShadowMap { size: 1024 });
     if site.as_ref().is_some_and(|s| s.has_landscape()) {
+        // Reserve multisampling for High. The other presets filter the
+        // 3D scene before the native HUD is drawn.
+        if options.quality != crate::environment::Quality::High {
+            commands
+                .entity(camera)
+                .insert((Msaa::Off, bevy::anti_alias::fxaa::Fxaa::default()));
+        }
         commands
             .entity(camera)
             .insert(crate::environment::NightFill {
@@ -1300,7 +1307,11 @@ pub(crate) fn setup(
             Visibility::default(),
         ))
         .id();
-    let ground_material = if site.as_ref().is_some_and(|s| s.has_landscape()) {
+    let streaming = site.as_ref().is_some_and(|s| s.has_landscape());
+    let ground_material = if streaming {
+        commands.insert_resource(m01::TerrainTint(
+            scene.texture.data.expect("M01 terrain tints"),
+        ));
         let finishes = m01::Finishes::load(&mut images, &mut materials);
         let ground = finishes.ground.clone();
         commands.insert_resource(finishes);
@@ -1312,8 +1323,9 @@ pub(crate) fn setup(
             ..default()
         })
     };
-    for tile in scene.terrain {
-        commands.spawn((
+    for (index, tile) in scene.terrain.into_iter().enumerate() {
+        let handle = meshes.add(tile);
+        let mut sector = commands.spawn((
             Name::new(if preview.first_area {
                 "M01 terrain"
             } else {
@@ -1324,11 +1336,14 @@ pub(crate) fn setup(
             } else {
                 crate::environment::ExposedSurface::Puddles
             },
-            Mesh3d(meshes.add(tile)),
+            Mesh3d(handle.clone()),
             MeshMaterial3d(ground_material.clone()),
             Transform::default(),
             ChildOf(root),
         ));
+        if streaming {
+            sector.insert(m01::TerrainSector::new(index, handle));
+        }
     }
     let mut textures = std::collections::BTreeMap::new();
     let mut models = std::collections::BTreeMap::new();
@@ -1562,6 +1577,30 @@ pub(crate) fn setup(
         label_entity.insert(crate::hud::Diagnostic);
     }
 }
+// A trackpad gesture can accumulate hundreds of physical pixels between
+// frames. Keep a slow frame or a momentum event from crossing the entire map.
+fn tactical_distance(distance: f32, unit: MouseScrollUnit, delta: f32, keyboard: f32) -> f32 {
+    let lines = match unit {
+        MouseScrollUnit::Line => delta,
+        MouseScrollUnit::Pixel => delta / 48.,
+    };
+    let step = (keyboard - 0.1 * lines).clamp(-0.20, 0.20);
+    (distance * step.exp()).clamp(2.5, 180.)
+}
+
+#[test]
+fn tactical_scroll_handles_pixels_momentum_and_old_map_scale_saves() {
+    use MouseScrollUnit::{Line, Pixel};
+    let zoom = |d, u, y| tactical_distance(d, u, y, 0.);
+    assert_eq!(zoom(44., Line, 1.), zoom(44., Pixel, 48.));
+    assert!((36.0..44.).contains(&zoom(44., Pixel, 1400.)));
+    assert!((44.0..54.).contains(&zoom(44., Pixel, -1400.)));
+    assert_eq!(zoom(180., Line, -3.), 180.);
+    assert_eq!(zoom(12_000., Pixel, 0.), 180.);
+    assert_eq!(zoom(2.5, Line, 3.), 2.5);
+    assert_eq!(zoom(44., Line, 0.), 44.);
+}
+
 #[allow(clippy::too_many_arguments)] // Ресурсы внедряет Bevy.
 pub(crate) fn controls(
     input: Res<ButtonInput<KeyCode>>,
@@ -1663,9 +1702,13 @@ pub(crate) fn controls(
     } else {
         0.0
     };
-    orbit.distance = (orbit.distance
-        * (-if pointer_blocked { 0.0 } else { scroll.delta.y } * 0.1 + keyboard_zoom * dt).exp())
-    .clamp(if playable { 2.5 } else { 5.0 }, preview.span * 3.0);
+    let wheel = if pointer_blocked { 0. } else { scroll.delta.y };
+    orbit.distance = if preview.first_area {
+        tactical_distance(orbit.distance, scroll.unit, wheel, keyboard_zoom * dt)
+    } else {
+        (orbit.distance * (-wheel * 0.1 + keyboard_zoom * dt).exp())
+            .clamp(if playable { 2.5 } else { 5.0 }, preview.span * 3.0)
+    };
     let forward = Vec3::new(-orbit.yaw.sin(), 0.0, -orbit.yaw.cos());
     let right = Vec3::new(orbit.yaw.cos(), 0.0, -orbit.yaw.sin());
     let (f, b, l, r) = if numpad {

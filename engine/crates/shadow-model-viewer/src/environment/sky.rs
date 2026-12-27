@@ -297,6 +297,7 @@ pub(super) fn update(
     w.quality = quality;
     let sample = w.sample();
     let mut moonlight = 0.25;
+    let mut direct = sample.profile.sun;
     for (entity, camera, mut exposure, mut fog, mut ambient, night) in &mut cameras {
         if v.quality != quality {
             if let Some(planet) = v.planet.take() {
@@ -343,6 +344,7 @@ pub(super) fn update(
         };
         ambient.brightness = 15. + sample.daylight * (280. + overcast * 250. + sky_fill);
         if let Some(fill) = night {
+            direct = sample.direct_sun();
             let dark = 1. - smooth(0., 0.4, sample.daylight);
             ambient.brightness += fill.ambient * dark;
             ambient.color = ambient.color.mix(&Color::linear_rgb(0.36, 0.62, 1.), dark);
@@ -357,9 +359,9 @@ pub(super) fn update(
     }
     for (entity, mut transform, mut light, disk) in &mut suns {
         transform.rotation = Quat::from_rotation_arc(Vec3::NEG_Z, -sample.sun_to);
-        light.illuminance = 110_000. * sample.profile.sun * sample.daylight;
+        light.illuminance = 110_000. * direct * sample.daylight;
         light.color = Color::linear_rgb(sample.sun_color.x, sample.sun_color.y, sample.sun_color.z);
-        light.shadow_maps_enabled = sample.daylight > 0.01;
+        light.shadow_maps_enabled = sample.daylight > 0.01 && direct > 0.;
         if disk.is_none() {
             commands.entity(entity).insert(SunDisk::EARTH);
         }

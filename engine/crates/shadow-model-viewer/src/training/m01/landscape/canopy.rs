@@ -407,18 +407,25 @@ impl Models {
         }
     }
 
-    pub(super) fn spawn(&self, tree: &Tree, parent: Entity, commands: &mut Commands) {
+    pub(super) fn spawn(
+        &self,
+        tree: &Tree,
+        parent: Entity,
+        commands: &mut Commands,
+    ) -> [Entity; 2] {
         let model = &self.forms[tree.variety];
         let transform = tree.pose();
-        for (mesh, material) in [(&model.wood, &self.bark), (&model.crown, &model.foliage)] {
-            commands.spawn((
-                ChildOf(parent),
-                Mesh3d(mesh.clone()),
-                MeshMaterial3d(material.clone()),
-                transform,
-                crate::environment::vegetation::Plant,
-            ));
-        }
+        [(&model.wood, &self.bark), (&model.crown, &model.foliage)].map(|(mesh, material)| {
+            commands
+                .spawn((
+                    ChildOf(parent),
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(material.clone()),
+                    transform,
+                    crate::environment::vegetation::Plant,
+                ))
+                .id()
+        })
     }
 }
 

@@ -18,7 +18,8 @@ pub(in crate::training::m01) struct Meadow {
     soil: Footing,
     blades: Handle<StandardMaterial>,
     live: HashMap<Patch, Option<Entity>>,
-    last: Option<(Vec2, Quality)>,
+    last: Option<(Vec3, Quality)>,
+    pending: bool,
 }
 
 // Four original cutouts. Each blade has a separate arch, taper and tint.
@@ -85,6 +86,7 @@ pub(in crate::training::m01) fn prepare(
         }),
         live: default(),
         last: None,
+        pending: false,
     });
 }
 
@@ -109,6 +111,27 @@ impl Patch {
         self.cell.min_element() >= 0
             && self.cell.max_element() < COUNT
             && self.distance(p) < self.radius(quality) + extra
+    }
+
+    // Conservative height bound over every survey cell touched by this
+    // patch. At high zoom the shader has already lowered the blades.
+    fn within_fade(self, grid: &TerrainGrid, eye: Vec3, q: Quality, margin: f32) -> bool {
+        let radius = self.radius(q) + margin;
+        let horizontal = self.distance(Vec2::new(eye.x, -eye.z));
+        if horizontal >= radius {
+            return false;
+        }
+        let cell = (self.cell.as_vec2() * TILE / (grid.config.edge * WORLD_SCALE))
+            .round()
+            .as_uvec2();
+        let mut highest = f32::NEG_INFINITY;
+        for y in cell.y..=cell.y + 4 {
+            for x in cell.x..=cell.x + 4 {
+                highest = highest.max(grid.sample(x as usize, y as usize) * WORLD_SCALE);
+            }
+        }
+        let vertical = (eye.y - highest - 1.).max(0.);
+        horizontal * horizontal + vertical * vertical <= radius * radius
     }
 
     fn build(
@@ -217,16 +240,17 @@ pub(in crate::training::m01) fn stream(
     };
     let p = Vec2::new(camera.translation.x, -camera.translation.z);
     let q = weather.quality;
-    if meadow
-        .last
-        .is_some_and(|(old, quality)| quality == q && old.distance_squared(p) < 9.)
+    if !meadow.pending
+        && meadow.last.is_some_and(|(old, quality)| {
+            quality == q && old.distance_squared(camera.translation) < 9.
+        })
     {
         return;
     }
     let reset = meadow.last.is_some_and(|(_, quality)| quality != q);
-    meadow.last = Some((p, q));
+    meadow.last = Some((camera.translation, q));
     meadow.live.retain(|tile, entity| {
-        if !reset && tile.inside(p, q, 10.) {
+        if !reset && tile.within_fade(grid, camera.translation, q, 10.) {
             return true;
         }
         if let Some(e) = entity {
@@ -234,9 +258,22 @@ pub(in crate::training::m01) fn stream(
         }
         false
     });
+    // Make a long pan bounded work. Recompute the frontier if the player
+    // moves again, so stale requests cannot fill the queue.
+    let mut missing: Vec<_> = visible(p, q)
+        .filter(|tile| {
+            !meadow.live.contains_key(tile) && tile.within_fade(grid, camera.translation, q, 4.)
+        })
+        .collect();
+    const BUDGET: usize = 8;
+    meadow.pending = missing.len() > BUDGET;
+    if meadow.pending {
+        missing.sort_by_cached_key(|tile| tile.distance(p).to_bits());
+        missing.truncate(BUDGET);
+    }
     let soil = &meadow.soil;
     let fresh = bevy::tasks::ComputeTaskPool::get().scope(|pool| {
-        for tile in visible(p, q).filter(|tile| !meadow.live.contains_key(tile)) {
+        for tile in missing {
             let site = &*site;
             pool.spawn(async move { (tile, tile.build(grid, site, soil, q)) });
         }
@@ -260,6 +297,18 @@ pub(in crate::training::m01) fn stream(
 mod tests {
     use super::*;
     use crate::training::m01::{WORLD_TERRAIN, decode};
+
+    #[test]
+    fn high_camera_retires_patches_after_the_blades_fade() {
+        let (grid, _) = decode(WORLD_TERRAIN).unwrap();
+        let eye = ground(&grid, Vec2::new(1760., 2384.));
+        let patch = Patch {
+            cell: IVec2::new(110, 149),
+            fine: false,
+        };
+        assert!(patch.within_fade(&grid, eye, Quality::High, 4.));
+        assert!(!patch.within_fade(&grid, eye + Vec3::Y * 170., Quality::High, 10.));
+    }
 
     #[test]
     fn streamed_cover_is_repeatable_rooted_and_bounded_across_m01() {

@@ -682,9 +682,43 @@ Browser layout checks passed on all three pages at five viewport widths.
 The v1 index and game manifests are unchanged. Test still targets Intel
 Mac only and Prod is empty. Next, verify the M01 camera and terrain changes.
 
+## 2026-12-27 — ZM-024 on main — Stabilize zoom and stream local landscape detail
+
+Still Water now interprets trackpad pixels separately from wheel steps,
+limits the effect of a single frame and keeps the tactical camera between
+2.5 and 180 m. Below-horizon sunlight no longer illuminates the far shore
+beyond the last shadow cascade at 05:51. Twilight, ambient light and local
+lamps remain. Checked clear dawn at 54 and 140 m and daylight at 13:00.
+
+The [terrain renderer](../../engine/docs/MAP-LIMITS.md) now builds survey
+meshes near the camera. At HQ the initial 32 detailed sectors and 368
+horizon sectors contain 318,976 terrain triangles, down from 2,000,000
+before visibility culling. The terrain grid, roads, buildings and gameplay
+state stay in memory. Trees switch detail individually. Grass construction
+is limited to eight patches per frame. A fast pan can expose the base turf
+while new blades arrive. Distant silhouettes can still change with distance.
+
+On high-DPI displays, Auto and Low render the world at logical size and
+the HUD at physical size. Medium and High preserve native 3D resolution.
+Only High keeps multisampling. See the [camera checks](PLAYTEST.md#camera-and-sector-checks).
+
+Intel macOS passed the release build, formatting, strict workspace Clippy
+and 930 workspace tests. At the stationary 05:51 HQ view in a 1280 × 720
+Retina window, Metal frame counters measured 5.36 fps on the previous local
+release and 21.69 fps on the optimized Auto build before the clock rounding
+fix. A locked display prevented repeating the window measurement. The final
+120-frame offscreen capture took 10.65 s versus 15.16 s for the verified
+Test executable, including startup and shutdown. Peak resident memory fell
+from 904 to 794 MB. Inspected the final 12, 54 and 180 m captures. The bright
+boundary was absent. These stationary samples do not measure panning.
+Live trackpad and cross-platform checks remain open. No game update shipped.
+
 ## Current next task
 
-ZM-024. Keep development on M01. Inspect remaining bank transitions and the HQ interior and approach lighting. Measure grass streaming and lake reflection costs. The opening briefing, tree damage and final sound and art passes remain open.
+ZM-024. Profile frame times during movement from HQ to the village, including
+grass streaming, reflections and daylight shadows. Check bank transitions,
+indoor lighting and pointer accuracy at different display scales. The opening
+briefing, tree damage and final sound and art passes remain open.
 
 ## Checks and blockers at the original design handoff
 

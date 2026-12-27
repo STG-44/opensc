@@ -28,8 +28,13 @@ fn fragment(mesh:VertexOutput,@builtin(front_facing) front:bool)->FragmentOutput
     var pbr=pbr_input_from_standard_material(mesh,front);
     pbr.material.base_color=alpha_discard(pbr.material.flags,pbr.material.alpha_cutoff,pbr.material.base_color);
     let up=clamp(pbr.world_normal.y,0.0,1.0);
-    let large=coverage_noise(mesh.world_position.xyz*0.38);
-    let fine=grain(floor(mesh.world_position.xyz*130.0));
+    // Dry ground and dry plants need no procedural snow or puddle noise.
+    var large=0.0;
+    if weather.y>0.0 || weather.w*weather.x>0.0 {
+        large=coverage_noise(mesh.world_position.xyz*0.38);
+    }
+    var fine=0.0;
+    if weather.y>0.0 { fine=grain(floor(mesh.world_position.xyz*130.0)); }
     // Vertical bark and the undersides of sprays retain moisture.
     let plant=weather.w<0.0;
     let wet=weather.x*max(select(0.0,0.72,plant),smoothstep(0.0,0.65,up));

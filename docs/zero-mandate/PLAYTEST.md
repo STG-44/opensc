@@ -183,6 +183,27 @@ pointers. The package excludes the reference images and their brand marks.
 Check location and capture date against the chapter calendar before use.
 The reference library stays outside source control and release packages.
 
+## Camera and sector checks
+
+- Open Still Water, centre the pointer over the world and alternate short
+  trackpad gestures with wheel steps. A 48-pixel scroll should match one
+  wheel step. Momentum is capped at two steps per frame. Check both limits
+  of the interactive orbit (2.5–180 m). Explicit screenshot poses are independent.
+- At 05:51 in clear weather, compare `1764,5,-2380,2.38,0.30,54` and
+  `1764,5,-2380,2.38,0.30,140`. Look for a horizontal light boundary across
+  the reservoir. Repeat at 13:00 to check bank reflections and tree shadows.
+- Move continuously between HQ and the village, then back. Look for
+  missing tree groups, holes or cracks in the [terrain sectors](../../engine/docs/MAP-LIMITS.md).
+  Grass can fill in over several frames. Verify the actors, objectives
+  and inventory survive camera movement.
+- On a Retina display, check Auto in a 1280 × 720 window, resize and select
+  both actors. The HUD should retain full resolution while the 3D surface
+  follows the window's logical dimensions. Check pointer alignment at the
+  centre and corners. Explicit Medium or High preserves native scene resolution.
+- Use the same window, weather, camera, quality and build profile for
+  comparisons. Timed 120-frame captures include startup, image readback
+  and shutdown. Measure interactive frame times separately.
+
 ## Repeatable M01 rendering checks
 
 Run the local game with a separate test profile and these arguments.

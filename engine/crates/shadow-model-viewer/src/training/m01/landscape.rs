@@ -385,57 +385,7 @@ fn ground_normal(grid: &TerrainGrid, x: usize, y: usize) -> Vec3 {
     Vec3::new(dx, grid.config.edge * 2., dz).normalize()
 }
 
-// Use global neighbours for normals on both sides of each tile seam.
-pub(super) fn terrain_tiles(grid: &TerrainGrid, tint: &[u8]) -> Vec<Mesh> {
-    let edge = grid.config.edge;
-    let mut indices = Vec::with_capacity(6 * CELLS * CELLS);
-    for y in 0..CELLS {
-        for x in 0..CELLS {
-            let a = (y * (CELLS + 1) + x) as u32;
-            let b = a + CELLS as u32 + 1;
-            indices.extend([a, a + 1, b + 1, a, b + 1, b]);
-        }
-    }
-    let mut tiles = Vec::new();
-    for row in 0..ACROSS {
-        for col in 0..ACROSS {
-            let count = (CELLS + 1).pow(2);
-            let mut positions = Vec::with_capacity(count);
-            let mut normals = Vec::with_capacity(count);
-            let mut uv = Vec::with_capacity(count);
-            let mut colors = Vec::with_capacity(count);
-            for y in row * CELLS..=(row + 1) * CELLS {
-                for x in col * CELLS..=(col + 1) * CELLS {
-                    positions.push([x as f32 * edge, grid.sample(x, y), -(y as f32) * edge]);
-                    normals.push(ground_normal(grid, x, y).to_array());
-                    // Continuous UVs in metres across all 400 sectors. Preserve
-                    // altitude, bank and slope tints at the survey vertices.
-                    let p = Vec2::new(x as f32, y as f32) * edge * WORLD_SCALE;
-                    let offset = Vec2::new((p.y * 0.21).sin(), (p.x * 0.26).cos()) * 0.38;
-                    uv.push(((p + offset) / 4.7).to_array());
-                    let i = (y.min(grid.config.height - 1) * grid.config.width
-                        + x.min(grid.config.width - 1))
-                        * 4;
-                    let color = Vec3::new(tint[i] as f32, tint[i + 1] as f32, tint[i + 2] as f32)
-                        / Vec3::new(119., 110., 79.);
-                    colors.push((color * color).extend(1.).to_array());
-                }
-            }
-            tiles.push(
-                Mesh::new(
-                    PrimitiveTopology::TriangleList,
-                    RenderAssetUsages::RENDER_WORLD,
-                )
-                .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-                .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-                .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
-                .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-                .with_inserted_indices(Indices::U32(indices.clone())),
-            );
-        }
-    }
-    tiles
-}
+pub(super) mod terrain;
 
 #[derive(Default)]
 pub(super) struct Batch {
@@ -551,7 +501,7 @@ mod tests {
         let tint: Vec<u8> = (0..grid.heights.len())
             .flat_map(|i| [i as u8, (i / 256) as u8, 79, 255])
             .collect();
-        let tiles = terrain_tiles(&grid, &tint);
+        let tiles = terrain::tiles(&grid, &tint, true);
         assert_eq!(tiles.len(), 400);
         let side = CELLS + 1;
         let field = |i: usize, attr| tiles[i].attribute(attr).unwrap().get_bytes();

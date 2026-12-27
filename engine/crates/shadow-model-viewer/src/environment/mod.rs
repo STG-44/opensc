@@ -100,12 +100,18 @@ impl EnvironmentSample {
         self.profile.wind
     }
 
+    // Twilight still lights the sky, but sunlight from below the terrain
+    // must not light distant geometry beyond the last shadow cascade.
+    fn direct_sun(&self) -> f32 {
+        self.profile.sun * smooth(0., 0.14, self.sun_to.y)
+    }
+
     pub(crate) fn reflected_sky(&self) -> (Vec4, Vec4) {
         (
             self.sun_to.extend(self.daylight),
             Vec4::new(
                 self.profile.cloud,
-                self.profile.sun,
+                self.direct_sun(),
                 self.profile.dust,
                 self.profile.rain,
             ),
@@ -274,7 +280,10 @@ impl Weather {
             self.clock_hours
         };
         let environment = &mut self.environment;
-        environment.hour = (start + hours as f32).rem_euclid(24.);
+        // Wrap before narrowing the accumulated clock. Rounding 29:51 as
+        // a single f32 could leave the HUD just below the 05:51 boundary.
+        let hour = (f64::from(start) + hours).rem_euclid(24.) as f32;
+        environment.hour = if hour >= 24. { 0. } else { hour };
         // Source lighting tables may direct light downward even at midnight.
         // The same solar path drives both the mission clock and manual previews.
         let angle = (environment.hour - 6.) * std::f32::consts::PI / 12.;
@@ -466,7 +475,12 @@ mod tests {
         assert_eq!(weather.sample().clock_label(), "00:00");
         assert_eq!(weather.sample().daylight, 0.);
         assert!(weather.sample().sun_to.y < 0.);
-        weather.advance(6. * 300., &options, Vec3::ZERO);
+        weather.advance(351. * 5., &options, Vec3::ZERO);
+        assert_eq!(weather.sample().clock_label(), "05:51");
+        assert!(weather.sample().daylight > 0.);
+        assert_eq!(weather.sample().direct_sun(), 0.);
+        assert_eq!(weather.sample().reflected_sky().1.y, 0.);
+        weather.advance(9. * 5., &options, Vec3::ZERO);
         assert_eq!(weather.sample().clock_label(), "06:00");
         assert!(weather.sample().sun_to.y.abs() < 0.0001);
         assert!(weather.sample().daylight > 0. && weather.sample().daylight < 1.);
