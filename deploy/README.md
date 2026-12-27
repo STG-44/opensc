@@ -1,3 +1,19 @@
+# Launcher 0.4.6 — 2026-12-27
+
+The [download page](https://shadow-test.zaikinagroup.ru/#downloads)
+lists ten distribution files for Windows x64, Linux x64, macOS Intel and
+macOS Apple Silicon. Map `site/index.html` to the root, `updates/index.html`
+to `/updates/` and `zero-mandate/index.html` to `/downloads/zero-mandate/`.
+Keep the existing Still Water screenshot in the latter directory.
+
+[Build 52025513180](https://github.com/STG-44/opensc/actions/runs/52025513180)
+produced the artifacts from `f73ef5763f795c6415dd579fc1ae3bd2c1050904`.
+Follow the [signing and migration procedure](../docs/LAUNCHER-UPDATES.md).
+Preserve the old index and payloads. The three game channels use separate
+manifests. A launcher publication must leave them unchanged.
+
+## Historical deployment notes
+
 # Тестовое обновление — 3 ноября 2026
 
 Лаунчер **0.4.1**, движок **0.1.0-test.20261103.1**.

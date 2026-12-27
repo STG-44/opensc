@@ -1,13 +1,50 @@
 <!doctype html>
-<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Обновления OpenSC</title><main><h1>Обновления OpenSC</h1>
-<p>Лаунчер 0.4.3: <a href="/#downloads">установщики Windows, Linux и macOS</a>.</p>
-<p>Движок 0.1.0-test.20261103.3: меню, видео и обучение, оригинальная панель инвентаря, радар и обход препятствий. 15 языков интерфейса, включая украинский, упрощённый и традиционный китайский; общий выбор языка в лаунчере. Поддерживаются HD и широкие экраны. Полная кампания ещё разрабатывается.</p>
-<p>В канале Test доступна сборка 0.1.0-test.20261124.1. В обучении F6 открывает панель ручной смены погоды и времени суток. Туман плавнее сливается с горизонтом.</p>
-<p>Лаунчер проверяет обновления при открытии, перед запуском игры и каждые пять минут в фоне. Стабильный канал выбран по умолчанию; выбор тестового канала сохраняется до следующего переключения.</p>
-<p>Исправлены зазор сетки инвентаря, переключение с бега при подходе к предметам и врагам, задняя надпись GRANITE. Добавлены анимация размещения тела и столкновения бойцов с геометрией ящиков, столов и бочек.</p>
-<p>Доступны меню, видео и обучение с нижним HUD оригинала. Выберите папку оригинальной игры или образ MDF/MDS либо ISO: лаунчер автоматически скопирует ресурсы в локальную библиотеку OpenSC. Оригинальные архивы не входят в обновления.</p>
-<p>Обмен снаряжением между бойцами и перезарядка запасными магазинами ещё разрабатываются.</p>
-<p>Полная кампания ещё разрабатывается. Просмотр кампании, отряда и каталога снаряжения пока ознакомительный; сохранения и сетевая игра не реализованы.</p>
-<p>Настройки игры и каталог улучшений сохраняются при обновлении.</p>
-<p><a href="/">На главную</a></p></main></html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101712">
+  <title>Обновления — ZAIKIN Interactive</title>
+  <style>
+    body { margin:auto; width:min(89%,850px); background:#101712; color:#f4f0dd; font:17px/1.58 system-ui,sans-serif }
+    header,footer { padding-block:24px; display:flex; flex-wrap:wrap; gap:12px 24px; align-items:center; justify-content:space-between; font-size:14px }
+    a,span { color:#ffd085; text-underline-offset:4px }
+    a:hover { color:white }
+    h1 { font-size:clamp(32px,6vw,56px); letter-spacing:-.04em; margin:28px 0 }
+    h2 { font-size:clamp(23px,4vw,31px); line-height:1.2; margin:0 }
+    p { color:#c3c9bd; margin:14px 0 0 }
+    strong { color:#f4f0dd }
+    section,footer { border-top:1px solid #3a473b; padding-block:30px }
+    small { display:block; font:14px/1.6 ui-monospace,monospace; margin:10px 0; color:#b6c7a5 }
+  </style>
+</head>
+<body>
+  <header><b>ZAIKIN <span>INTERACTIVE</span></b><a href="/">На главную</a></header>
+  <main>
+    <h1>Обновления</h1>
+    <section>
+      <h2>Лаунчер 0.4.6</h2>
+      <small>Windows x64 · Linux x64 · macOS Intel и Apple Silicon</small>
+      <p><strong>Для перехода с 0.4.3 и 0.4.5 нужна однократная установка вручную.</strong> Старый лаунчер доверяет предыдущему ключу подписи и сам новую версию не установит.</p>
+      <p>Закройте старый лаунчер. <a href="/#downloads">Скачайте 0.4.6 для вашей системы</a> и запустите ZAIKIN Interactive. На Mac скопируйте приложение в «Программы». Сохраните папку с настройками и установленными играми.</p>
+      <p>Дальше лаунчер автоматически проверяет подпись обновления и контрольные суммы файлов. Проверки идут при открытии, перед игрой и каждые пять минут в фоне. При проблемах с сетью интервал увеличивается.</p>
+      <p>Настройки канала сохраняются. Прежний Stable открывается как Legacy, а New Game — как Test.</p>
+    </section>
+    <section>
+      <h2><span>Test</span> · Zero Mandate</h2>
+      <small>0.1.0-zm-test.20261226.1 · macOS Intel</small>
+      <p><a href="/downloads/zero-mandate/">Глава «Тихая вода»</a> доступна на Mac с Intel. В неё входят меню кампании, штаб и сохранения. Игра загружает собственные ресурсы.</p>
+    </section>
+    <section>
+      <h2><span>Legacy</span> · OpenSC</h2>
+      <small>0.1.0-test.20261124.1 · Windows, Linux и macOS</small>
+      <p>Доступны меню, видео и обучение на ресурсах вашей копии Shadow Company: Left for Dead. В обучении клавиша F6 открывает панель смены погоды и времени суток.</p>
+    </section>
+    <section>
+      <h2><span>Prod</span> · Основной выпуск</h2>
+      <p>Сборок пока нет.</p>
+    </section>
+  </main>
+  <footer><a href="/#downloads">Все загрузки</a><a href="/downloads/SHA256SUMS-0.4.6.txt">SHA-256</a></footer>
+</body>
+</html>

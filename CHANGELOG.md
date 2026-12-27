@@ -1,7 +1,16 @@
 # Changelog
 
-OpenSC uses the website's test update channel. Engine and launcher versions
-are independent.
+Launcher and game versions are independent.
+
+## Launcher 0.4.6 — 2026-12-27
+
+- Distribute the ZAIKIN Interactive launcher for Windows x64, Linux x64
+  and macOS on both Intel and Apple Silicon.
+- Keep the OpenSC Legacy installation separate from Zero Mandate Test.
+  The current Zero Mandate build targets Intel Macs. Prod remains empty.
+- Start a new [signing key and update feed](docs/LAUNCHER-UPDATES.md).
+  Upgrade manually once from earlier versions, including 0.4.3 and 0.4.5.
+  The original signed index remains available to older clients.
 
 ## Engine 0.1.0-test.20261124.1 — 2026-11-24
 

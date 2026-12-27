@@ -7,15 +7,22 @@ Both share engine code and a native launcher. They have separate entry
 points, release packages and active installations.
 
 [Zero Mandate download](https://shadow-test.zaikinagroup.ru/downloads/zero-mandate/) ·
-[OpenSC downloads](https://shadow-test.zaikinagroup.ru/#downloads) ·
+[Launcher downloads](https://shadow-test.zaikinagroup.ru/#downloads) ·
 [Engine](engine/README.md) · [Contributing](CONTRIBUTING.md) ·
 [Changelog](CHANGELOG.md) · [OpenSC in Russian](README.ru.md)
 
+## Install the launcher
+
+[ZAIKIN Interactive 0.4.6](https://shadow-test.zaikinagroup.ru/#downloads)
+is available for Windows x64, Linux x64, Intel Macs and Apple Silicon.
+Install it manually once when upgrading from 0.4.3 or 0.4.5. Older clients
+trust the previous signing key. The new launcher checks for signed updates
+automatically. The game builds available for each platform are listed below.
+
 ## Play Zero Mandate
 
-The **Test** channel in launcher 0.4.5 offers an Intel Mac build of the
-first chapter, Still Water. Install the launcher manually, select Test
-and start a campaign from the menu. All game resources are included.
+The **Test** channel in launcher 0.4.6 offers an Intel Mac build of the
+first chapter, Still Water. Select Test and start a campaign from the menu. All game resources are included.
 Use F5 to save and F9 to resume. See the [playtest guide](docs/zero-mandate/PLAYTEST.md)
 for controls, the return visit and known limits. **Prod** is empty.
 
@@ -28,7 +35,7 @@ cargo run --release --locked -p shadow-model-viewer --bin zero-mandate
 
 ## Play OpenSC Legacy
 
-1. Choose **Legacy** in launcher 0.4.5 or **Stable** in older clients.
+1. Choose **Legacy** in launcher 0.4.6 or **Stable** in older clients.
 2. Select your own game installation or a supported MDF/MDS or ISO image.
    The launcher copies the supported data into the managed library.
 3. Let the launcher install the engine, then select **Play → Training**.

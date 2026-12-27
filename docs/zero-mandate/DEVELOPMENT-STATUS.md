@@ -664,6 +664,24 @@ rights and names still block a final art release. Inspected the bakery,
 station and a rainy street in native captures. This is a source change only.
 Next, profile M01 zoom and sector rendering around the lakeside HQ.
 
+## 2026-12-27 — ZM-024 on main — Publish launcher 0.4.6
+
+[CI run 52025513180](https://github.com/STG-44/opensc/actions/runs/52025513180)
+passed for all four targets after correcting a stale Legacy spawn-error
+assertion on Linux and Windows. Verified the four artifact digests, source
+manifest and binary targets for f73ef57. Signed the v2 index off-server.
+Checked Intel Mac DMG installation, the live signature and rejection of
+the other key. A disposable profile using the new trust root and a simulated
+lower version tested delivery, GUI handoff, cached restart, settings retention
+and repair of a damaged executable. This does not upgrade a v1 client.
+
+Published ten downloads, eight self-update files and revised web pages.
+Verified all 28 published files over HTTPS, then compared public pages,
+metadata, both signed indices and three channel manifests from Intel macOS.
+Browser layout checks passed on all three pages at five viewport widths.
+The v1 index and game manifests are unchanged. Test still targets Intel
+Mac only and Prod is empty. Next, verify the M01 camera and terrain changes.
+
 ## Current next task
 
 ZM-024. Keep development on M01. Inspect remaining bank transitions and the HQ interior and approach lighting. Measure grass streaming and lake reflection costs. The opening briefing, tree damage and final sound and art passes remain open.
