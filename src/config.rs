@@ -54,6 +54,7 @@ pub struct Config {
     pub overrides_path: String,
     pub channel: UpdateChannel,
     pub language: Locale,
+    pub auto_download: bool,
     pub confirmed_releases: std::collections::BTreeMap<String, String>,
     #[serde(flatten)]
     pub extra: std::collections::BTreeMap<String, serde_json::Value>,
@@ -67,6 +68,7 @@ impl Default for Config {
             overrides_path: String::new(),
             channel: UpdateChannel::Test,
             language: Locale::Russian,
+            auto_download: true,
             confirmed_releases: Default::default(),
             extra: Default::default(),
         }

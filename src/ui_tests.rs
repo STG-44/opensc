@@ -129,6 +129,7 @@ fn app(root: &Path, source: &str) -> Launcher {
         error: None,
         progress: None,
         activity: Vec::new(),
+        desk: dashboard::Desk::default(),
         settings: false,
         child: None,
         inspected_path: None,
@@ -609,4 +610,71 @@ fn repeated_play_clicks_while_a_launch_is_pending_do_not_start_extra_checks() {
     app.request_play(&ctx);
     assert!(app.receiver.is_none() && app.launcher_receiver.is_none());
     assert_eq!(server.checks.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn manual_download_preference_survives_restart_and_checks_do_not_install() {
+    let server = Server::new();
+    let root = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut launcher = app(root.path(), &server.source);
+    assert!(launcher.config.auto_download);
+    launcher.config.auto_download = false;
+    launcher.save();
+    launcher.config = Config::load(root.path()).unwrap();
+    assert!(!launcher.config.auto_download);
+    ready_data(&mut launcher);
+    launcher.activate_primary(&ctx);
+    assert!(!launcher.pending_play);
+    settle(&mut launcher, &ctx);
+    assert!(launcher.available.is_some());
+    assert!(launcher.installed.is_none());
+    assert_eq!(server.downloads.load(Ordering::Relaxed), 0);
+    launcher.activate_primary(&ctx);
+    settle(&mut launcher, &ctx);
+    assert_eq!(server.downloads.load(Ordering::Relaxed), 1);
+    assert!(launcher.installed.is_some());
+    assert!(!launcher.pending_play && launcher.child.is_none());
+}
+
+#[test]
+fn empty_prod_and_another_platform_cannot_start_a_game() {
+    let server = Server::new();
+    let root = tempfile::tempdir().unwrap();
+    let mut launcher = app(root.path(), &server.source);
+    launcher.select_channel(UpdateChannel::Prod);
+    assert!(!launcher.primary_action().1);
+    launcher.select_channel(UpdateChannel::Test);
+    let mut other = server.release.lock().unwrap().clone();
+    other.entrypoints =
+        BTreeMap::from([("other-platform".to_string(), "bin/zero-mandate".to_string())]);
+    launcher.available = Some(Available {
+        source: server.source.parse().unwrap(),
+        release: other,
+    });
+    assert!(!launcher.primary_action().1);
+}
+
+#[test]
+fn dashboard_controls_are_localized_for_every_launcher_language() {
+    for locale in Locale::ALL {
+        for key in [
+            "Загружать обновления игры автоматически",
+            "Журнал",
+            "Об игре и выпуске",
+            "Платформы этого выпуска",
+            "НЕТ СБОРКИ",
+            "Проверить обновления",
+            "Проверить и восстановить",
+            "Пауза",
+            "Продолжить",
+            "Тихая вода",
+        ] {
+            let label = locale.translate(key);
+            assert!(!label.trim().is_empty());
+            if locale != Locale::Russian {
+                assert_ne!(label, key, "{locale:?}");
+            }
+        }
+    }
 }

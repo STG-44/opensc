@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, RichText, Stroke, Vec2};
+use eframe::egui::{self, Color32, RichText, Vec2};
 use opensc_launcher::{
     config::{Config, UpdateChannel},
     importer,
@@ -23,11 +23,14 @@ pub(crate) fn tr(text: &str) -> String {
     UI_LANGUAGE.with(|locale| locale.get().translate(text))
 }
 
-const ACCENT: Color32 = Color32::from_rgb(224, 167, 83);
-const PLAY: Color32 = Color32::from_rgb(190, 65, 31);
+#[path = "dashboard.rs"]
+mod dashboard;
+
+const ACCENT: Color32 = Color32::from_rgb(255, 189, 91);
+
 const MUTED: Color32 = Color32::from_rgb(161, 173, 163);
 const PANEL: Color32 = Color32::from_rgb(24, 31, 26);
-const BACKGROUND: Color32 = Color32::from_rgb(13, 18, 15);
+const BACKGROUND: Color32 = Color32::from_rgb(12, 18, 20);
 const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const MAX_UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(30 * 60);
 
@@ -58,6 +61,7 @@ pub struct Launcher {
     error: Option<String>,
     progress: Option<Progress>,
     activity: Vec<String>,
+    desk: dashboard::Desk,
     settings: bool,
     child: Option<Child>,
     inspected_path: Option<String>,
@@ -110,17 +114,20 @@ impl Launcher {
                         egui::TextureOptions::LINEAR,
                     )
                 });
-        let still_water = image::load_from_memory(include_bytes!("../assets/zero-mandate-m01.png"))
-            .ok()
-            .map(|shot| {
-                // Viewport inside the chapter capture, clear of both HUD panels.
-                let image = shot.crop_imm(320, 0, 960, 640).into_rgba8();
-                cc.egui_ctx.load_texture(
-                    "still-water",
-                    egui::ColorImage::from_rgba_unmultiplied([960, 640], image.as_raw()),
-                    egui::TextureOptions::LINEAR,
-                )
-            });
+        let still_water =
+            image::load_from_memory(include_bytes!("../assets/still-water-launcher.png"))
+                .ok()
+                .map(|shot| {
+                    let image = shot.into_rgba8();
+                    cc.egui_ctx.load_texture(
+                        "still-water",
+                        egui::ColorImage::from_rgba_unmultiplied(
+                            [image.width() as usize, image.height() as usize],
+                            image.as_raw(),
+                        ),
+                        egui::TextureOptions::LINEAR,
+                    )
+                });
         let loaded = Config::load(&root);
         let mut error = loaded.as_ref().err().map(|e| format!("{e:#}"));
         let mut config = loaded.unwrap_or_default();
@@ -147,6 +154,7 @@ impl Launcher {
             error,
             progress: None,
             activity: Vec::new(),
+            desk: dashboard::Desk::default(),
             settings: false,
             child: None,
             inspected_path: None,
@@ -415,6 +423,7 @@ impl Launcher {
         self.error = None;
         self.cancel.store(false, Ordering::Relaxed);
         let cancel = self.cancel.clone();
+        let paused = self.desk.reset_transfer();
         let root = self.config.channel.install_root(&self.root);
         self.status = "Загрузка и проверка файлов…".into();
         self.download_started = Some(Instant::now());
@@ -431,11 +440,12 @@ impl Launcher {
         self.receiver = Some(rx);
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let result = updater::install(&available, &root, &cancel, |progress| {
-                let _ = tx.send(Event::Progress(progress));
-                ctx.request_repaint();
-            })
-            .map_err(|e| format!("{e:#}"));
+            let result =
+                updater::install_controlled(&available, &root, &cancel, &paused, |progress| {
+                    let _ = tx.send(Event::Progress(progress));
+                    ctx.request_repaint();
+                })
+                .map_err(|e| format!("{e:#}"));
             let _ = tx.send(Event::Installed(result));
             ctx.request_repaint();
         });
@@ -448,6 +458,7 @@ impl Launcher {
         self.error = None;
         self.cancel.store(false, Ordering::Relaxed);
         let cancel = self.cancel.clone();
+        let paused = self.desk.reset_transfer();
         self.status = "Проверка установленных файлов…".into();
         let root = self.config.channel.install_root(&self.root);
         let (tx, rx) = mpsc::channel();
@@ -461,11 +472,12 @@ impl Launcher {
                     source: installed.source,
                     release: installed.release,
                 };
-                let result = updater::install(&available, &root, &cancel, |progress| {
-                    let _ = tx.send(Event::Progress(progress));
-                    ctx.request_repaint();
-                })
-                .map_err(|e| format!("{e:#}"));
+                let result =
+                    updater::install_controlled(&available, &root, &cancel, &paused, |progress| {
+                        let _ = tx.send(Event::Progress(progress));
+                        ctx.request_repaint();
+                    })
+                    .map_err(|e| format!("{e:#}"));
                 let _ = tx.send(Event::Installed(result));
             }
             ctx.request_repaint();
@@ -488,11 +500,13 @@ impl Launcher {
                 continue;
             }
             if let Event::Progress(progress) = event {
+                self.download_started.get_or_insert_with(Instant::now);
                 self.progress = Some(progress);
                 continue;
             }
             self.receiver = None;
             self.progress = None;
+            self.desk.reset_transfer();
             self.download_started = None;
             match event {
                 Event::Checked(Ok(Some(available))) => {
@@ -646,7 +660,8 @@ impl Launcher {
     }
 
     fn auto_install(&mut self, ctx: &egui::Context) {
-        if !self.busy()
+        if (self.config.auto_download || self.pending_play)
+            && !self.busy()
             && !self.engine_check_pending
             && self.launcher_receiver.is_none()
             && self.launcher_ready.is_none()
@@ -827,10 +842,10 @@ impl Launcher {
             painter.image(texture.id(), rect, uv, Color32::WHITE);
         }
         let mut fade = egui::Mesh::default();
-        fade.colored_vertex(rect.left_top(), Color32::from_black_alpha(200));
-        fade.colored_vertex(rect.right_top(), Color32::from_black_alpha(65));
-        fade.colored_vertex(rect.left_bottom(), Color32::from_black_alpha(235));
-        fade.colored_vertex(rect.right_bottom(), Color32::from_black_alpha(180));
+        fade.colored_vertex(rect.left_top(), Color32::from_black_alpha(65));
+        fade.colored_vertex(rect.right_top(), Color32::from_black_alpha(0));
+        fade.colored_vertex(rect.left_bottom(), Color32::from_black_alpha(151));
+        fade.colored_vertex(rect.right_bottom(), Color32::from_black_alpha(34));
         fade.indices.extend_from_slice(&[0, 1, 2, 1, 3, 2]);
         painter.add(egui::Shape::mesh(fade));
     }
@@ -864,177 +879,6 @@ impl Launcher {
         }
     }
 
-    fn download_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let width = ui.available_width();
-        let button_width = 220.0;
-        ui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(
-                Vec2::new(width - button_width - 24.0, 94.0),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    ui.set_width(width - button_width - 24.0);
-                    ui.horizontal(|ui| {
-                        if self.busy() {
-                            ui.spinner();
-                        }
-                        ui.label(RichText::new(tr(&self.status)).size(16.0).strong());
-                    });
-                    if let Some(progress) = &self.progress {
-                        let fraction = if progress.total > 0 {
-                            progress.downloaded as f32 / progress.total as f32
-                        } else {
-                            0.0
-                        };
-                        let speed = self
-                            .download_started
-                            .map(|at| {
-                                progress.downloaded as f64 / at.elapsed().as_secs_f64().max(0.1)
-                            })
-                            .unwrap_or(0.0);
-                        ui.add(
-                            egui::ProgressBar::new(fraction)
-                                .fill(ACCENT)
-                                .desired_height(8.0),
-                        );
-                        ui.label(
-                            RichText::new(tr(&format!(
-                                "{} / {}  ·  {}/с  ·  {:.0}%",
-                                bytes(progress.downloaded),
-                                bytes(progress.total),
-                                bytes(speed as u64),
-                                fraction * 100.0
-                            )))
-                            .small()
-                            .color(MUTED),
-                        );
-
-                        if ui
-                            .small_button(if self.importing {
-                                "Отменить импорт"
-                            } else {
-                                "Остановить загрузку"
-                            })
-                            .clicked()
-                        {
-                            self.cancel.store(true, Ordering::Relaxed);
-                            self.pending_play = false;
-                            if !self.importing {
-                                self.blocked_update = self
-                                    .available
-                                    .as_ref()
-                                    .and_then(|a| a.release.fingerprint().ok());
-                            }
-                        }
-                    } else {
-                        let version = self
-                            .installed
-                            .as_ref()
-                            .map(|i| i.release.version.as_str())
-                            .unwrap_or("не установлена");
-                        ui.label(
-                            RichText::new(tr(&format!("Версия игры: {version}")))
-                                .small()
-                                .color(MUTED),
-                        );
-                        ui.label(
-                            RichText::new(tr(&format!("Канал: {}", self.config.channel.label())))
-                                .small()
-                                .color(MUTED),
-                        );
-                    }
-                    if let Some(error) = &self.error {
-                        egui::ScrollArea::vertical()
-                            .max_height(48.0)
-                            .show(ui, |ui| {
-                                ui.colored_label(Color32::from_rgb(245, 154, 126), tr(error));
-                            });
-                    }
-                },
-            );
-            ui.vertical(|ui| {
-                let update = self
-                    .available
-                    .as_ref()
-                    .is_some_and(|a| self.needs_update(a));
-                let empty = (self.config.channel == UpdateChannel::Prod
-                    && self.available.is_none())
-                    || self
-                        .available
-                        .as_ref()
-                        .is_some_and(|a| !updater::supported(a));
-                let text = if empty {
-                    if self.config.language == Locale::Russian {
-                        "НЕТ СБОРКИ"
-                    } else {
-                        "UNAVAILABLE"
-                    }
-                } else if self.child.is_some() {
-                    "ИГРА ЗАПУЩЕНА"
-                } else if self.busy() || self.pending_play || self.engine_check_pending {
-                    if self.importing {
-                        "ИМПОРТ…"
-                    } else if self.progress.is_some() {
-                        "ЗАГРУЗКА…"
-                    } else {
-                        "ПРОВЕРКА…"
-                    }
-                } else if update {
-                    if self.blocked_update.is_some() {
-                        if self.error.is_some() {
-                            "ПОВТОРИТЬ"
-                        } else {
-                            "ЗАГРУЗИТЬ"
-                        }
-                    } else {
-                        "ОБНОВИТЬ"
-                    }
-                } else if self.installed.is_none() {
-                    "СКАЧАТЬ ИГРУ"
-                } else if !self.data_ready() {
-                    "ВЫБРАТЬ ФАЙЛЫ"
-                } else {
-                    "ИГРАТЬ"
-                };
-                let can_click = !empty
-                    && !self.busy()
-                    && !self.engine_check_pending
-                    && (self.launcher_receiver.is_none() || self.launcher_check_quiet)
-                    && !self.pending_play
-                    && self.child.is_none()
-                    && self.launcher_handoff.is_none();
-                if ui
-                    .add_enabled(
-                        can_click,
-                        egui::Button::new(
-                            RichText::new(tr(text))
-                                .size(21.0)
-                                .strong()
-                                .color(Color32::WHITE),
-                        )
-                        .fill(PLAY)
-                        .corner_radius(2)
-                        .min_size(Vec2::new(button_width, 62.0)),
-                    )
-                    .clicked()
-                {
-                    self.request_play(ctx);
-                }
-                ui.label(
-                    RichText::new(tr("Проверка каждые 5 минут и перед игрой"))
-                        .size(10.0)
-                        .color(MUTED),
-                );
-            });
-        });
-        ui.label(
-            RichText::new(tr(&self.launcher_status))
-                .size(10.0)
-                .color(MUTED),
-        );
-    }
-}
-
-impl Launcher {
     fn bundled_data(&self) -> Option<PathBuf> {
         let installed = self.installed.as_ref()?;
         let data = installed.release.data_directory.as_ref()?;
@@ -1057,102 +901,7 @@ impl eframe::App for Launcher {
         self.tick(ctx);
         self.poll_launcher(ctx);
         ctx.request_repaint_after(Duration::from_millis(if self.busy() { 100 } else { 500 }));
-        egui::TopBottomPanel::top("header")
-            .frame(
-                egui::Frame::new()
-                    .fill(BACKGROUND)
-                    .inner_margin(egui::Margin::symmetric(28, 15)),
-            )
-            .show(ctx, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("ZAIKIN").size(24.0).strong());
-                    ui.label(
-                        RichText::new("INTERACTIVE")
-                            .monospace()
-                            .size(11.0)
-                            .color(ACCENT),
-                    );
-                    ui.add_space(10.0);
-                    self.channels(ui);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(tr("НАСТРОЙКИ")).clicked() {
-                            self.settings = !self.settings;
-                        }
-                        if ui.button(tr("СООБЩИТЬ ОБ ОШИБКЕ")).clicked() {
-                            self.reports.open = true;
-                        }
-                    });
-                });
-            });
-        egui::TopBottomPanel::bottom("download")
-            .min_height(132.)
-            .frame(
-                egui::Frame::new()
-                    .fill(PANEL)
-                    .inner_margin(egui::Margin::symmetric(28, 18)),
-            )
-            .show(ctx, |ui| {
-                self.download_panel(ui, ctx);
-            });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(BACKGROUND)).show(ctx, |ui| {
-            self.background(ui);
-            let rect = ui.max_rect().shrink2(Vec2::new(32.0, 26.0));
-            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                let side = if rect.width() > 1050.0 { 310.0 } else { 265.0 };
-                let left = rect.width() - side - 40.0;
-                ui.horizontal_top(|ui| {
-                    ui.allocate_ui_with_layout(Vec2::new(left, rect.height()), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        ui.set_width(left);
-                        ui.add_space((rect.height() * 0.15).clamp(20.0, 80.0));
-                        if self.config.channel != UpdateChannel::Legacy {
-                            let ru = self.config.language == Locale::Russian;
-                            eyebrow(ui, if ru { "ГЛАВА 01    /    ВАЛЬДБРЮК" } else { "CHAPTER 01    /    WALDBRÜCK" });
-                            ui.add_space(10.);
-                            ui.label(RichText::new("ZERO\nMANDATE").size(if left>480. {62.}else{46.}).strong().color(Color32::from_rgb(244,239,223)));
-                            ui.add_space(12.);
-                            ui.label(RichText::new(if ru {"Тихая вода"}else{"Still Water"}).size(23.).color(ACCENT));
-                            ui.add_space(6.);
-                            ui.label(if self.config.channel==UpdateChannel::Prod {
-                                tr("В выбранном канале пока нет сборки")
-                            } else if ru { "Новая кампания и сохранения доступны в меню игры.".into() } else { "Start or continue a campaign from the game menu.".into() });
-                            return;
-                        }
-                        eyebrow(ui, "OPENSC    /    LEGACY");
-                        ui.add_space(12.0);
-                        ui.label(RichText::new(tr("ВЕРНУТЬСЯ\nВ СТРОЙ.")).size(if left > 550.0 { 64.0 } else { 50.0 }).strong().color(Color32::from_rgb(244, 239, 223)));
-                        ui.add_space(14.0);
-                        ui.label(RichText::new(tr("Новый движок. Знакомые операции.")).size(21.0).color(ACCENT));
-                        ui.add_space(8.0);
-                        ui.label(RichText::new(tr("Меню, видео и обучение на ресурсах вашей копии Shadow Company: Left for Dead.")).size(15.0).color(Color32::from_rgb(203, 207, 194)));
-                        ui.add_space(18.0);
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new("WINDOWS · LINUX · macOS").monospace().size(10.0).color(MUTED));
-                        });
-                    });
-                    ui.allocate_ui_with_layout(Vec2::new(side, rect.height()), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        ui.set_width(side);
-                        if self.config.channel != UpdateChannel::Legacy {
-                            let ru = self.config.language == Locale::Russian;
-                            if self.config.channel == UpdateChannel::Prod {
-                                news_card(ui,"PROD", if ru {"Канал пуст"}else{"No release yet"},if ru {"Для игры выберите Test или Legacy."}else{"Select Test or Legacy to play."});
-                            } else {
-                                news_card(ui,"TEST   /   0.1",if ru {"Первая глава"}else{"First chapter"},if ru {"Примите штаб на берегу водохранилища и выясните, что произошло с архивом."}else{"Take over the lakeside headquarters and find out what happened to the archive."});
-                                ui.add_space(10.);
-                                news_card(ui,if ru {"УСТАНОВКА"}else{"INSTALLATION"},"Zero Mandate",if ru {"Все ресурсы входят в игру. Для OpenSC выберите Legacy."}else{"All game assets are included. Choose Legacy to play OpenSC."});
-                            }
-                            return;
-                        }
-                        egui::ScrollArea::vertical().id_salt("news").show(ui, |ui| {
-                            eyebrow(ui, "ОБНОВЛЕНИЯ ПРОЕКТА");
-                            ui.add_space(8.0);
-                            news_card(ui, "В ЭТОМ ВЫПУСКЕ", "Возвращение на учебную карту", "Доступны меню, видео и обучение. Полная кампания, сохранения и сетевая игра ещё разрабатываются.");
-                            ui.add_space(10.0);
-                            news_card(ui, "НАЧАЛО ИГРЫ", "Ваша копия Shadow Company", "Выберите папку игры или образ MDF/MDS в настройках. Лаунчер сам скопирует игровые данные и будет обновлять движок.");
-                        });
-                    });
-                });
-            });
-        });
+        self.dashboard(ctx);
         self.reports
             .show(ctx, &self.root, &self.config, self.installed.as_ref());
         if self.settings {
@@ -1178,6 +927,10 @@ impl eframe::App for Launcher {
                     ui.separator();
                     ui.heading(tr("Канал обновлений"));
                     self.channels(ui);
+                    let automatic = tr("Загружать обновления игры автоматически");
+                    if ui.checkbox(&mut self.config.auto_download, automatic).changed() {
+                        self.save();
+                    }
                     ui.label(RichText::new(tr("Выбор сохраняется автоматически. Обновления проверяются при открытии, каждые 5 минут и перед игрой. Фоновая проверка проходит незаметно.")).small().color(MUTED));
                     ui.separator();
                     if self.config.channel==UpdateChannel::Legacy {self.resource_card(ui, ctx);}
@@ -1199,10 +952,6 @@ impl eframe::App for Launcher {
     }
 }
 
-fn eyebrow(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(tr(text)).size(11.0).strong().color(ACCENT));
-}
-
 fn bytes(value: u64) -> String {
     if value >= 1024 * 1024 * 1024 {
         format!("{:.2} ГБ", value as f64 / (1024.0 * 1024.0 * 1024.0))
@@ -1211,23 +960,6 @@ fn bytes(value: u64) -> String {
     } else {
         format!("{:.1} КБ", value as f64 / 1024.0)
     }
-}
-
-fn news_card(ui: &mut egui::Ui, tag: &str, title: &str, body: &str) {
-    egui::Frame::new()
-        .fill(Color32::from_black_alpha(185))
-        .stroke(Stroke::new(1.0_f32, Color32::from_white_alpha(40)))
-        .inner_margin(16)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            eyebrow(ui, &tr(tag));
-            ui.label(RichText::new(tr(title)).size(18.0).strong());
-            ui.label(
-                RichText::new(tr(body))
-                    .size(13.0)
-                    .color(Color32::from_rgb(190, 198, 185)),
-            );
-        });
 }
 
 fn install_fonts(ctx: &egui::Context, language: Locale) {
@@ -1254,6 +986,17 @@ fn install_fonts(ctx: &egui::Context, language: Locale) {
             }
         }
     }
+    fonts.font_data.insert(
+        "russo".into(),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../engine/crates/shadow-viewer/assets/fonts/RussoOne-Regular.ttf"
+        ))),
+    );
+    let mut display = fonts.families[&egui::FontFamily::Proportional].clone();
+    display.insert(0, "russo".into());
+    fonts
+        .families
+        .insert(egui::FontFamily::Name("display".into()), display);
     ctx.set_fonts(fonts);
 }
 

@@ -702,3 +702,42 @@ fn the_saved_launcher_language_is_passed_to_every_game_launch() {
         assert_eq!(arguments[1], data.canonicalize().unwrap().to_str().unwrap());
     }
 }
+
+#[test]
+fn pause_stops_download_before_network_and_cancel_works_while_paused() {
+    for abort in [false, true] {
+        let server = Server::new(b"good".to_vec(), 200);
+        let available = Available {
+            source: server.url.clone(),
+            release: release(b"good"),
+        };
+        let root = tempfile::tempdir().unwrap();
+        let pause = AtomicBool::new(true);
+        let cancel = AtomicBool::new(false);
+        thread::scope(|scope| {
+            let install = scope.spawn(|| {
+                updater::install_controlled(&available, root.path(), &cancel, &pause, |_| {})
+            });
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while !root.path().join("update.lock").exists() && std::time::Instant::now() < deadline
+            {
+                thread::sleep(Duration::from_millis(10));
+            }
+            let active = root.path().join("active.json");
+            let untouched = server.requests.load(Ordering::Relaxed) == 0 && !active.exists();
+            if abort {
+                cancel.store(true, Ordering::Relaxed)
+            } else {
+                pause.store(false, Ordering::Relaxed)
+            }
+            let result = install.join().unwrap();
+            assert!(untouched);
+            assert_eq!(result.is_err(), abort);
+            assert_eq!(active.exists(), !abort);
+            assert_eq!(server.requests.load(Ordering::Relaxed), usize::from(!abort));
+            if let Ok(installed) = result {
+                installed.verify(root.path()).unwrap();
+            }
+        });
+    }
+}

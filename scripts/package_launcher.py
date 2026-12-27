@@ -207,19 +207,22 @@ optdepend = xdg-desktop-portal: native folder picker
 
 def source_hashes():
     paths = [PROJECT / name for name in ['Cargo.toml', 'Cargo.lock', 'build.rs', 'src/launcher-update-key.bin',
-             'crates/report-protocol/Cargo.toml', 'assets/opensc.png', 'assets/opensc.ico', 'assets/opensc-1024.png', 'deploy/site/assets/operation-map.jpg', 'assets/zero-mandate-m01.png']]
+             'crates/report-protocol/Cargo.toml', 'assets/opensc.png', 'assets/opensc.ico', 'assets/opensc-1024.png', 'deploy/site/assets/operation-map.jpg', 'assets/still-water-launcher.png']]
     paths += list((PROJECT / 'src').rglob('*.rs'))
     paths += list((PROJECT / 'crates/report-protocol/src').rglob('*.rs'))
     paths += [PROJECT/'engine/Cargo.toml',PROJECT/'engine/crates/shadow-formats/Cargo.toml',PROJECT/'third-party/unshield-LICENSE.txt']
     paths += list((PROJECT/'engine/crates/shadow-formats/src').rglob('*.rs'))
     paths += [p for p in (PROJECT/'engine/crates/opensc-localization').rglob('*') if p.is_file() and p.suffix in ('.rs','.json','.ttf','.toml','.gz')]
     paths += [PROJECT/'engine/crates/shadow-viewer/assets/fonts/DejaVuSans.ttf']
+    paths += [PROJECT/'engine/crates/shadow-viewer/assets/fonts'/filename
+              for filename in ('RussoOne-Regular.ttf', 'LICENSE-RussoOne.txt')]
     return {p.relative_to(PROJECT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(paths)}
 
 
 def notices(metadata, destination):
     text = ['ZAIKIN Interactive: project and third-party notices\n', '\nOpenSC project source — MIT License\n', (PROJECT/'LICENSE').read_text(encoding='utf-8'), '\nInstallShield format reference: twogood/unshield\n', (PROJECT/'third-party/unshield-LICENSE.txt').read_text(encoding='utf-8')]
     text += ['\nBundled modified Noto Sans regional UI fonts — SIL Open Font License 1.1\n', (PROJECT/'engine/crates/opensc-localization/assets/fonts/OFL.txt').read_text(encoding='utf-8')]
+    text += ['\nRusso One font\n', (PROJECT/'engine/crates/shadow-viewer/assets/fonts/LICENSE-RussoOne.txt').read_text(encoding='utf-8')]
     text += ['\nDejaVu Sans font\n', (PROJECT/'engine/crates/shadow-viewer/assets/fonts/LICENSE-DejaVu.txt').read_text(encoding='utf-8')]
     for package in sorted(metadata['packages'], key=lambda p: (p['name'], p['version'])):
         if package['source'] is None:

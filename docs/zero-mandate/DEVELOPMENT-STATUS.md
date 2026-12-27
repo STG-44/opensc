@@ -734,6 +734,26 @@ Added a manual four-target Zero Mandate workflow. It packages the dedicated
 campaign executable and checks CH01 on each runner. Artifacts remain
 separate from the Legacy workflow. No server promotion occurs.
 
+## 2026-12-28 — ZM-024 on main — Refresh launcher 0.4.6
+
+Separated Test, Legacy and Prod in the native dashboard with independent
+art, a context-sensitive primary action, release notes, actual platforms and
+download sizes from the manifest, activity history and file repair. Retained
+the signed self-update path and quiet five-minute checks. Added a persistent
+automatic download preference, transfer ETA and pause, resume and cancel
+controls. A pause holds the active stream and is subject to network timeouts.
+It does not survive process exit. Selecting a channel or manually downloading
+a game does not queue a launch. Localized the new actions in all 15 locales.
+
+On Intel macOS, formatting, strict Clippy, 63 launcher tests and three shared
+localization tests passed. Inspected the native Test, Legacy and empty Prod
+screens, including manual and automatic transfers. The local release passed
+the installer, signature, DMG and ZIP checks. A clean isolated profile
+installed the standalone game from a loopback feed and verified all files.
+No public binaries changed. Existing 0.4.6 clients require a higher version
+for automatic launcher replacement. Check native packages on all four
+platforms before distribution.
+
 ## Current next task
 
 ZM-024. Reduce long frame times during fast camera movement, comparing

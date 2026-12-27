@@ -285,6 +285,28 @@ pub fn install(
     available: &Available,
     root: &Path,
     cancel: &AtomicBool,
+    progress: impl FnMut(Progress),
+) -> Result<Installed> {
+    install_controlled(available, root, cancel, &AtomicBool::new(false), progress)
+}
+
+fn wait_for_transfer(cancel: &AtomicBool, paused: &AtomicBool) -> Result<()> {
+    loop {
+        ensure!(!cancel.load(Ordering::Relaxed), "Установка отменена");
+        if !paused.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(60));
+    }
+}
+
+// A pause keeps this installation's staging directory, stream, digest and
+// write position. It never commits a partial release or changes the active one.
+pub fn install_controlled(
+    available: &Available,
+    root: &Path,
+    cancel: &AtomicBool,
+    paused: &AtomicBool,
     mut progress: impl FnMut(Progress),
 ) -> Result<Installed> {
     available.release.validate(&available.source)?;
@@ -302,7 +324,7 @@ pub fn install(
         .open(root.join("update.lock"))?;
     lock.try_lock()
         .context("Другая копия лаунчера уже устанавливает обновление")?;
-    ensure!(!cancel.load(Ordering::Relaxed), "Установка отменена");
+    wait_for_transfer(cancel, paused)?;
     let installed = Installed {
         schema_version: 1,
         platform: platform.clone(),
@@ -330,7 +352,7 @@ pub fn install(
         })?;
     let mut downloaded = 0u64;
     for file in available.release.files_for(&platform) {
-        ensure!(!cancel.load(Ordering::Relaxed), "Установка отменена");
+        wait_for_transfer(cancel, paused)?;
         let path = staging.path().join(&file.path);
         fs::create_dir_all(path.parent().context("Путь без родительской папки")?)?;
         let reused = std::iter::once(destination.join(&file.path))
@@ -360,7 +382,7 @@ pub fn install(
         let mut buffer = [0; 128 * 1024];
         let mut last_progress = std::time::Instant::now();
         loop {
-            ensure!(!cancel.load(Ordering::Relaxed), "Установка отменена");
+            wait_for_transfer(cancel, paused)?;
             let count = response.read(&mut buffer)?;
             if count == 0 {
                 break;
@@ -401,7 +423,7 @@ pub fn install(
             total,
         });
     }
-    ensure!(!cancel.load(Ordering::Relaxed), "Установка отменена");
+    wait_for_transfer(cancel, paused)?;
     if destination.exists() {
         // Only a completely verified staging directory can replace a damaged one.
         let backups = root.join("repair-backups");
