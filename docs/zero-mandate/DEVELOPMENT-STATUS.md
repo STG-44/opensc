@@ -772,6 +772,23 @@ update and checksum files stayed unchanged. No game or launcher binary was
 published. Check the native workflows for the standalone game and launcher
 before staging any release.
 
+## 2026-12-28 — ZM-024 on main — Verify a complete Test candidate
+
+[Zero Mandate build 52173567996](https://github.com/STG-44/opensc/actions/runs/52173567996)
+passed on Windows x64, Linux x64, Intel macOS and Apple Silicon. All four
+jobs exercised CH01. Checked GitHub artifact digests and the engine source
+inventory against the local b7e2ebe build. The optional `--all-zero-mandate`
+guard on the staging tool checks all four architectures and matching build
+provenance while preserving single-platform development workflows.
+
+A clean Intel Mac launcher profile installed the 20-file candidate from a
+loopback server. SHA-256 verification and a new-campaign CH01 check passed.
+The guarded staging command reproduced the same manifest byte for byte.
+Publication tests passed on Intel macOS (22 passed, two Linux-only skips).
+No production or test pointer was changed. A separate owner instruction is
+needed for game distribution. The ARM launcher job is independent of the
+four native game jobs.
+
 ## Current next task
 
 ZM-024. Reduce long frame times during fast camera movement, comparing

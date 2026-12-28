@@ -186,5 +186,75 @@ class EnginePublication(unittest.TestCase):
         self.assertFalse(self.args.output.exists())
 
 
+class AllCampaignPlatforms(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.packages = []
+        self.args = argparse.Namespace(version="0.1.0-zm-test", package=[], engine=None,
+                                       resources=None, output=root / "updates",
+                                       notes="test", all_zero_mandate=True)
+        for platform in sorted(publish.LAUNCHER_TARGETS):
+            target = publish.TARGETS[platform]
+            entry = "bin/" + target + "/zero-mandate" + (".exe" if platform.startswith("windows") else "")
+            path = root / platform
+            (path / entry).parent.mkdir(parents=True)
+            header = bytearray(64)
+            if platform.startswith("windows"):
+                header[:2] = b"MZ"
+                header[60:64] = (64).to_bytes(4, "little")
+                header.extend(b"PE\0\0\x64\x86")
+            elif platform.startswith("macos"):
+                cpu = 0x0100000C if platform.endswith("aarch64") else 0x01000007
+                header[:8] = b"\xcf\xfa\xed\xfe" + cpu.to_bytes(4, "little")
+            else:
+                header[:6] = b"\x7fELF\x02\x01"
+                header[18:20] = (62).to_bytes(2, "little")
+            (path / entry).write_bytes(header)
+            for name in ("README.txt", "THIRD-PARTY-NOTICES.txt"):
+                (path / name).write_bytes(b"fixture")
+            self.metadata(path, target, entry)
+            self.packages.append(path)
+            self.args.package.append(f"{platform}={path}")
+
+    def metadata(self, path, target, entry, revision="a", build="run1"):
+        files = {"Cargo.toml": revision * 64}
+        info = dict(project="zero-mandate", profile="release", build_id=build,
+                    target=target, entrypoint=entry, original_data_included=False,
+                    requires_original_data=False, source_files=files,
+                    source_sha256=hashlib.sha256(json.dumps(files).encode()).hexdigest())
+        (path / "build-info.json").write_text(json.dumps(info))
+        inventory = [dict(path=f.relative_to(path).as_posix(), size=f.stat().st_size,
+                          sha256=hashlib.sha256(f.read_bytes()).hexdigest())
+                     for f in path.rglob("*") if f.is_file() and f.name != "package-files.json"]
+        (path / "package-files.json").write_text(json.dumps(inventory))
+
+    def test_complete_campaign_set(self):
+        publish.build(self.args)
+        release = json.loads((self.args.output / "manifest-v1.json").read_bytes())["release"]
+        self.assertEqual(set(release["entrypoints"]), publish.LAUNCHER_TARGETS)
+        self.assertEqual(len(release["files"]), 20)
+
+    def test_missing_platform_is_rejected_before_writing(self):
+        self.args.package.pop()
+        with self.assertRaisesRegex(ValueError, "Missing: windows-x86_64"):
+            publish.build(self.args)
+        self.assertFalse(self.args.output.exists())
+
+    def test_mixed_revisions_and_wrong_native_architecture_are_rejected(self):
+        path = self.packages[0]
+        info = json.loads((path / "build-info.json").read_bytes())
+        for override in [dict(revision="b"), dict(build="run2")]:
+            self.metadata(path, info["target"], info["entrypoint"], **override)
+            with self.assertRaisesRegex(ValueError, "source revision"):
+                publish.build(self.args)
+        (path / info["entrypoint"]).write_bytes(b"wrong binary")
+        self.metadata(path, info["target"], info["entrypoint"])
+        with self.assertRaisesRegex(ValueError, "binary does not match"):
+            publish.build(self.args)
+        self.assertFalse(self.args.output.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

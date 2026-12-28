@@ -22,6 +22,37 @@ TARGETS = {
 }
 
 
+LAUNCHER_TARGETS = frozenset({"windows-x86_64", "linux-x86_64", "macos-x86_64", "macos-aarch64"})
+
+
+def check_campaign_set(packages):
+    """Check all native payloads before creating a multi-platform candidate."""
+    platforms = {platform for platform, *_ in packages}
+    if platforms != LAUNCHER_TARGETS or len(packages) != len(LAUNCHER_TARGETS):
+        raise ValueError("Expected one Zero Mandate build per launcher platform. Missing: "
+                         + ", ".join(sorted(LAUNCHER_TARGETS - platforms)))
+    spec = importlib.util.spec_from_file_location(
+        "game_package", Path(__file__).parents[1] / "engine/scripts/package-game.py")
+    game = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(game)
+    revisions = set()
+    for platform, root, entry, _ in packages:
+        info = json.loads((root / "build-info.json").read_text(encoding="utf-8"))
+        files = info.get("source_files")
+        build_id = info.get("build_id")
+        if (info["project"] != "zero-mandate" or info.get("profile") != "release"
+                or not isinstance(files, dict) or not files or not isinstance(build_id, str)
+                or not build_id):
+            raise ValueError("Expected a Zero Mandate release with build provenance")
+        digest = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+        if info.get("source_sha256") != digest:
+            raise ValueError("Source inventory mismatch for " + platform)
+        game.validate_binary(root / entry, TARGETS[platform])
+        revisions.add((build_id, digest))
+    if len(revisions) != 1:
+        raise ValueError("Zero Mandate packages must share one build ID and source revision")
+
+
 def read_package(spec):
     platform, separator, directory = spec.partition("=")
     if not separator or platform not in TARGETS:
@@ -76,6 +107,8 @@ def build(args):
         raise ValueError("Output directory must not exist; use a new staging directory")
     platforms = {}
     packages = [read_package(spec) for spec in (args.package or [])]
+    if getattr(args, "all_zero_mandate", False):
+        check_campaign_set(packages)
     standalone = [Path(pkg[2]).stem == "zero-mandate" for pkg in packages]
     if any(standalone) and (args.engine or not all(standalone)):
         raise ValueError("Cannot mix OpenSC and Zero Mandate in one release")
@@ -146,6 +179,8 @@ if __name__ == "__main__":
     parser.add_argument("--version", required=True)
     parser.add_argument("--engine", action="append", help="Legacy single-file engine: PLATFORM=/path/to/engine")
     parser.add_argument("--package", action="append", help="PLATFORM=/path/to/staged/engine; repeat for several platforms")
+    parser.add_argument("--all-zero-mandate", action="store_true",
+                        help="Require matching native Zero Mandate release packages for all four launcher platforms")
     parser.add_argument("--resources", type=Path, help="Legacy data package; do not publish original game assets")
     parser.add_argument("--notes", default="Тестовая сборка")
     parser.add_argument("--output", type=Path, required=True)

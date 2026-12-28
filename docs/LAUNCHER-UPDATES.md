@@ -21,6 +21,25 @@ Check the unsigned package metadata, source hashes and binary targets,
 then verify the signed index with the packaged launcher. Publish and check
 all payloads before activating the new index.
 
+## Dashboard source revision at 0.4.6
+
+The redesigned dashboard retains 0.4.6 during testing. The updater compares
+versions strictly. Existing installations will not fetch another 0.4.6
+binary. Keep the published installer, checksums and signed index together
+until a separately authorized release replaces them.
+
+The dashboard lists the platforms and total files per platform advertised
+by the selected game release. Scan and repair uses the installed release.
+Automatic game downloads default to enabled and can be disabled in settings.
+With automatic downloads off, a background check can offer a new build
+without fetching it. A download button installs the selected release without
+launching it. Play still checks for required updates.
+
+During a game download, Pause holds the open stream, staging data and digest
+in memory or on disk until Resume or Cancel. Transfer speed excludes paused
+time. Network and client timeouts still apply. After quitting, an incomplete
+transfer must be restarted. The previous verified version remains active.
+
 ## Startup and Play
 
 1. Before loading preferences or creating a window, check the locally cached
