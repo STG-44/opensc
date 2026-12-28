@@ -789,6 +789,21 @@ No production or test pointer was changed. A separate owner instruction is
 needed for game distribution. The ARM launcher job is independent of the
 four native game jobs.
 
+## 2026-12-28 — ZM-024 on main — Validate dashboard packages and paused transfers
+
+Verified the Windows x64, Linux x64 and Intel Mac artifacts from
+[launcher build 52174760154](https://github.com/STG-44/opensc/actions/runs/52174760154).
+GitHub reported an ARM runner capacity issue. Cross-compiled the ARM64
+launcher on Intel macOS. All four packages share the same launcher source
+inventory and version. The local preview contains ten installer and archive
+files with SHA-256 checksums. Checked both Mac disk images, signatures and
+ZIPs. The Intel installer passed the native launch check. ARM64 has static
+validation only and needs a native run before distribution.
+
+Added a regression test for pausing between game files while a previous
+verified installation remains active. On Intel macOS all 64 launcher tests,
+formatting and strict Clippy passed. No public 0.4.6 artifact was replaced.
+
 ## Current next task
 
 ZM-024. Reduce long frame times during fast camera movement, comparing

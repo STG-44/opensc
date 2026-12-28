@@ -741,3 +741,52 @@ fn pause_stops_download_before_network_and_cancel_works_while_paused() {
         });
     }
 }
+
+#[test]
+fn a_paused_game_update_keeps_the_verified_version_until_all_files_arrive() {
+    let root = tempfile::tempdir().unwrap();
+    let first = Server::new(b"original".to_vec(), 200);
+    let old = Available {
+        source: first.url.clone(),
+        release: release(b"original"),
+    };
+    let cancel = AtomicBool::new(false);
+    let previous = updater::install(&old, root.path(), &cancel, |_| {}).unwrap();
+    let active = root.path().join("active.json");
+    let pointer = fs::read(&active).unwrap();
+    let next = Server::new(b"replacement".to_vec(), 200);
+    let mut update = Available {
+        source: next.url.clone(),
+        release: release_with_shared_asset(b"replacement"),
+    };
+    update.release.version = "0.2.0-test".into();
+    let paused = AtomicBool::new(false);
+    let (tx, rx) = std::sync::mpsc::channel();
+    thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            let mut first_file = true;
+            updater::install_controlled(&update, root.path(), &cancel, &paused, |progress| {
+                if first_file && progress.downloaded == b"replacement".len() as u64 {
+                    first_file = false;
+                    paused.store(true, Ordering::Release);
+                    tx.send(()).unwrap();
+                }
+            })
+        });
+        let reached = rx.recv_timeout(Duration::from_secs(5)).is_ok();
+        // Release the worker before any assertions so a failed check cannot
+        // leave the scoped thread waiting for a resume signal.
+        if !reached {
+            cancel.store(true, Ordering::Release);
+        }
+        let held = next.requests.load(Ordering::Relaxed) == 1
+            && fs::read(&active).ok().as_ref() == Some(&pointer)
+            && previous.verify(root.path()).is_ok();
+        paused.store(false, Ordering::Release);
+        let result = worker.join().unwrap();
+        assert!(reached && held);
+        result.unwrap().verify(root.path()).unwrap();
+    });
+    assert_ne!(fs::read(active).unwrap(), pointer);
+    assert_eq!(next.requests.load(Ordering::Relaxed), 2);
+}
