@@ -767,6 +767,7 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
                     interaction::roadside,
                     tactics::briefing,
                     landscape::woodland::detail.after(CameraUpdate),
+                    display::shadow_quality.after(crate::environment::WeatherPlayback),
                     landscape::window_lights.after(crate::environment::WeatherPlayback),
                 )
                     .after(squad::tick),

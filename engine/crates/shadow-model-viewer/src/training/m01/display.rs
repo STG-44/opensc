@@ -1,7 +1,9 @@
 //! Keep HUD text and hit testing in window coordinates on high-DPI screens.
 //! The world renders once at logical size and a single sprite presents it.
 use super::*;
+use crate::vehicle::weather::MissionSun;
 use bevy::camera::{RenderTarget, ShadowLodOrigin, visibility::RenderLayers};
+use bevy::light::{CascadeShadowConfig, ShadowFilteringMethod};
 
 const OUTPUT_LAYER: usize = 10;
 
@@ -100,6 +102,30 @@ fn resize(
     p.size = size;
 }
 
+// Keep the same sun and 100 m shadow reach at every setting. The Low
+// profile renders the scene into one cascade and uses hardware filtering.
+// Use the resolved weather profile, including changes during a mission.
+pub(super) fn shadow_quality(
+    mut commands: Commands,
+    weather: Res<crate::environment::Weather>,
+    camera: Single<(Entity, Option<&ShadowFilteringMethod>), With<MapCamera>>,
+    mut cascades: Single<&mut CascadeShadowConfig, With<MissionSun>>,
+) {
+    let low = weather.quality == crate::environment::Quality::Low;
+    let (count, filter) = if low {
+        (1, ShadowFilteringMethod::Hardware2x2)
+    } else {
+        (2, ShadowFilteringMethod::Gaussian)
+    };
+    if cascades.bounds.len() != count {
+        **cascades = sun_cascades(count);
+    }
+    let (entity, current) = *camera;
+    if current.copied().unwrap_or_default() != filter {
+        commands.entity(entity).insert(filter);
+    }
+}
+
 pub(super) fn install(app: &mut App) {
     app.add_systems(PostStartup, setup).add_systems(
         Update,
@@ -111,6 +137,50 @@ pub(super) fn install(app: &mut App) {
 mod tests {
     use super::*;
     use crate::environment::Quality;
+    #[test]
+    fn low_keeps_sun_reach_and_restores_both_cascades_on_quality_change() {
+        use crate::environment::{Options, Weather};
+        let mut app = App::new();
+        let sky = Daylight {
+            rotation: Quat::IDENTITY,
+            color: Color::WHITE,
+            source: serde_json::json!({}),
+            tables: None,
+        };
+        app.insert_resource(Weather::new(&sky, &Options::default(), None))
+            .add_systems(Update, shadow_quality);
+        let camera = app.world_mut().spawn(MapCamera).id();
+        let sun = app.world_mut().spawn((MissionSun, sun_cascades(2))).id();
+        let other = app.world_mut().spawn(sun_cascades(2)).id();
+        for quality in [
+            Quality::Medium,
+            Quality::Low,
+            Quality::High,
+            Quality::Low,
+            Quality::Medium,
+        ] {
+            app.world_mut().resource_mut::<Weather>().quality = quality;
+            app.update();
+            let world = app.world();
+            let actual = world.get::<CascadeShadowConfig>(sun).unwrap();
+            let filter = world
+                .get::<ShadowFilteringMethod>(camera)
+                .copied()
+                .unwrap_or_default();
+            if quality == Quality::Low {
+                assert_eq!(actual.bounds, [100.]);
+                assert_eq!(filter, ShadowFilteringMethod::Hardware2x2);
+            } else {
+                assert_eq!(actual.bounds, [20., 100.]);
+                assert_eq!(filter, ShadowFilteringMethod::Gaussian);
+            }
+            assert_eq!(
+                world.get::<CascadeShadowConfig>(other).unwrap().bounds,
+                [20., 100.]
+            );
+        }
+    }
+
     #[test]
     fn retina_resize_keeps_one_camera_for_the_world_and_one_native_hud() {
         let mut app = App::new();

@@ -804,11 +804,33 @@ Added a regression test for pausing between game files while a previous
 verified installation remains active. On Intel macOS all 64 launcher tests,
 formatting and strict Clippy passed. No public 0.4.6 artifact was replaced.
 
+## 2026-12-28 — ZM-024 on main — Tune Low sun shadows for Still Water
+
+Measured the moving camera route on Intel macOS offscreen at 1280×720,
+clear weather and 13:00. Auto controls ran at 23.91 and 23.95 FPS. Local
+diagnostic builds suppressed one feature at a time. Removing grass yielded
+25.32 FPS, removing the planar reflection 24.03 FPS and removing sun shadows
+29.60 FPS. These switches are absent from the game.
+
+Still Water now uses a single 100 m sun shadow cascade and hardware 2×2
+filtering on Low. Close shadow edges look sharper. Medium and High retain
+Gaussian filtering and both cascades. Auto follows the resolved profile.
+Legacy lighting is unchanged. On the same route Low improved from 33.44
+to 35.93 and 35.80 FPS across two runs. The 95th percentile frame time
+fell from 37.45 ms to 34.55 and 34.75 ms. Auto still showed long frames
+at 23.91 FPS and 89.33 ms at the 95th percentile.
+
+Checked HQ captures before and after the change and launched CH01 from
+the local Intel preview. All 938 engine tests, formatting and strict
+workspace Clippy passed, including a test for restoring both cascades
+and filtering after quality changes. The four-platform Test candidate
+from b7e2ebe predates this change. Public packages remain unchanged.
+
 ## Current next task
 
-ZM-024. Reduce long frame times during fast camera movement, comparing
-grass streaming, reflection and daylight shadow costs separately. Check bank transitions,
-indoor lighting and pointer accuracy at different display scales. The opening
+ZM-024. Profile remaining frame spikes during fast pans on Auto and
+check shadow stability on other GPUs. Check bank transitions, indoor
+lighting and pointer accuracy at different display scales. The opening
 briefing, tree damage and final sound and art passes remain open.
 
 ## Checks and blockers at the original design handoff

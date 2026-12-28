@@ -264,8 +264,12 @@ zero-mandate --campaign new --language en --window 1280x720 --weather clear --ti
 | Village | `2139,5,-2214,0.8,0.43,47` | Leaf gaps, shadows, trunk position, distant treeline and roof pitch |
 
 Change the output name for each capture. Try rain at 18:00 and snow at
-10:00 with `--weather-quality low`. That switch controls the weather
-effects. A general graphics quality selector remains pending.
+10:00 with `--weather-quality low`. On M01 this setting also selects
+a single 100 m sun shadow cascade with hardware filtering. Compare close
+shadows at the HQ entrance with Medium or High, which restore the 20 m
+and 100 m cascades and Gaussian filtering. Auto follows the resolved
+weather profile. Watch the van, roof and trees for flickering shadow
+edges during zoom. A general graphics quality selector remains pending.
 
 Orbit the landing in clear conditions. Medium and High use a small
 planar reflection of the static bank near the landing. Look for upright

@@ -1231,6 +1231,16 @@ fn player_view(target: Vec3) -> Orbit {
         distance: 10.0,
     }
 }
+fn sun_cascades(count: usize) -> bevy::light::CascadeShadowConfig {
+    CascadeShadowConfigBuilder {
+        num_cascades: count,
+        first_cascade_far_bound: 20.,
+        maximum_distance: 100.,
+        ..default()
+    }
+    .build()
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn setup(
     mut commands: Commands,
@@ -1287,13 +1297,7 @@ pub(crate) fn setup(
             shadow_maps_enabled: true,
             ..default()
         },
-        CascadeShadowConfigBuilder {
-            num_cascades: 2,
-            first_cascade_far_bound: 20.0,
-            maximum_distance: 100.0,
-            ..default()
-        }
-        .build(),
+        sun_cascades(2),
         crate::vehicle::weather::MissionSun,
         Transform::from_rotation(scene.daylight.rotation),
     ));
