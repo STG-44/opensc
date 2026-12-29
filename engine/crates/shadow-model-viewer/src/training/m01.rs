@@ -743,6 +743,7 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
         if site.has_landscape() {
             if config.campaign {
                 skylight::install(&mut app);
+                blockout::daylight::install(&mut app);
             }
             crate::environment::vegetation::install(&mut app);
             landscape::water::install(&mut app);

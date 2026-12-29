@@ -330,8 +330,17 @@ E toggles the ceiling lights and L moves the independent reading lamp.
 Repeat the two commands with fresh file names and `--time-of-day 13`.
 Compare the floor and desks with the sunlit grass outside. Hiding the
 roof should preserve the shade inside the room and the roof shadow in
-the yard. Check a second angle and Low as well. At low sun angles a
-lowered wall can still admit light while the room is cut away.
+the yard. Check a second angle and Low as well.
+
+At 08:00 in clear weather, turn the room lights off and compare the
+desk and cabinet from the orbit above and `1772,5.5,-2380,-0.7,0.55,12`.
+Two patches of sunlight should stay on the same floorboards as the
+west wall lowers. Look for the crossbars in the shadows on Auto.
+Repeat at 16:00 with the east wall lowered. Use E near the entrance to
+open and close the door. Check that light through the door follows both
+leaves, even when the door is shown at ankle height. Reload a closed
+door and check the floor again. Moving the camera should never expose
+an entire strip of sunlit floor along a hidden wall.
 
 Orbit the van and the HQ to compare the angle of the reflections.
 The windows use two shared panoramas of terrain and tree crowns, one

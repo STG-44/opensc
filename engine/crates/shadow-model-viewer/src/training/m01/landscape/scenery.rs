@@ -776,7 +776,7 @@ pub(super) fn headquarters(
     materials: &mut Assets<StandardMaterial>,
     finishes: &Finishes,
 ) {
-    use super::super::blockout::Facade;
+    use super::super::blockout::{END_WINDOWS, Facade, LONG_WINDOWS};
     let glazing = materials.add(warm_glass());
     // Keep the four sides independent so that exterior beams, windows
     // and shutters follow the same camera cut as their supporting wall.
@@ -817,8 +817,8 @@ pub(super) fn headquarters(
         let mut room = Batch::default();
         let outward = Vec3::Z * sign;
         inside::skirting(&mut room, wall, Vec3::X, outward, site.size.x, 0.);
-        for x in [-3.65, 0., 3.65] {
-            let outer = wall + Vec3::new(x, 1.58, 0.);
+        for (x, y) in LONG_WINDOWS {
+            let outer = wall + Vec3::new(x, y, 0.);
             trim.window(&mut glass, outer, Vec3::X, outward, true);
             inside::window(&mut room, &mut glass, outer, Vec3::X, outward);
         }
@@ -863,8 +863,8 @@ pub(super) fn headquarters(
                 0.
             },
         );
-        for z in [-2.48, 2.48] {
-            let outer = end + Vec3::new(0., 1.54, z);
+        for (z, y) in END_WINDOWS {
+            let outer = end + Vec3::new(0., y, z);
             trim.window(&mut glass, outer, Vec3::Z, outward, true);
             inside::window(&mut room, &mut glass, outer, Vec3::Z, outward);
         }

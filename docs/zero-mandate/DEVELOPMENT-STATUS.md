@@ -888,11 +888,27 @@ All 954 engine tests, formatting and strict workspace Clippy passed. The
 locally signed preview passed the CH01 cross-process checks, including
 save protection. No public build was deployed.
 
+## 2026-12-29 — ZM-024 on main — Keep window and entrance shadows during cutaways
+
+The campaign now builds a single full-height sunlight mesh from the six
+physical wall sections and the ten visible window positions. The existing
+roof shadow layer carries masonry, sills, mullions and transoms. A separate
+entrance caster follows the sliding door state. Only the sun sees these
+meshes. Window panoramas, picking, AI, collision and Legacy are unchanged.
+
+Compared opposite angles at 08:00, 10:00, 16:00 and 18:00 on Intel macOS.
+The two morning window projections stay beside the desk and cabinet when
+the foreground wall changes. At 16:00 opening the door admitted light
+up to the rug. Checked Low at 08:00 and 16:00. Its single cascade resolves
+less sash detail. At 22:00 three room samples retained the same mean
+brightness. The local signed preview passed the CH01 cross-process checks.
+All 958 workspace tests, formatting and strict Clippy passed. No deployment.
+
 ## Current next task
 
-ZM-024. Check daylight through windows and lowered walls at low sun angles.
-Profile remaining stalls on fast pans and verify physical display changes.
-The opening briefing, tree damage and final sound and art passes remain open.
+ZM-024. Measure fast pans with the clock running and check the cost of
+repeated sky filtering. Other GPUs and physical display changes still need
+testing. The opening briefing, tree damage and final sound and art remain open.
 
 ## Checks and blockers at the original design handoff
 

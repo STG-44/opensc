@@ -12,6 +12,13 @@ use std::{error::Error, fs::File, io::Read, path::Path};
 
 use crate::map_scene::WORLD_SCALE;
 
+pub(super) mod daylight;
+
+// Shared by both faces of the joinery and the full-height sunlight mask.
+// Coordinates are measured along each wall from the centre of the room.
+pub(super) const LONG_WINDOWS: [(f32, f32); 3] = [(-3.65, 1.58), (0., 1.58), (3.65, 1.58)];
+pub(super) const END_WINDOWS: [(f32, f32); 2] = [(-2.48, 1.54), (2.48, 1.54)];
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Layout {
@@ -690,7 +697,7 @@ pub(super) struct Roof;
 
 // The tactical cut only changes the player's view. The six triangles
 // covering the room remain in the sun's existing cascade pass.
-const ROOF_SHADOW_LAYER: usize = 8;
+const HQ_SHADOW_LAYER: usize = 8;
 
 fn keep_roof_shadow(
     commands: &mut Commands,
@@ -701,7 +708,7 @@ fn keep_roof_shadow(
 ) {
     commands
         .entity(sun)
-        .insert(RenderLayers::default().with(ROOF_SHADOW_LAYER));
+        .insert(RenderLayers::default().with(HQ_SHADOW_LAYER));
     commands
         .entity(visible)
         .insert(bevy::light::NotShadowCaster);
@@ -709,7 +716,7 @@ fn keep_roof_shadow(
     // share the same mesh, so hiding the roof never reveals a gap.
     commands.spawn((
         Name::new("HQ roof shadow"),
-        RenderLayers::layer(ROOF_SHADOW_LAYER),
+        RenderLayers::layer(HQ_SHADOW_LAYER),
         mesh,
         material,
     ));
@@ -1034,7 +1041,7 @@ mod tests {
     use super::*;
     use shadow_formats::TerrainConfig;
 
-    fn site() -> (Blockout, TerrainGrid) {
+    pub(super) fn site() -> (Blockout, TerrainGrid) {
         let mut grid = TerrainGrid {
             config: TerrainConfig {
                 name: "test".into(),
