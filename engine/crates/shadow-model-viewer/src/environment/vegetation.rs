@@ -9,7 +9,7 @@ use bevy::{
 };
 use std::collections::HashMap;
 
-const BEND: Handle<Shader> = uuid_handle!("2c950787-a6fd-41bc-965f-68fbcdb6bc96");
+pub(super) const BEND: Handle<Shader> = uuid_handle!("2c950787-a6fd-41bc-965f-68fbcdb6bc96");
 
 #[derive(Component)]
 pub(crate) struct Plant;
@@ -42,7 +42,7 @@ impl MaterialExtension for Wind {
 
 type Material = ExtendedMaterial<StandardMaterial, Wind>;
 
-pub(crate) fn install(app: &mut App) {
+pub(crate) fn install(app: &mut App, campaign: bool) {
     app.world_mut()
         .resource_mut::<Assets<Shader>>()
         .insert(
@@ -53,6 +53,10 @@ pub(crate) fn install(app: &mut App) {
             ),
         )
         .expect("vegetation shader ID");
+    if campaign {
+        super::shared::install(app);
+        return;
+    }
     app.add_plugins(MaterialPlugin::<Material>::default())
         .add_systems(PostUpdate, update);
 }
@@ -101,7 +105,7 @@ fn update(
 
 // All frequencies in vegetation.wesl are integer multiples of this phase.
 // Wrapping in f64 keeps leaf motion smooth over long sessions and restores.
-fn gust(wind: Vec2, elapsed: f64) -> Vec4 {
+pub(super) fn gust(wind: Vec2, elapsed: f64) -> Vec4 {
     let velocity = wind.clamp_length_max(18.) / 18.;
     let phase = (elapsed * 0.2).rem_euclid(std::f64::consts::TAU) as f32;
     Vec4::new(velocity.x, velocity.y, phase, velocity.length())

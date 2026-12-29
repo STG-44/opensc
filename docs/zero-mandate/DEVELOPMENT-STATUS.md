@@ -958,11 +958,70 @@ workspace Clippy, 964 tests and CH01 checks in the signed local preview
 passed. The two reports each contained 384 aligned measurements with
 non-overlapping spans. No public deployment.
 
+## 2026-12-29 — ZM-024 on main — Share landscape weather data and pace frames on Intel Macs
+
+The standalone campaign now reuses four GPU uniforms for wind, plants,
+draining surfaces and puddles. Extraction copies a weather snapshot.
+The renderer writes changed values during resource preparation. Ground
+updates retain their 0.2 s interval and refresh immediately on restore.
+Wind still follows the simulation every frame. The existing surface,
+vegetation and shadow shaders, quality settings, save format and OpenSC
+Legacy material path are unchanged.
+
+On Intel macOS only, the campaign places a completion marker after
+rendering and waits up to 50 ms for the previous marker. This allows
+CPU work to overlap the current GPU frame. The wait is conditional on
+unfinished work. A device restart clears the marker. Other targets retain
+Bevy's original submission schedule.
+
+Compared local Intel macOS releases before and after the change using
+Auto at 1280 × 720 offscreen and 120 minutes per game day. Each run
+uses 90 warmup frames followed by 384 samples. The daylight results
+pool four runs per build with a clear 13:00 start. The return and
+zoom rows are subsets of those runs. Arrival uses one run per build.
+
+| Route | FPS before / after | p95 ms | Peak ms | Over 60 ms |
+| --- | --- | --- | --- | --- |
+| Daylight | 27.54 / 27.23 | 65.89 / 53.99 | 118.10 / 67.06 | 107 / 5 |
+| Return | 26.67 / 26.63 | 74.66 / 55.25 | 118.10 / 67.06 | 46 / 2 |
+| Zoom, samples 320–345 | 27.28 / 25.63 | 80.46 / 56.90 | 118.10 / 60.00 | 13 / 0 |
+| Arrival, mission weather | 36.47 / 38.39 | 50.85 / 31.20 | 100.83 / 49.09 | 4 / 0 |
+
+Daylight means before and after were 835.86 / 26.60 changed Mesh3d
+components per frame, 4.23 / 4.23 removals and 0.60 / 0.61 ms for extraction.
+Mesh counts include material changes and do not measure GPU uploads.
+Render handoff wait averaged 32.19 / 32.03 ms. An intermediate trial that
+wrote to the queue during extraction took up to 38.90 ms in extraction
+and had a separate 640.67 ms frame in the village. Its cause remains
+unconfirmed. Final extraction peaks were 1.24 / 2.80 ms.
+
+Sharing the uniforms alone increased daylight throughput to 28.77 FPS
+but produced 254 frames over 60 ms. With pacing, the first run reached
+22.38 FPS and the next three reached 29.36, 29.37 and 29.33 FPS. All
+five long frames occurred on the first run. The pooled result shows
+more consistent frame times with a small loss of throughput. Offscreen
+results cannot establish live input latency or monitor presentation time.
+
+A separate clear daylight comparison of the locally signed Intel apps
+measured 28.02 / 29.36 FPS, 69.59 / 41.98 ms p95 and 44 / 0 frames
+over 60 ms. A repeat of the new app measured 29.30 FPS, 41.16 ms p95
+and a 49.82 ms peak. End-to-end time for the new app including startup,
+warmup, measurement and exit was 67.36 s on first launch and 22.38 s
+on repeat. A sample during the initial delay showed Metal compiling
+render pipelines. The cost of each startup step remains unmeasured.
+
+Verified 207 source hashes in the signed app, checked the CH01 save,
+settlement and return-visit flows and compared wet, snowy, clear, night,
+shore and HQ cutaway captures. At the same hour with 1.1 s between wind
+samples the tree region changed while the wall remained stable. Formatting,
+strict workspace Clippy and 972 tests passed. No public deployment.
+
 ## Current next task
 
-ZM-024. Compare material updates and static scene costs on the measured
-return zoom. Other GPUs, monitor transfers, the opening briefing, tree
-damage and final audio and art remain open.
+ZM-024. Profile cold startup, check trackpad motion on Intel macOS
+and repeat the weather and camera route on Apple Silicon, Windows and
+Linux. Monitor transfers, the opening briefing, tree damage and final
+audio and art remain open.
 
 ## Checks and blockers at the original design handoff
 

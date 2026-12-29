@@ -7,6 +7,7 @@ mod debug;
 mod diagnostics;
 mod particles;
 pub(crate) mod profile;
+mod shared;
 mod sky;
 mod surfaces;
 pub(crate) mod vegetation;
@@ -68,7 +69,7 @@ impl Plugin for EnvironmentPlugin {
                     crate::hud::clock,
                     sky::update,
                     particles::update,
-                    surfaces::update,
+                    surfaces::update.run_if(not(resource_exists::<shared::Active>)),
                     audio::update.in_set(WeatherPlayback),
                     diagnostics::probe,
                     debug::panel,

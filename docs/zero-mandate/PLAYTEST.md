@@ -251,6 +251,32 @@ with both their own and the previous frame's mesh counts. A long wait
 can reflect render-thread work or a graphics driver stall. These timings
 alone cannot identify a specific GPU pass.
 
+On Intel macOS the standalone campaign checks the previous frame's
+completion after the current frame has been submitted. This can change
+the distribution of render waits. Include the first run, report the
+number of frames over 60 ms and compare both p95 and average FPS.
+Repeat the zoom with the trackpad in a visible window to check input
+response. Look for missing geometry, lag and a change of pace as the
+camera passes the treetops. The 50 ms wait budget applies to a single
+completion check and does not guarantee a maximum frame time.
+
+## Check weather during camera movement
+
+On the moving-clock route, compare `meshes_changed` and `extract_ms`
+with the same settings and route in the previous build. Wind alone should
+no longer mark the whole forest as changed every frame. Streaming terrain
+and grass, moving actors, water and windows can still affect the counts.
+Check frame times separately, including samples 320–345 on the return.
+
+For a visual check, start near HQ, look through a tree crown at its shadow
+on the ground and switch from clear weather to rain. Watch the leaves and
+their shadows move together. Check wet foliage, darkening walls, puddles
+on the road and the gloss on windows. Move toward the village and back
+to stream in fresh grass. Save during rain, change the weather, wait for
+snow to accumulate and reload. The first restored view should show the
+saved conditions, including on the grass that returned with the camera.
+Pause and check that wind and wetness stop advancing.
+
 ## Check sky lighting in Auto
 
 On hardware where Auto selects Medium, compare a fixed clear view at 13:00

@@ -25,6 +25,8 @@ pub(crate) use landscape::finishes::Finishes;
 pub(crate) use landscape::terrain::{TerrainSector, TerrainTint};
 mod menu;
 mod mission;
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+mod pacing;
 mod premises;
 mod roster;
 mod save;
@@ -742,10 +744,12 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
     if let Some(site) = site {
         if site.has_landscape() {
             if config.campaign {
+                #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+                pacing::install(&mut app);
                 skylight::install(&mut app);
                 blockout::daylight::install(&mut app);
             }
-            crate::environment::vegetation::install(&mut app);
+            crate::environment::vegetation::install(&mut app, config.campaign);
             landscape::water::install(&mut app);
             landscape::glass::install(&mut app);
             app.add_systems(Startup, landscape::grass::prepare)
