@@ -45,16 +45,85 @@ fn stats(samples: &[f64]) -> serde_json::Value {
     })
 }
 
+// Sample only the benchmark. These are wall-clock intervals on the main
+// thread. Render wait includes work on the render thread and its backpressure,
+// and must not be interpreted as an isolated GPU duration.
+#[derive(Default, Resource)]
+struct Probe {
+    landscape_start: Option<Instant>,
+    wait_start: Option<Instant>,
+    current: Stages,
+}
+
+#[derive(Default, serde::Serialize)]
+struct Stages {
+    landscape_ms: Option<f64>,
+    render_wait_ms: Option<f64>,
+    extract_ms: Option<f64>,
+    meshes_changed: usize,
+    meshes_removed: usize,
+}
+
+fn begin_landscape(mut probe: ResMut<Probe>) {
+    probe.landscape_start = Some(Instant::now());
+}
+
+fn end_landscape(mut probe: ResMut<Probe>) {
+    probe.current.landscape_ms = probe
+        .landscape_start
+        .take()
+        .map(|t| t.elapsed().as_secs_f64() * 1000.);
+}
+
+fn count_meshes(
+    mut probe: ResMut<Probe>,
+    changed: Query<(), Changed<Mesh3d>>,
+    mut removed: RemovedComponents<Mesh3d>,
+) {
+    probe.current.meshes_changed = changed.iter().count();
+    probe.current.meshes_removed = removed.read().count();
+}
+
+fn observe_extraction(app: &mut App) {
+    // The outer hook waits for the preceding render and calls the inner
+    // hook once the render world is available. Single-threaded renderers
+    // only have the inner hook. Report unavailable spans as null.
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(sync) = app.get_sub_app_mut(bevy::render::pipelined_rendering::RenderExtractApp)
+        && let Some(mut receive) = sync.take_extract()
+    {
+        sync.set_extract(move |main, sub| {
+            main.resource_mut::<Probe>().wait_start = Some(Instant::now());
+            receive(main, sub);
+        });
+    }
+    if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp)
+        && let Some(mut extract) = render.take_extract()
+    {
+        render.set_extract(move |main, sub| {
+            let now = Instant::now();
+            let wait = main.resource_mut::<Probe>().wait_start.take();
+            extract(main, sub);
+            let mut probe = main.resource_mut::<Probe>();
+            probe.current.render_wait_ms =
+                wait.map(|start| now.duration_since(start).as_secs_f64() * 1000.);
+            probe.current.extract_ms = Some(now.elapsed().as_secs_f64() * 1000.);
+        });
+    }
+}
+
 #[derive(Resource)]
 struct Route {
     output: File,
     frame: usize,
     start: Option<Instant>,
     samples: Vec<f64>,
+    stages: Vec<Stages>,
 }
 
 fn advance(
     mut route: ResMut<Route>,
+    mut probe: ResMut<Probe>,
     mut orbit: ResMut<Orbit>,
     window: Single<&Window>,
     settings: Res<crate::environment::Options>,
@@ -62,9 +131,11 @@ fn advance(
 ) {
     let now = Instant::now();
     let frame = route.frame.saturating_sub(WARMUP);
+    let completed = std::mem::take(&mut probe.current);
     if route.frame >= WARMUP
         && let Some(start) = route.start.replace(now)
     {
+        route.stages.push(completed);
         route
             .samples
             .push(now.duration_since(start).as_secs_f64() * 1000.);
@@ -78,7 +149,8 @@ fn advance(
         let report = serde_json::json!({
             "route": "m01-hq-village-v1", "warmup": WARMUP,
             "size": [window.width(), window.height()], "environment": settings.json(),
-            "total": stats(&route.samples), "legs": legs, "frame_ms": route.samples
+            "total": stats(&route.samples), "legs": legs, "frame_ms": route.samples,
+            "stages": route.stages
         });
         match serde_json::to_writer_pretty(&mut route.output, &report) {
             Ok(()) => exit.write(AppExit::Success),
@@ -94,19 +166,100 @@ fn advance(
 }
 
 pub(super) fn install(app: &mut App, path: &Path) -> std::io::Result<()> {
-    app.insert_resource(Route {
-        output: File::create_new(path)?,
-        frame: 0,
-        start: None,
-        samples: Vec::with_capacity(FRAMES),
-    })
-    .add_systems(Update, advance.after(squad::tick).before(CameraUpdate));
+    observe_extraction(app);
+    app.init_resource::<Probe>()
+        .insert_resource(Route {
+            output: File::create_new(path)?,
+            frame: 0,
+            start: None,
+            samples: Vec::with_capacity(FRAMES),
+            stages: Vec::with_capacity(FRAMES),
+        })
+        .add_systems(
+            Update,
+            (
+                advance.after(squad::tick).before(CameraUpdate),
+                begin_landscape
+                    .after(CameraUpdate)
+                    .before(landscape::terrain::stream)
+                    .before(landscape::grass::stream)
+                    .before(landscape::woodland::detail),
+                end_landscape
+                    .after(landscape::terrain::stream)
+                    .after(landscape::grass::stream)
+                    .after(landscape::woodland::detail),
+            ),
+        )
+        .add_systems(Last, count_meshes);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn render_observers_preserve_the_handoff_and_distinguish_a_missing_wait() {
+        use bevy::{
+            app::SubApp,
+            render::{RenderApp, pipelined_rendering::RenderExtractApp},
+        };
+        let mut app = App::new();
+        app.init_resource::<Probe>();
+        let mut render = SubApp::new();
+        render.set_extract(|main, _| main.resource_mut::<Probe>().current.meshes_changed += 1);
+        let mut sync = SubApp::new();
+        sync.set_extract(|main, _| main.resource_mut::<Probe>().current.meshes_removed += 1);
+        app.insert_sub_app(RenderApp, render);
+        app.insert_sub_app(RenderExtractApp, sync);
+        observe_extraction(&mut app);
+        let mut render = app.remove_sub_app(RenderApp).unwrap();
+        let mut sync = app.remove_sub_app(RenderExtractApp).unwrap();
+        let main = app.world_mut();
+        render.extract(main);
+        let sample = &main.resource::<Probe>().current;
+        assert_eq!(sample.meshes_changed, 1);
+        assert!(sample.render_wait_ms.is_none());
+        assert!(sample.extract_ms.is_some());
+        sync.extract(main);
+        render.extract(main);
+        let sample = &main.resource::<Probe>().current;
+        assert_eq!(sample.meshes_removed, 1);
+        assert_eq!(sample.meshes_changed, 2);
+        assert!(sample.render_wait_ms.is_some());
+        render.extract(main);
+        assert!(main.resource::<Probe>().current.render_wait_ms.is_none());
+    }
+
+    #[test]
+    fn measured_stages_align_with_the_previous_pose_and_exclude_warmup() {
+        let path = std::env::temp_dir().join(format!("zm-timing-{}.json", std::process::id()));
+        let mut app = App::new();
+        app.insert_resource(pose(0))
+            .init_resource::<crate::environment::Options>();
+        app.world_mut().spawn(Window::default());
+        install(&mut app, &path).unwrap();
+        assert!(install(&mut App::new(), &path).is_err());
+        app.world_mut().resource_mut::<Route>().frame = WARMUP - 1;
+        let mesh = app.world_mut().spawn(Mesh3d::default()).id();
+        app.update();
+        app.update();
+        assert!(app.world().resource::<Route>().stages.is_empty());
+        app.world_mut().despawn(mesh);
+        app.update();
+        app.update();
+        let route = app.world().resource::<Route>();
+        assert_eq!(route.stages.len(), 2);
+        assert_eq!(route.stages.len(), route.samples.len());
+        assert_eq!(route.stages[0].meshes_changed, 0);
+        assert_eq!(route.stages[0].meshes_removed, 0);
+        assert_eq!(route.stages[1].meshes_removed, 1);
+        assert!(route.stages[0].landscape_ms.is_some());
+        assert!(route.stages[0].render_wait_ms.is_none());
+        drop(app);
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn route_returns_to_hq_and_stays_in_tactical_range() {

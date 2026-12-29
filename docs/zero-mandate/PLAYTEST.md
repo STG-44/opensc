@@ -232,6 +232,25 @@ use a running clock. They reproduce starting conditions, but a slower run
 can advance the sun further. This does not measure display presentation
 or isolated GPU time.
 
+### Diagnose a slow camera frame
+
+The `stages` array lines up with `frame_ms` after warmup. For example,
+the 320th through 345th samples on the return zoom use indices 319 to
+344 inclusive in both arrays. Timing is enabled only by `--benchmark-json`.
+
+| Field | Measurement |
+| --- | --- |
+| `landscape_ms` | Elapsed span around terrain, grass and woodland streaming after the camera moves. This can include concurrent work and deferred commands. |
+| `meshes_changed`, `meshes_removed` | Scene-wide counts of added or changed Mesh3d components and removals, including despawns. These do not measure GPU uploads. |
+| `render_wait_ms` | Main thread wait for the previous render world to return before extracting the current scene. |
+| `extract_ms` | Time to synchronize and extract the scene for rendering. |
+
+A missing timing hook produces `null`. Other game systems, window events
+and scheduling contribute to the remainder. Compare the slowest frames
+with both their own and the previous frame's mesh counts. A long wait
+can reflect render-thread work or a graphics driver stall. These timings
+alone cannot identify a specific GPU pass.
+
 ## Check sky lighting in Auto
 
 On hardware where Auto selects Medium, compare a fixed clear view at 13:00

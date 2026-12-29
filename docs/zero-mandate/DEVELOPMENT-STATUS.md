@@ -938,12 +938,31 @@ Clippy and 960 engine tests passed. The signed local Intel preview
 passed cross-process CH01 checks. Only the built-in Retina display was
 available. No public build or server channel changed.
 
+## 2026-12-29 — ZM-024 on main — Measure the camera return zoom
+
+The optional CH01 route now records the landscape update span, render
+handoff wait, scene extraction time and Mesh3d change/removal counts for
+each frame. The standard game does not install these probes. Extraction
+wraps the original Bevy callbacks and reports missing timing hooks as null.
+
+Two Intel Mac Auto runs with a clear 13:00 start and running clock at
+1280 × 720 offscreen measured 27.62 and 27.27 FPS. On samples 320–345
+the landscape span peaked at 1.22 and 1.38 ms, extraction at 0.72 and
+0.79 ms and render wait at 79.50 and 80.31 ms. The earlier 199.62 ms
+outlier did not recur. These are wall times, not GPU timestamps.
+
+The mesh change count periodically increases by about 770. Bevy also
+marks meshes changed when a shared material changes. This warrants a
+controlled comparison with stable weather bindings. Formatting, strict
+workspace Clippy, 964 tests and CH01 checks in the signed local preview
+passed. The two reports each contained 384 aligned measurements with
+non-overlapping spans. No public deployment.
+
 ## Current next task
 
-ZM-024. Isolate the return zoom around frames 320–345. Measure render
-backpressure and mesh updates separately. Other GPUs, physical monitor
-transfers, the opening briefing, tree damage and final audio and art
-remain open.
+ZM-024. Compare material updates and static scene costs on the measured
+return zoom. Other GPUs, monitor transfers, the opening briefing, tree
+damage and final audio and art remain open.
 
 ## Checks and blockers at the original design handoff
 
