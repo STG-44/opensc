@@ -867,11 +867,32 @@ All 952 engine tests, formatting and strict workspace Clippy passed.
 The locally signed preview passed the CH01 cross-process checks. Other
 targets and physical monitor transfers still need testing.
 
+## 2026-12-29 — ZM-024 on main — Preserve the HQ roof shadow in cutaway views
+
+The standalone campaign keeps the six roof triangles in the sun's existing
+cascade pass. The shadow caster shares the visible mesh and stays independent
+of the tactical cutaway. This requires no additional camera or shadow map.
+
+Checked the room at 13:00 on Auto and Low, the reverse angle, the exterior,
+the light switch, a moved desk lamp and the landing. The hidden roof now
+shades the floor and desks. At 22:00 the mean luminance of three fixed
+patches stayed unchanged. Low sun may still enter through lowered walls.
+
+Compared with 5f8996b, the full set of changes measured 23.49 to 26.99 FPS
+at 13:00 and 30.26 to 36.10 FPS at 05:51. Frames over 60 ms fell from 81
+to 23 and from 49 to 6 respectively. Each run covered 384 moving frames
+after warmup on Intel macOS at 1280 × 720 offscreen, Auto, clear weather.
+These are local samples. Other GPUs and physical display changes are pending.
+
+All 954 engine tests, formatting and strict workspace Clippy passed. The
+locally signed preview passed the CH01 cross-process checks, including
+save protection. No public build was deployed.
+
 ## Current next task
 
-ZM-024. Keep the roof shading the room during tactical cutaway. Check
-nearby wall shadows and profile remaining fast pans. The opening briefing,
-tree damage and final sound and art passes remain open.
+ZM-024. Check daylight through windows and lowered walls at low sun angles.
+Profile remaining stalls on fast pans and verify physical display changes.
+The opening briefing, tree damage and final sound and art passes remain open.
 
 ## Checks and blockers at the original design handoff
 

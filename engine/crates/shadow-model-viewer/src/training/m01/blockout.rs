@@ -2,6 +2,7 @@
 use super::interaction::{self, Object, ObjectData};
 use super::mission::{ARRIVAL_ACTIONS, Chapter};
 use crate::{environment, obstacles, player, training::Preview};
+use bevy::camera::visibility::RenderLayers;
 use bevy::{
     asset::RenderAssetUsages, mesh::Indices, prelude::*, render::render_resource::PrimitiveTopology,
 };
@@ -687,6 +688,33 @@ fn make_mesh(points: Vec<[f32; 3]>, indices: Vec<u32>) -> Mesh {
 #[derive(Component)]
 pub(super) struct Roof;
 
+// The tactical cut only changes the player's view. The six triangles
+// covering the room remain in the sun's existing cascade pass.
+const ROOF_SHADOW_LAYER: usize = 8;
+
+fn keep_roof_shadow(
+    commands: &mut Commands,
+    sun: Entity,
+    visible: Entity,
+    mesh: Mesh3d,
+    material: MeshMaterial3d<StandardMaterial>,
+) {
+    commands
+        .entity(sun)
+        .insert(RenderLayers::default().with(ROOF_SHADOW_LAYER));
+    commands
+        .entity(visible)
+        .insert(bevy::light::NotShadowCaster);
+    // Keep this independent of the hidden roof hierarchy. Both paths
+    // share the same mesh, so hiding the roof never reveals a gap.
+    commands.spawn((
+        Name::new("HQ roof shadow"),
+        RenderLayers::layer(ROOF_SHADOW_LAYER),
+        mesh,
+        material,
+    ));
+}
+
 #[derive(Component)]
 pub(super) struct HeadquartersLights;
 
@@ -697,6 +725,7 @@ pub(super) fn spawn(
     mut commands: Commands,
     site: Res<Blockout>,
     squad: Res<super::Squad>,
+    sun: Single<Entity, With<crate::vehicle::weather::MissionSun>>,
     preview: Res<Preview>,
     finishes: Option<Res<super::Finishes>>,
     lakes: Option<ResMut<Assets<super::landscape::water::Water>>>,
@@ -796,13 +825,20 @@ pub(super) fn spawn(
         .map(|p| p.to_array())
         .collect::<Vec<_>>();
     let indices = (0..roof.len() as u32).collect();
-    commands.spawn((
-        Name::new("Headquarters roof"),
-        Roof,
-        environment::ExposedSurface::Draining,
-        Mesh3d(meshes.add(make_mesh(roof, indices))),
-        MeshMaterial3d(material(Color::srgb(0.41, 0.16, 0.105))),
-    ));
+    let cover = Mesh3d(meshes.add(make_mesh(roof, indices)));
+    let tile = MeshMaterial3d(material(Color::srgb(0.41, 0.16, 0.105)));
+    let visible = commands
+        .spawn((
+            Name::new("Headquarters roof"),
+            Roof,
+            environment::ExposedSurface::Draining,
+            cover.clone(),
+            tile.clone(),
+        ))
+        .id();
+    if site.has_landscape() && squad.campaign.is_some() {
+        keep_roof_shadow(&mut commands, *sun, visible, cover, tile);
+    }
     let tint = material(Color::srgb(0.12, 0.21, 0.23));
     for x in [-3.6, 0., 3.6] {
         commands.spawn((
@@ -1063,6 +1099,35 @@ mod tests {
                     assert_eq!(hq.visible_wall(wall).unwrap().size, wall.size);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn tactical_cut_preserves_a_sun_only_roof_outside_the_hidden_hierarchy() {
+        let mut world = World::new();
+        let sun = world.spawn_empty().id();
+        let cover = Mesh3d::default();
+        let roof = world.spawn((Roof, Visibility::Hidden, cover.clone())).id();
+        keep_roof_shadow(
+            &mut world.commands(),
+            sun,
+            roof,
+            cover.clone(),
+            MeshMaterial3d::default(),
+        );
+        world.flush();
+        let (shadow, layers, mesh) = world
+            .query_filtered::<(Entity, &RenderLayers, &Mesh3d), Without<Roof>>()
+            .single(&world)
+            .unwrap();
+        assert_eq!(mesh.0, cover.0);
+        assert!(world.get::<ChildOf>(shadow).is_none());
+        assert!(world.get::<bevy::light::NotShadowCaster>(roof).is_some());
+        let daylight = world.get::<RenderLayers>(sun).unwrap();
+        assert!(daylight.intersects(&RenderLayers::default()));
+        assert!(daylight.intersects(layers));
+        for layer in [0, 7, 10] {
+            assert!(!layers.intersects(&RenderLayers::layer(layer)));
         }
     }
 

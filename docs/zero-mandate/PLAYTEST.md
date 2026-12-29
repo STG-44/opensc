@@ -327,6 +327,12 @@ the clearance behind the cabinet. The windows use the local panorama
 to suggest the view through the glass. They remain solid. Near the desk,
 E toggles the ceiling lights and L moves the independent reading lamp.
 
+Repeat the two commands with fresh file names and `--time-of-day 13`.
+Compare the floor and desks with the sunlit grass outside. Hiding the
+roof should preserve the shade inside the room and the roof shadow in
+the yard. Check a second angle and Low as well. At low sun angles a
+lowered wall can still admit light while the room is cut away.
+
 Orbit the van and the HQ to compare the angle of the reflections.
 The windows use two shared panoramas of terrain and tree crowns, one
 for the approach and one for the village. The fabric behind the panes
