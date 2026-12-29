@@ -904,11 +904,46 @@ less sash detail. At 22:00 three room samples retained the same mean
 brightness. The local signed preview passed the CH01 cross-process checks.
 All 958 workspace tests, formatting and strict Clippy passed. No deployment.
 
+## 2026-12-29 — ZM-024 on main — Adapt the Auto sky filter to lighting changes
+
+Auto on a hardware adapter now reuses the full-resolution sky lighting
+for up to two seconds under steady conditions. Gradual changes in sky
+lighting, weather or camera altitude shorten the interval to 250 ms.
+Large changes, lightning, a new map and save restoration retain early
+refreshes. The visible sky, sun shadows, water and explicit quality
+settings retain their normal update rates.
+
+Compared local Intel macOS release builds with the same new HQ shadows,
+1280 × 720 offscreen, Auto, 90 warmup frames and 384 measured frames per
+run. The table reports throughput, nearest-rank frame times and counts
+over 60 ms. The four clear daylight pairs alternate build order. Their
+combined row pools 1,536 samples per build. Running clocks start at the
+same time and use 120 real minutes per game day.
+
+| Start | FPS before / after | p95 ms before / after | Over 60 ms before / after |
+| --- | --- | --- | --- |
+| Mission weather, running clock | 34.96 / 35.95 | 52.22 / 43.11 | 2 / 1 |
+| Clear 13:00, running clock, four pairs | 27.33 / 27.54 | 70.18 / 65.77 | 132 / 115 |
+| Clear 13:00, fixed | 26.39 / 27.25 | 61.69 / 60.01 | 22 / 20 |
+| Clear 05:51, fixed | 35.90 / 36.26 | 53.23 / 49.64 | 6 / 2 |
+
+Daytime throughput changed little. The worst daytime frame was 199.62 ms
+on the second return zoom, up from a previous maximum of 124.45 ms.
+The other three new peaks were 120.92, 119.00 and 120.03 ms. Fast pans
+still hitch. The cause of that outlier is unconfirmed.
+
+Checked morning views from opposite sides, the 16:00 door comparison,
+midday and night interiors and the bank. Formatting, strict workspace
+Clippy and 960 engine tests passed. The signed local Intel preview
+passed cross-process CH01 checks. Only the built-in Retina display was
+available. No public build or server channel changed.
+
 ## Current next task
 
-ZM-024. Measure fast pans with the clock running and check the cost of
-repeated sky filtering. Other GPUs and physical display changes still need
-testing. The opening briefing, tree damage and final sound and art remain open.
+ZM-024. Isolate the return zoom around frames 320–345. Measure render
+backpressure and mesh updates separately. Other GPUs, physical monitor
+transfers, the opening briefing, tree damage and final audio and art
+remain open.
 
 ## Checks and blockers at the original design handoff
 

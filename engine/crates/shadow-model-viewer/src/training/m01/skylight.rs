@@ -10,7 +10,8 @@ use bevy::{
 };
 use std::time::Duration;
 
-const PERIOD: Duration = Duration::from_millis(250);
+const TRANSITION: Duration = Duration::from_millis(250);
+const STEADY: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy)]
 struct Sky {
@@ -18,6 +19,7 @@ struct Sky {
     texture: AssetId<Image>,
     sun: Vec4,
     cloud: Vec4,
+    altitude: f32,
     flash: f32,
     revision: u64,
 }
@@ -43,7 +45,18 @@ impl History {
             // Filtering can read the previous frame's atmospheric capture.
             self.warmup = self.warmup.max(2);
         } else if self.warmup == 0
-            && previous.is_some_and(|old| sky.at.saturating_sub(old.at) < PERIOD)
+            && previous.is_some_and(|old| {
+                // Compare against the last filtered capture, so many tiny
+                // changes cannot accumulate without eventually refreshing.
+                // The probe samples the atmosphere at camera altitude, but
+                // is independent of camera yaw and horizontal panning.
+                let changing = old.sun.distance_squared(sky.sun) >= 0.002_f32.powi(2)
+                    || old.cloud.distance_squared(sky.cloud) >= 0.005_f32.powi(2)
+                    || (old.flash - sky.flash).abs() >= 0.005
+                    || (old.altitude - sky.altitude).abs() >= 16.;
+                let period = if changing { TRANSITION } else { STEADY };
+                sky.at.saturating_sub(old.at) < period
+            })
         {
             return false;
         }
@@ -53,15 +66,17 @@ impl History {
     }
 }
 
+type SkyView<'a> = (RenderEntity, &'a EnvironmentMapLight, &'a GlobalTransform);
+
 fn reuse_skylight(
     mut commands: Commands,
-    views: Extract<Query<(RenderEntity, &EnvironmentMapLight), With<MapCamera>>>,
+    views: Extract<Query<SkyView<'_>, With<MapCamera>>>,
     options: Extract<Res<Options>>,
     weather: Extract<Res<Weather>>,
     time: Extract<Res<Time<Real>>>,
     mut history: Local<History>,
 ) {
-    let Ok((view, light)) = views.single() else {
+    let Ok((view, light, pose)) = views.single() else {
         *history = History::default();
         return;
     };
@@ -75,6 +90,7 @@ fn reuse_skylight(
         texture: light.specular_map.id(),
         sun,
         cloud,
+        altitude: pose.translation().y,
         flash: weather.flash,
         revision: weather.restore_revision(),
     };
@@ -106,6 +122,7 @@ mod tests {
             texture: Handle::<Image>::default().id(),
             sun: Vec4::X,
             cloud: Vec4::ZERO,
+            altitude: 15.,
             flash: 0.,
             revision: 1,
         };
@@ -119,15 +136,43 @@ mod tests {
     #[test]
     fn stable_sky_refreshes_on_real_time_even_with_a_paused_mission() {
         let (mut history, mut sky) = warmed();
-        for ms in 1..250 {
+        for ms in 1..2000 {
             sky.at = Duration::from_millis(ms);
             assert!(!history.needs_filter(sky));
         }
-        sky.at = PERIOD;
+        sky.at = STEADY;
         assert!(history.needs_filter(sky));
         assert!(!history.needs_filter(sky));
-        sky.at += PERIOD;
+        sky.at += STEADY;
         assert!(history.needs_filter(sky));
+    }
+
+    #[test]
+    fn ordinary_sun_motion_reuses_the_map_but_twilight_and_zoom_refresh_sooner() {
+        let (mut history, mut sky) = warmed();
+        for ms in (250..2000).step_by(250) {
+            sky.at = Duration::from_millis(ms);
+            // The default two-hour day advances by 0.05 degrees per second.
+            sky.sun.y = (ms as f32 * 0.00005).to_radians().sin();
+            assert!(!history.needs_filter(sky));
+        }
+        sky.at = STEADY;
+        assert!(history.needs_filter(sky));
+        for change in 0..4 {
+            let (mut history, mut sky) = warmed();
+            match change {
+                0 => sky.sun.w += 0.003,
+                1 => sky.cloud.y += 0.006,
+                2 => sky.altitude += 17.,
+                _ => sky.flash += 0.006,
+            }
+            sky.at = TRANSITION - Duration::from_millis(1);
+            assert!(!history.needs_filter(sky));
+            sky.at = TRANSITION;
+            assert!(history.needs_filter(sky));
+            sky.at += TRANSITION;
+            assert!(!history.needs_filter(sky));
+        }
     }
 
     #[test]

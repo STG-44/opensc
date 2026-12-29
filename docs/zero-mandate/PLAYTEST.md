@@ -217,14 +217,20 @@ a campaign save. Run the same command at 5.85 hours for the dawn comparison.
 
 ```sh
 zero-mandate --campaign new --language en --window 1280x720 --weather clear --time-of-day 13 --day-length 0 --benchmark-json noon.json
+zero-mandate --campaign new --language en --window 1280x720 --weather clear --time-of-day 13 --day-length 120 --benchmark-json moving-clock.json
+zero-mandate --campaign new --language en --window 1280x720 --weather mission --day-length 120 --benchmark-json arrival.json
 ```
 
 After 90 warmup frames the camera moves from the lakeside approach to HQ,
 crosses the woods, enters the village and zooms out on the return. Each leg
 has 96 intervals. The JSON reports wall time between camera updates, including
 render backpressure, aggregate throughput, nearest-rank percentiles and raw
-milliseconds. Compare the same hardware, settings and route revision. This
-does not measure display presentation or isolated GPU time.
+milliseconds. Compare the same hardware, settings and route revision. Count
+frames over 60 ms alongside p95 and average FPS. Check the return leg
+separately because its zoom changes camera altitude. The last two runs
+use a running clock. They reproduce starting conditions, but a slower run
+can advance the sun further. This does not measure display presentation
+or isolated GPU time.
 
 ## Check sky lighting in Auto
 
@@ -236,11 +242,17 @@ panel with F6 and reload with F9. Check for black surfaces or lighting
 left over from the previous conditions. Return to the landing to check the
 reflection of the bank as the camera moves.
 
-Auto reuses the full-resolution filtered sky lighting for up to 250 ms in
-steady conditions. It refreshes early after a change in sunlight, cloud,
-lightning or a restore. The moving sky, direct shadows, fog and planar
-reflection continue to update independently. Explicit Medium and High
-still filter the sky lighting each frame.
+On hardware where Auto selects Medium, stable sky lighting can reuse
+full-resolution filtered textures for up to two seconds. The interval
+drops to 250 ms during gradual changes in lighting or weather and after
+a 16 m change in camera altitude. An abrupt lighting change, a lightning
+flash or a restore triggers an immediate refresh. The moving sky, direct
+shadows, fog and planar reflection update independently. Explicit Medium
+and High still filter sky lighting every frame.
+
+Watch a running clock near dawn and check a quick zoom from the entrance
+to the wide village view and back. Compare shaded surfaces during the
+transition and look for a delayed jump in their brightness.
 
 ## Repeatable M01 rendering checks
 
