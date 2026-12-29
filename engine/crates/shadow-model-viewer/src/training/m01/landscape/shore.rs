@@ -5,6 +5,10 @@ use super::*;
 pub(super) const LIFT: f32 = 0.012;
 pub(super) const BAND: f32 = 0.32;
 
+pub(super) fn wet_colour() -> Vec3 {
+    rgb(0x60543d)
+}
+
 // Clip to the variable high-water mark. Interpolate the mark on edges
 // shared by adjacent cells, including the diagonal, to avoid cracks.
 pub(super) fn gravel(bank: &mut Batch, corners: [Vec3; 4], level: f32) {
@@ -39,7 +43,7 @@ pub(super) fn gravel(bank: &mut Batch, corners: [Vec3; 4], level: f32) {
             bank.face(face.map(|p| p + Vec3::Y * LIFT), Vec3::ONE);
             for (p, c) in face.into_iter().zip(&mut bank.colors[start..]) {
                 let dry = ((p.y - level) / BAND).clamp(-0.45, 1.);
-                let color = rgb(0x60543d).lerp(rgb(0x9e8a68), dry);
+                let color = wet_colour().lerp(rgb(0x9e8a68), dry);
                 *c = color.max(Vec3::splat(0.024)).extend(1.).to_array();
             }
         }

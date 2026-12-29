@@ -24,6 +24,10 @@ pub(in crate::training::m01) struct Lake {
     #[texture(105)]
     #[sampler(106)]
     pub(super) reflection: Option<Handle<Image>>,
+    #[texture(107)]
+    shingle: Handle<Image>,
+    #[uniform(108)]
+    bed: Vec4,
 }
 
 impl MaterialExtension for Lake {
@@ -84,7 +88,15 @@ fn wave_texture() -> Image {
     )
 }
 
-pub(in crate::training::m01) fn material(images: &mut Assets<Image>) -> Water {
+pub(in crate::training::m01) fn material(
+    images: &mut Assets<Image>,
+    shingle: Handle<Image>,
+) -> Water {
+    // Project the existing gravel continuously from the bank into the water.
+    // The wet tint matches the bottom edge of shore::gravel.
+    let (repeat, tint) = finishes::Finish::Track.mapping();
+    debug_assert_eq!(repeat.x, repeat.y);
+    let bed = (shore::wet_colour() * tint).extend(repeat.x.recip());
     Water {
         base: StandardMaterial {
             reflectance: 0.35,
@@ -92,6 +104,8 @@ pub(in crate::training::m01) fn material(images: &mut Assets<Image>) -> Water {
         },
         extension: Lake {
             slopes: images.add(wave_texture()),
+            shingle,
+            bed,
             ..default()
         },
     }
@@ -179,6 +193,20 @@ mod tests {
     use super::super::super::{WORLD_TERRAIN, decode};
     use super::*;
     use bevy::mesh::VertexAttributeValues;
+
+    #[test]
+    fn lake_bed_reuses_the_banks_texture_scale_and_wet_colour() {
+        let mut images = Assets::<Image>::default();
+        let gravel = images.add(Image::default());
+        let water = material(&mut images, gravel.clone());
+        let lake = &water.extension;
+        assert_eq!(lake.shingle, gravel);
+        assert_eq!(images.len(), 2);
+        let (repeat, tint) = finishes::Finish::Track.mapping();
+        let p = Vec2::new(1763., -2392.);
+        assert!((p * lake.bed.w - p / repeat).length() < 0.0002);
+        assert_eq!(lake.bed.truncate(), shore::wet_colour() * tint);
+    }
 
     #[test]
     fn wave_mip_chain_filters_to_a_neutral_surface() {

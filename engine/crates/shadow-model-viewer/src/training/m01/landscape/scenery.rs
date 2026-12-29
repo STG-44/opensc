@@ -1,6 +1,7 @@
 //! Original modular buildings, road strips and waterfront dressing.
 use super::*;
 
+mod inside;
 mod roofline;
 
 const WOOD: u32 = 0x59392b;
@@ -779,7 +780,13 @@ pub(super) fn headquarters(
     let glazing = materials.add(warm_glass());
     // Keep the four sides independent so that exterior beams, windows
     // and shutters follow the same camera cut as their supporting wall.
-    let mut facade = |side, trim: Batch, glass: Batch| {
+    let mut facade = |side, trim: Batch, glass: Batch, room: Batch| {
+        commands.spawn((
+            Name::new("Headquarters interior woodwork"),
+            side,
+            Mesh3d(meshes.add(room.textured(Finish::Wood))),
+            MeshMaterial3d(finishes.oak.clone()),
+        ));
         commands.spawn((
             Name::new("Headquarters joinery"),
             side,
@@ -807,14 +814,13 @@ pub(super) fn headquarters(
         let mut trim = Batch::default();
         let mut glass = Batch::default();
         let wall = centre + Vec3::Z * half.y * sign;
+        let mut room = Batch::default();
+        let outward = Vec3::Z * sign;
+        inside::skirting(&mut room, wall, Vec3::X, outward, site.size.x, 0.);
         for x in [-3.65, 0., 3.65] {
-            trim.window(
-                &mut glass,
-                wall + Vec3::new(x, 1.58, 0.),
-                Vec3::X,
-                Vec3::Z * sign,
-                true,
-            );
+            let outer = wall + Vec3::new(x, 1.58, 0.);
+            trim.window(&mut glass, outer, Vec3::X, outward, true);
+            inside::window(&mut room, &mut glass, outer, Vec3::X, outward);
         }
         for x in [-half.x, -1.81, 1.81, half.x] {
             trim.solid(
@@ -838,18 +844,29 @@ pub(super) fn headquarters(
             },
             trim,
             glass,
+            room,
         );
         let mut trim = Batch::default();
         let mut glass = Batch::default();
         let end = centre + Vec3::X * sign * half.x;
+        let mut room = Batch::default();
+        let outward = Vec3::X * sign;
+        inside::skirting(
+            &mut room,
+            end,
+            Vec3::Z,
+            outward,
+            site.size.y,
+            if sign > 0. {
+                site.door_bounds().1.z
+            } else {
+                0.
+            },
+        );
         for z in [-2.48, 2.48] {
-            trim.window(
-                &mut glass,
-                end + Vec3::new(0., 1.54, z),
-                Vec3::Z,
-                Vec3::X * sign,
-                true,
-            );
+            let outer = end + Vec3::new(0., 1.54, z);
+            trim.window(&mut glass, outer, Vec3::Z, outward, true);
+            inside::window(&mut room, &mut glass, outer, Vec3::Z, outward);
         }
         trim.solid(
             end + Vec3::Y * 2.72,
@@ -903,6 +920,7 @@ pub(super) fn headquarters(
             },
             trim,
             glass,
+            room,
         );
     }
     let chimney = ridge + Vec3::new(-3.5, 0., 0.79);

@@ -273,6 +273,7 @@ zero-mandate --campaign new --language en --window 1280x720 --weather clear --ti
 | Roadside notice | `1786,5.94,-2384,0.52,0.19,4.9` | Pinned sheets, rain cap and contact visibility at 13:00 |
 | HQ entrance | `1778,5.6,-2380,2.27,0.26,14` | Shutters, timber grain, ridge caps, chimney courses and porch lamp |
 | Parked van | `1782.5,5,-2376.4,0.96,0.26,8` | Paint, glass, wheels, roof ribs and the gravel edge |
+| Waterline | `1762,4.55,-2392,0.98,0.39,9` | Gravel continuity, moving ripples over the bed and reed roots |
 | Landing | `1760,5,-2396,1.13,0.31,19` | Pilings, rope, shoreline gravel, reed beds and ripples |
 | Skiff | `1762.3,4.7,-2399,0.92,0.49,7.35` | Oars, hull, waterline and reflected dock |
 | Lakefront | `1766,5,-2393,2.55,0.53,44` | Opposite bank, wave filtering and paths to the HQ |
@@ -295,10 +296,13 @@ Orbit the landing in clear conditions. Medium and High use a small
 planar reflection of the static bank near the landing. Look for upright
 piles meeting their reflections at the waterline. Low keeps sky and
 celestial highlights only. Check the transition when leaving the HQ
-area and switching weather quality. Compare calm and rainy water,
-then pause and resume. Ripples and reeds should follow the weather
-clock. Walk up to a perched bird in daylight and check that it can
-reach a second branch. The skiff and birds are scenery.
+area and switching weather quality. At the waterline, check that the
+gravel continues from the bank into the first few centimetres of water.
+Inspect it again in rain on Low. The visible stones should stay in place
+as ripples pass, with less detail in deeper water. Pause and resume.
+Ripples and reeds should follow the weather clock. Walk up to a perched
+bird in daylight and check that it can reach a second branch. The skiff
+and birds are scenery.
 
 In gameplay, enter the HQ, then rotate the camera. The chimney, ridge
 and gables should disappear with the roof. Window frames should follow
@@ -307,6 +311,21 @@ At night, switch the interior lights off and on after taking the lease.
 The lit panes follow the switch. The approach and street lights follow
 twilight independently. Move between the HQ and village, watching for
 missing trees, floating trunks or repeated swapping at the same distance.
+
+For a repeatable interior check use a new temporary directory with an
+empty test profile. The first command writes a disposable save there.
+
+```sh
+zero-mandate --campaign new --campaign-file office.json --m01-inspect lease-desk --player-seconds 40 --player-json desk.json --time-of-day 22 --day-length 0 --weather clear --camera-orbit 1772,5.5,-2380,2.27,0.71,13
+zero-mandate --campaign continue --campaign-file office.json --screenshot room.png
+```
+
+Compare the ten room-side windows with the corresponding exterior frames
+while orbiting in gameplay. The near frames, sills and skirting should
+disappear when their walls lower. Check the gap at the east door and
+the clearance behind the cabinet. The windows use the local panorama
+to suggest the view through the glass. They remain solid. Near the desk,
+E toggles the ceiling lights and L moves the independent reading lamp.
 
 Orbit the van and the HQ to compare the angle of the reflections.
 The windows use two shared panoramas of terrain and tree crowns, one

@@ -44,7 +44,7 @@ pub(in crate::training::m01) enum Finish {
 }
 
 impl Finish {
-    fn mapping(self) -> (Vec2, Vec3) {
+    pub(super) fn mapping(self) -> (Vec2, Vec3) {
         // Physical repeat size and linear tint compensation for vertex paint.
         match self {
             Self::Lime => (Vec2::splat(1.84), Vec3::new(1.37, 1.61, 1.97)),

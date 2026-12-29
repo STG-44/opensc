@@ -15,6 +15,9 @@ import bevy_pbr::render::{
 @group(constants::MATERIAL_BIND_GROUP) @binding(105) var bank:texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(106) var mirror_sampler:sampler;
 
+@group(constants::MATERIAL_BIND_GROUP) @binding(107) var shingle:texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(108) var<uniform> bed:vec4<f32>;
+
 fn sample_slope(uv:vec2<f32>)->vec2<f32> {
     return textureSample(slopes,filtered,uv).rg*2.0-vec2(1.0);
 }
@@ -44,15 +47,27 @@ fn fragment(mesh:VertexOutput,@builtin(front_facing) front:bool)->FragmentOutput
     let rain=sample_slope(p/1.38+vec2(5.0*t,-7.0*t));
     let strength=0.049+min(speed,18.0)*0.011;
     let chop=swell*0.43+crosswind*0.58+chop_mid+fine*0.72;
-    let tilt=(chop+dir*dot(chop,dir)*0.55)*strength+weather.w*rain*0.21;
+    let wave_depth=smoothstep(0.0,0.38,depth);
+    let tilt=(chop+dir*dot(chop,dir)*0.55)*strength*(0.31+0.69*wave_depth)+weather.w*rain*0.21;
     let n=normalize(vec3(tilt.x,1.0,tilt.y));
     pbr.N=n;
     pbr.world_normal=n;
     let shallows=1.0-smoothstep(0.04,0.69,depth);
-    let edge=1.0-smoothstep(0.01,0.15,depth+chop_mid.x*0.032+crosswind.y*0.023);
-    let sediment=mix(vec3(0.004,0.027,0.029),vec3(0.054,0.086,0.053),shallows);
-    pbr.material.base_color=vec4(mix(sediment,vec3(0.13,0.119,0.071),edge),1.0);
-    pbr.material.perceptual_roughness=0.23+min(speed,18.0)*0.008+weather.w*0.085;
+    // Keep the lake bed fixed in world space. Refraction vanishes at the
+    // waterline and the gravel gradually disappears below the surface.
+    let ground_uv=p*bed.w;
+    let dx=dpdx(ground_uv);
+    let dy=dpdy(ground_uv);
+    var sediment=mix(vec3(0.004,0.027,0.029),vec3(0.054,0.086,0.053),shallows);
+    if depth<0.64 {
+        let offset=tilt*clamp(depth,0.0,0.45)*bed.w;
+        let stones=textureSampleGrad(shingle,filtered,ground_uv+offset,dx,dy).rgb*bed.rgb;
+        let column=max(0.0,depth-0.012)*(1.0+0.65*(1.0-clamp(pbr.V.y,0.0,1.0)));
+        let clarity=(1.0-smoothstep(0.015,0.61,column))*(1.0-0.28*weather.w*wave_depth);
+        sediment=mix(sediment,stones*exp(-column*vec3(2.3,1.2,0.67)),clarity);
+    }
+    pbr.material.base_color=vec4(sediment,1.0);
+    pbr.material.perceptual_roughness=mix(0.48,0.23,wave_depth)+min(speed,18.0)*0.008+weather.w*0.085;
     let lit=apply_pbr_lighting(pbr);
     let reflected=reflect(-pbr.V,n);
     let facing=clamp(dot(pbr.V,n),0.0,1.0);

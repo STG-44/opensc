@@ -849,11 +849,29 @@ Simulated display changes, box selection and movement orders at 100%,
 125%, 150% and 200%. Physical monitor transfers and other GPUs remain
 untested. No public packages changed.
 
+## 2026-12-29 — ZM-024 on main — Furnish HQ window reveals and continue gravel under water
+
+Added room-side joinery, sills, fittings, skirting and ten panes matched
+to the outer frames. The inward glass samples the existing HQ panorama
+and suggests a view through the window. The walls retain their collision
+and visibility rules. Underwater gravel now uses the same material image,
+world scale and wet tint as the bank. The ripples soften at the edge and
+the optical depth controls refraction and loss of detail.
+
+Compared lit and unlit views at 22:00, a moved desk lamp, the entrance,
+the midday room, a close bank view, dawn reflections and Low in rain.
+The midday check exposed a remaining problem with direct sun when the
+roof is hidden. At 1280 × 720 offscreen, the Auto route measured 26.89
+FPS at 13:00 (27.42 before this pass) and 36.17 at 05:51 on Intel macOS.
+All 952 engine tests, formatting and strict workspace Clippy passed.
+The locally signed preview passed the CH01 cross-process checks. Other
+targets and physical monitor transfers still need testing.
+
 ## Current next task
 
-ZM-024. Check bank transitions and indoor HQ lighting. Keep profiling
-slow frames during fast pans and verify display changes on real monitors.
-The opening briefing, tree damage and final sound and art passes remain open.
+ZM-024. Keep the roof shading the room during tactical cutaway. Check
+nearby wall shadows and profile remaining fast pans. The opening briefing,
+tree damage and final sound and art passes remain open.
 
 ## Checks and blockers at the original design handoff
 

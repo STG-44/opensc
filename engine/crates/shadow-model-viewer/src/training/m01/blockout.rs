@@ -711,22 +711,24 @@ pub(super) fn spawn(
     if site.has_landscape() {
         let mut lakes = lakes.expect("bundled M01 reservoir material");
         let (sheet, gravel) = super::landscape::water::sheet(grid, site.water);
+        let bank = &finishes.as_ref().expect("bundled M01 finishes").gravel;
+        let shingle = materials
+            .get(bank)
+            .expect("M01 gravel")
+            .base_color_texture
+            .as_ref()
+            .expect("M01 gravel albedo")
+            .clone();
         commands.spawn((
             Name::new("Reservoir high-water mark"),
             Mesh3d(meshes.add(gravel.textured(super::landscape::finishes::Finish::Track))),
-            MeshMaterial3d(
-                finishes
-                    .as_ref()
-                    .expect("bundled M01 finishes")
-                    .gravel
-                    .clone(),
-            ),
+            MeshMaterial3d(bank.clone()),
             environment::ExposedSurface::Draining,
         ));
         commands.spawn((
             Name::new("M01 reservoir"),
             Mesh3d(meshes.add(sheet)),
-            MeshMaterial3d(lakes.add(super::landscape::water::material(&mut images))),
+            MeshMaterial3d(lakes.add(super::landscape::water::material(&mut images, shingle))),
         ));
     } else {
         let [x, z] = grid.extent().map(|n| n * WORLD_SCALE);

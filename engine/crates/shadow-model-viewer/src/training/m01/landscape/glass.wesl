@@ -36,7 +36,10 @@ fn fragment(mesh:VertexOutput,@builtin(front_facing) front:bool)->FragmentOutput
     let drops=bead(st*vec2(19.0,15.0))*surface.x+
         bead(st*vec2(13.0,4.0)+vec2(0.0,16.0*surface.z))*weather.w;
     let n=normalize(normal+horizontal*drops.x+vec3(0.0,drops.y,0.0));
-    let ray=reflect(-pbr.V,n);
+    // Interior panes see the same terrain and trees through the window.
+    // Reuse the exterior atlas without a second scene or reflection pass.
+    let inside_hq=mesh.color.b>2.5 && surface.w<0.5;
+    let ray=select(reflect(-pbr.V,n),normalize(-pbr.V+0.32*(n-normal)),inside_hq);
     let angle=atan2(ray.z,ray.x)*0.15915494+0.5;
     let height=0.5+asin(clamp(ray.y,-1.0,1.0))*0.31830989;
     let town=select(0.0,1.0,pos.x>1960.0);
@@ -55,12 +58,13 @@ fn fragment(mesh:VertexOutput,@builtin(front_facing) front:bool)->FragmentOutput
     pbr.material.perceptual_roughness=0.22-0.092*surface.x+frost*0.52;
     pbr.material.base_color=vec4(mix(pbr.material.base_color.rgb*0.48,vec3(0.78,0.84,0.87),frost),1.0);
     pbr.material.emissive*=mesh.color.a;
+    var transmission=0.0;
     @if(VERTEX_UVS_A) {
         // The sheer fabric is set back from the exterior surface. Keep
         // its folds fixed to the window as the observer moves past.
         if mesh.uv.x>=0.0 {
             let slide=vec2(dot(pbr.V,horizontal),pbr.V.y)/max(0.36,cosine);
-            let style=min(1.0,mesh.color.b);
+            let style=clamp(select(mesh.color.b,mesh.color.b-3.0,inside_hq),0.0,1.0);
             let room=mesh.uv-slide*(0.065+0.07*style);
             let pleat=0.68+0.16*cos(room.x*87.0+room.y*0.54)+0.08*sin(room.x*51.0);
             let gather=0.07+style*0.16+0.18*pow(clamp(room.y,0.0,1.0),2.0);
@@ -71,7 +75,12 @@ fn fragment(mesh:VertexOutput,@builtin(front_facing) front:bool)->FragmentOutput
             let shade=(0.56+0.44*recess)*(1.0-0.34*mullion);
             let cloth=mix(vec3(0.17,0.19,0.16),vec3(0.27,0.205,0.135),style)*pleat;
             let interior=vec3(pbr.material.base_color.rg,0.026+0.076*mesh.uv.y);
-            if mesh.color.b>1.5 {
+            if inside_hq {
+                let lace=cloth*vec3(1.22,1.26,1.38);
+                pbr.material.base_color=vec4(mix(vec3(0.031,0.044,0.048),lace,fabric)*shade,1.0);
+                pbr.material.emissive*=shade*(0.02+0.047*fabric*pleat);
+                transmission=shade*(0.92-0.62*fabric)*(1.0-0.54*pow(1.0-cosine,4.0));
+            } else if mesh.color.b>1.5 {
                 // Shelves sit behind the reflected street. No domestic curtains.
                 let shelf=room*vec2(15.0,4.0);
                 let stock=hash2(floor(shelf));
@@ -91,7 +100,7 @@ fn fragment(mesh:VertexOutput,@builtin(front_facing) front:bool)->FragmentOutput
     pbr.N=n;
     let lit=apply_pbr_lighting(pbr);
     let glint=pow(max(0.0,dot(ray,sun_day.xyz)),560.0)*sun_day.w*weather.y*(1.0-bank.a);
-    let colour=mix(lit.rgb,scene,fresnel*(1.0-frost))+vec3(0.79,0.66,0.47)*glint;
+    let colour=mix(lit.rgb,scene,select(fresnel,transmission,inside_hq)*(1.0-frost))+vec3(0.79,0.66,0.47)*glint;
     var out:FragmentOutput;
     out.color=main_pass_post_lighting_processing(pbr,vec4(colour,1.0));
     return out;
