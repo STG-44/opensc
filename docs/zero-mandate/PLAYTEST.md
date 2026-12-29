@@ -196,10 +196,14 @@ The reference library stays outside source control and release packages.
   missing tree groups, holes or cracks in the [terrain sectors](../../engine/docs/MAP-LIMITS.md).
   Grass can fill in over several frames. Verify the actors, objectives
   and inventory survive camera movement.
-- On a Retina display, check Auto in a 1280 × 720 window, resize and select
-  both actors. The HUD should retain full resolution while the 3D surface
-  follows the window's logical dimensions. Check pointer alignment at the
-  centre and corners. Explicit Medium or High preserves native scene resolution.
+- Move the running game between displays at 100%, 125%, 150% and 200% if
+  available. Try both directions, with and without resizing the window. On
+  Auto and Low the 3D scene uses the window's logical size above 120% scale.
+  Medium and High keep native resolution. The HUD stays at native resolution
+  throughout. Look for a missing frame or duplicate HUD when the scale changes.
+- At each scale, drag a selection box around both actors and click a landmark
+  away from the centre. Confirm that the commander reaches it and the other
+  member follows. Open HQ after switching displays and check its controls.
 - Use the same window, weather, camera, quality and build profile for
   comparisons. Timed 120-frame captures include startup, image readback
   and shutdown. Measure interactive frame times separately.
@@ -221,6 +225,22 @@ has 96 intervals. The JSON reports wall time between camera updates, including
 render backpressure, aggregate throughput, nearest-rank percentiles and raw
 milliseconds. Compare the same hardware, settings and route revision. This
 does not measure display presentation or isolated GPU time.
+
+## Check sky lighting in Auto
+
+On hardware where Auto selects Medium, compare a fixed clear view at 13:00
+with explicit Medium at the same render size. Watch the shaded side of the
+van, the windows and tree shadows. Save with F5. Open the weather panel
+with F6, switch presets with F7 and change the hour with F8. Close the
+panel with F6 and reload with F9. Check for black surfaces or lighting
+left over from the previous conditions. Return to the landing to check the
+reflection of the bank as the camera moves.
+
+Auto reuses the full-resolution filtered sky lighting for up to 250 ms in
+steady conditions. It refreshes early after a change in sunlight, cloud,
+lightning or a restore. The moving sky, direct shadows, fog and planar
+reflection continue to update independently. Explicit Medium and High
+still filter the sky lighting each frame.
 
 ## Repeatable M01 rendering checks
 

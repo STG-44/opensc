@@ -659,6 +659,16 @@ mod tests {
 
     #[test]
     fn mouse_box_and_ground_click_use_the_actual_squad_input_system() {
+        check_pointer_orders(1., 1.);
+        for scale in [1.25, 1.5, 2.] {
+            // Auto presents a logical-size canvas. Medium renders at the
+            // window's physical resolution and reports its own scale.
+            check_pointer_orders(scale, 1.);
+            check_pointer_orders(scale, scale);
+        }
+    }
+
+    fn check_pointer_orders(window_scale: f32, camera_scale: f32) {
         use bevy::camera::{CameraProjection, RenderTargetInfo};
         let mut grid = crate::player::tests::grid();
         grid.config.edge = 1000.;
@@ -673,8 +683,8 @@ mod tests {
         squad.select(1);
         let mut camera = Camera::default();
         camera.computed.target_info = Some(RenderTargetInfo {
-            physical_size: UVec2::new(1280, 800),
-            ..default()
+            physical_size: (Vec2::new(1280., 800.) * camera_scale).as_uvec2(),
+            scale_factor: camera_scale,
         });
         camera.computed.clip_from_view = PerspectiveProjection {
             aspect_ratio: 1.6,
@@ -692,9 +702,8 @@ mod tests {
                     .unwrap()
             })
             .collect::<Vec<_>>();
-        let ground = camera
-            .world_to_viewport(&view, Vec3::new(10., 0., -13.))
-            .unwrap();
+        let intended = Vec3::new(10., 0., -13.);
+        let ground = camera.world_to_viewport(&view, intended).unwrap();
         let from = positions[0].min(positions[1]) - Vec2::splat(20.);
         let to = positions[0].max(positions[1]) + Vec2::splat(20.);
         let mut app = App::new();
@@ -714,21 +723,22 @@ mod tests {
             })
             .insert_resource(crate::training::player_view(Vec3::ZERO))
             .add_systems(Update, input);
-        let window = app
-            .world_mut()
-            .spawn(Window {
-                focused: true,
-                resolution: (1280, 800).into(),
-                ..default()
-            })
-            .id();
+        let mut screen = Window {
+            focused: true,
+            ..default()
+        };
+        screen.resolution.set_scale_factor(window_scale);
+        screen
+            .resolution
+            .set_physical_resolution((1280. * window_scale) as u32, (800. * window_scale) as u32);
+        let window = app.world_mut().spawn(screen).id();
         app.world_mut().spawn((camera, view, MapCamera));
 
-        let point = |app: &mut App, pos| {
+        let point = |app: &mut App, pos: Vec2| {
             app.world_mut()
                 .get_mut::<Window>(window)
                 .unwrap()
-                .set_cursor_position(Some(pos));
+                .set_physical_cursor_position(Some((pos * window_scale).as_dvec2()));
         };
         point(&mut app, from);
         app.world_mut()
@@ -775,7 +785,11 @@ mod tests {
             .release(MouseButton::Left);
         app.update();
         let squad = app.world().resource::<Squad>();
-        assert!(squad.members[0].actor.destination.is_some());
+        let ordered = squad.members[0].actor.destination.unwrap();
+        assert!(
+            ordered.xz().distance(intended.xz()) < 0.02,
+            "{ordered:?} at {window_scale}x/{camera_scale}x"
+        );
         assert!(squad.members[1].actor.destination.is_none());
         assert!(squad.members[1].in_formation);
 

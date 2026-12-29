@@ -28,6 +28,7 @@ mod mission;
 mod premises;
 mod roster;
 mod save;
+mod skylight;
 mod squad;
 mod tactics;
 pub(crate) use blockout::Blockout;
@@ -740,6 +741,9 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
     }
     if let Some(site) = site {
         if site.has_landscape() {
+            if config.campaign {
+                skylight::install(&mut app);
+            }
             crate::environment::vegetation::install(&mut app);
             landscape::water::install(&mut app);
             landscape::glass::install(&mut app);

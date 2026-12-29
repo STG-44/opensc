@@ -826,12 +826,34 @@ workspace Clippy passed, including a test for restoring both cascades
 and filtering after quality changes. The four-platform Test candidate
 from b7e2ebe predates this change. Public packages remain unchanged.
 
+## 2026-12-29 — ZM-024 on main — Reuse filtered sky lighting and follow display changes
+
+In the standalone campaign, Auto on a hardware adapter reuses the two
+full-resolution filtered sky textures for up to 250 ms. Large lighting
+changes, lightning and save restoration trigger early refreshes. Explicit
+quality settings, Legacy, direct lighting and planar reflections retain
+their update behaviour. The camera now switches between a logical-size
+canvas and native rendering when moving between display scales.
+
+Intel Mac release, clear weather, 1280 × 720 offscreen, 384 moving frames.
+At 13:00 the previous build measured 23.49 FPS with a 95th percentile of
+88.12 ms. The two new runs measured 27.37 and 27.04 FPS with 69.12 and
+61.02 ms. Frames over 60 ms fell from 81 to 33 and 22. At 05:51 the
+result improved from 30.26 to 35.72 FPS, from 68.38 to 52.88 ms at the
+95th percentile and from 49 to 5 frames over 60 ms. Fast pans still spike.
+
+Checked daytime HQ, dawn landing and rainy village captures. Intel macOS
+passed 946 engine tests, formatting, strict workspace Clippy, local app
+signature verification and the CH01 cross-process campaign checks.
+Simulated display changes, box selection and movement orders at 100%,
+125%, 150% and 200%. Physical monitor transfers and other GPUs remain
+untested. No public packages changed.
+
 ## Current next task
 
-ZM-024. Profile remaining frame spikes during fast pans on Auto and
-check shadow stability on other GPUs. Check bank transitions, indoor
-lighting and pointer accuracy at different display scales. The opening
-briefing, tree damage and final sound and art passes remain open.
+ZM-024. Check bank transitions and indoor HQ lighting. Keep profiling
+slow frames during fast pans and verify display changes on real monitors.
+The opening briefing, tree damage and final sound and art passes remain open.
 
 ## Checks and blockers at the original design handoff
 

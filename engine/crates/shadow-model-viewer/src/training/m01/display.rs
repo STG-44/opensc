@@ -14,6 +14,7 @@ struct Canvas;
 struct Presentation {
     scene: Entity,
     display: Entity,
+    canvas: Entity,
     size: Vec2,
 }
 
@@ -30,20 +31,45 @@ fn texture(size: Vec2) -> Image {
     image
 }
 
-fn setup(
+// Re-evaluate the output path when the window moves between monitors.
+// The world camera survives the switch, including its orbit and input state.
+fn sync_output(
     mut commands: Commands,
     options: Res<crate::environment::Options>,
-    camera: Single<Entity, With<MapCamera>>,
+    camera: Single<(Entity, &mut Projection), With<MapCamera>>,
     window: Single<&Window>,
     mut images: ResMut<Assets<Image>>,
+    presentation: Option<Res<Presentation>>,
+    mut roots: Query<&mut UiTargetCamera>,
 ) {
-    if !use_canvas(options.quality, window.scale_factor()) {
+    let size = window.size();
+    if size.min_element() < 1.
+        || use_canvas(options.quality, window.scale_factor()) == presentation.is_some()
+    {
         return;
     }
-    let size = window.size();
+    let (scene, mut projection) = camera.into_inner();
+    // A new render target can have the same dimensions as the previous
+    // one. Ask the camera system to refresh its scale and projection too.
+    projection.set_changed();
+    if let Some(p) = presentation {
+        for mut root in &mut roots {
+            if root.0 == p.display {
+                root.0 = scene;
+            }
+        }
+        commands
+            .entity(scene)
+            .insert(RenderTarget::default())
+            .remove::<ShadowLodOrigin>();
+        commands.entity(p.canvas).despawn();
+        commands.entity(p.display).despawn();
+        commands.remove_resource::<Presentation>();
+        return;
+    }
     let target = images.add(texture(size));
     commands
-        .entity(*camera)
+        .entity(scene)
         .insert((RenderTarget::from(target.clone()), ShadowLodOrigin));
     let display = commands
         .spawn((
@@ -58,25 +84,28 @@ fn setup(
             RenderLayers::layer(OUTPUT_LAYER),
         ))
         .id();
-    commands.spawn((
-        Name::new("M01 scene output"),
-        Sprite {
-            custom_size: Some(size),
-            ..Sprite::from_image(target)
-        },
-        Canvas,
-        RenderLayers::layer(OUTPUT_LAYER),
-    ));
+    let canvas = commands
+        .spawn((
+            Name::new("M01 scene output"),
+            Sprite {
+                custom_size: Some(size),
+                ..Sprite::from_image(target)
+            },
+            Canvas,
+            RenderLayers::layer(OUTPUT_LAYER),
+        ))
+        .id();
     commands.insert_resource(Presentation {
-        scene: *camera,
+        scene,
         display,
+        canvas,
         size,
     });
 }
 
-fn route_hud(p: Res<Presentation>, mut roots: Query<&mut UiTargetCamera, Changed<UiTargetCamera>>) {
+fn route_hud(p: Res<Presentation>, mut roots: Query<&mut UiTargetCamera>) {
     for mut target in &mut roots {
-        if target.0 == p.scene {
+        if (p.is_added() || target.is_changed()) && target.0 == p.scene {
             target.0 = p.display;
         }
     }
@@ -127,9 +156,13 @@ pub(super) fn shadow_quality(
 }
 
 pub(super) fn install(app: &mut App) {
-    app.add_systems(PostStartup, setup).add_systems(
+    app.add_systems(
         Update,
-        (resize, route_hud).run_if(resource_exists::<Presentation>),
+        (
+            sync_output,
+            (resize, route_hud).run_if(resource_exists::<Presentation>),
+        )
+            .chain(),
     );
 }
 
@@ -191,7 +224,10 @@ mod tests {
         window.resolution.set_scale_factor(2.);
         window.resolution.set_physical_resolution(2560, 1440);
         let screen = app.world_mut().spawn(window).id();
-        let scene = app.world_mut().spawn(MapCamera).id();
+        let scene = app
+            .world_mut()
+            .spawn((MapCamera, Projection::default()))
+            .id();
         let ui = app.world_mut().spawn(UiTargetCamera(scene)).id();
         app.update();
         let display = app.world().resource::<Presentation>().display;
@@ -233,6 +269,60 @@ mod tests {
         );
         app.update();
         assert_eq!(target(&app), resized);
+    }
+
+    #[test]
+    fn moving_between_monitors_routes_existing_hud_and_releases_old_output() {
+        let mut app = App::new();
+        app.init_resource::<Assets<Image>>()
+            .init_resource::<crate::environment::Options>();
+        install(&mut app);
+        let window = app.world_mut().spawn(Window::default()).id();
+        let scene = app
+            .world_mut()
+            .spawn((MapCamera, Projection::default(), RenderTarget::default()))
+            .id();
+        let hud = app.world_mut().spawn(UiTargetCamera(scene)).id();
+        let other = app.world_mut().spawn_empty().id();
+        let unrelated = app.world_mut().spawn(UiTargetCamera(other)).id();
+        let set_scale = |app: &mut App, scale: f32| {
+            let mut w = app.world_mut().get_mut::<Window>(window).unwrap();
+            w.resolution.set_scale_factor(scale);
+            w.resolution
+                .set_physical_resolution((1280. * scale) as u32, (720. * scale) as u32);
+        };
+        set_scale(&mut app, 1.);
+        app.update();
+        assert!(!app.world().contains_resource::<Presentation>());
+        for scale in [2., 1.25, 1.5] {
+            set_scale(&mut app, scale);
+            app.update();
+            let p = app.world().resource::<Presentation>();
+            let (display, canvas) = (p.display, p.canvas);
+            assert_eq!(p.size, Vec2::new(1280., 720.));
+            assert_eq!(
+                app.world().get::<UiTargetCamera>(hud).unwrap().entity(),
+                display
+            );
+            assert!(app.world().get::<ShadowLodOrigin>(scene).is_some());
+            app.update();
+            assert_eq!(app.world().resource::<Presentation>().display, display);
+            set_scale(&mut app, 1.);
+            app.update();
+            let world = app.world();
+            assert!(!world.contains_resource::<Presentation>());
+            assert!(world.get_entity(display).is_err() && world.get_entity(canvas).is_err());
+            assert!(matches!(
+                world.get::<RenderTarget>(scene),
+                Some(RenderTarget::Window(_))
+            ));
+            assert!(world.get::<ShadowLodOrigin>(scene).is_none());
+            assert_eq!(world.get::<UiTargetCamera>(hud).unwrap().entity(), scene);
+            assert_eq!(
+                world.get::<UiTargetCamera>(unrelated).unwrap().entity(),
+                other
+            );
+        }
     }
 
     #[test]
