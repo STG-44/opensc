@@ -21,7 +21,7 @@ mod hq;
 pub(super) use hq::View;
 mod interaction;
 mod landscape;
-pub(crate) use landscape::finishes::Finishes;
+pub(crate) use landscape::finishes::{Finishes, PendingFinishes};
 pub(crate) use landscape::terrain::{TerrainSector, TerrainTint};
 mod menu;
 mod mission;
@@ -342,7 +342,11 @@ fn prepare(
 }
 
 pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(), Box<dyn Error>> {
-    let entered = config.benchmark.as_ref().map(|_| std::time::Instant::now());
+    let trace_window = config.campaign
+        && config.benchmark.is_none()
+        && config.screenshot.is_none()
+        && std::env::var("ZERO_MANDATE_TRACE_STARTUP").as_deref() == Ok("1");
+    let entered = (config.benchmark.is_some() || trace_window).then(std::time::Instant::now);
     let (scene, spawn, mut site) = prepare(config)?;
     let startup = entered.map(benchmark::StartupProfile::after_prepare);
     if let Some(output) = &config.scene_json {
@@ -625,56 +629,63 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
     };
     let benchmark = config.benchmark.is_some();
     let mut app = App::new();
-    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+    let mut plugins = DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: title.into(),
             resolution: config.window.into(),
             ..default()
         }),
         ..default()
-    }))
-    .insert_resource(config.language)
-    .add_plugins(crate::localization::LocalizationPlugin)
-    .insert_resource(options)
-    .add_plugins(crate::environment::EnvironmentPlugin)
-    .insert_resource(Preview {
-        focus: scene.focus,
-        span: scene.span,
-        scene: Some(scene),
-        screenshot: config.screenshot.clone(),
-        grid: None,
-        playable: true,
-        first_area: true,
-    })
-    .insert_resource(orbit)
-    .insert_resource(squad)
-    .init_resource::<TacticalInput>()
-    .add_systems(
-        Startup,
-        (setup, squad::spawn, crate::selection::setup).chain(),
-    )
-    .add_systems(
-        Update,
-        (
-            tactics::input.run_if(move || !benchmark),
-            controls.run_if(move || !benchmark),
-            save::shortcuts
-                .run_if(resource_exists::<save::Slot>)
-                .run_if(move || !benchmark),
-            squad::tick,
-            tactics::status,
-            squad::visuals,
-            camera.in_set(CameraUpdate),
-            capture,
+    });
+    if config.campaign && site.as_ref().is_some_and(Blockout::has_landscape) {
+        plugins = plugins.add_after::<bevy::app::TaskPoolPlugin>(PendingFinishes::start);
+    }
+    app.add_plugins(plugins)
+        .insert_resource(config.language)
+        .add_plugins(crate::localization::LocalizationPlugin)
+        .insert_resource(options)
+        .add_plugins(crate::environment::EnvironmentPlugin)
+        .insert_resource(Preview {
+            focus: scene.focus,
+            span: scene.span,
+            scene: Some(scene),
+            screenshot: config.screenshot.clone(),
+            grid: None,
+            playable: true,
+            first_area: true,
+        })
+        .insert_resource(orbit)
+        .insert_resource(squad)
+        .init_resource::<TacticalInput>()
+        .add_systems(
+            Startup,
+            (setup, squad::spawn, crate::selection::setup).chain(),
         )
-            .chain(),
-    );
+        .add_systems(
+            Update,
+            (
+                tactics::input.run_if(move || !benchmark),
+                controls.run_if(move || !benchmark),
+                save::shortcuts
+                    .run_if(resource_exists::<save::Slot>)
+                    .run_if(move || !benchmark),
+                squad::tick,
+                tactics::status,
+                squad::visuals,
+                camera.in_set(CameraUpdate),
+                capture,
+            )
+                .chain(),
+        );
     if config.campaign && (config.screenshot.is_some() || benchmark) {
         app.add_systems(Startup, snapshot_target.after(setup));
     } else if config.campaign {
         app.init_resource::<Zoom>()
             .add_systems(Update, zoom::update.after(tactics::input).before(controls));
         display::install(&mut app);
+        if let Some(origin) = entered {
+            benchmark::trace_window(&mut app, origin);
+        }
     }
     if config.campaign_view == View::Menu {
         app.add_systems(Startup, menu::spawn.after(setup))

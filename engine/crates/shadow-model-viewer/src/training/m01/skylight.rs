@@ -4,9 +4,14 @@ use super::MapCamera;
 use crate::environment::{Options, Quality, Weather};
 use bevy::{
     light::EnvironmentMapLight,
-    pbr::generate::{RenderEnvironmentMap, extract_generated_environment_map_entities},
+    pbr::{
+        ExtractedAtmosphere, LightProbeComponent, RenderViewLightProbes,
+        generate::{RenderEnvironmentMap, extract_generated_environment_map_entities},
+    },
     prelude::*,
-    render::{Extract, ExtractSchedule, RenderApp, sync_world::RenderEntity},
+    render::{
+        Extract, ExtractSchedule, Render, RenderApp, RenderSystems, sync_world::RenderEntity,
+    },
 };
 use std::time::Duration;
 
@@ -102,18 +107,92 @@ fn reuse_skylight(
     }
 }
 
+type SkyProbes = RenderViewLightProbes<EnvironmentMapLight>;
+
+// The campaign always pairs its atmosphere with a generated environment
+// map. Bevy gathers probes before the first GPU image upload, so its first
+// extraction can have an atmosphere but no probe bindings. Use the final
+// mesh pipeline from the outset. An empty probe list binds Bevy's fallback
+// textures and sets view_cubemap_index to -1, contributing no sky light.
+// The next extraction replaces it when the actual maps become available.
+fn prepare_sky_bindings(
+    mut commands: Commands,
+    waiting: Query<Entity, (With<ExtractedAtmosphere>, Without<SkyProbes>)>,
+) {
+    for view in &waiting {
+        commands
+            .entity(view)
+            .insert(EnvironmentMapLight::create_render_view_light_probes(
+                None,
+                &default(),
+            ));
+    }
+}
+
 pub(super) fn install(app: &mut App) {
     if let Some(renderer) = app.get_sub_app_mut(RenderApp) {
-        renderer.add_systems(
-            ExtractSchedule,
-            reuse_skylight.after(extract_generated_environment_map_entities),
-        );
+        renderer
+            .add_systems(
+                ExtractSchedule,
+                reuse_skylight.after(extract_generated_environment_map_entities),
+            )
+            .add_systems(
+                Render,
+                prepare_sky_bindings
+                    .after(RenderSystems::ExtractCommands)
+                    .before(RenderSystems::PrepareAssets),
+            );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_waiting_sky_views_receive_empty_bindings() {
+        use bevy::pbr::environment_map::EnvironmentMapIds;
+        let mut app = App::new();
+        app.add_systems(Update, prepare_sky_bindings);
+        let sky = || ExtractedAtmosphere {
+            inner_radius: 1.,
+            outer_radius: 2.,
+            ground_albedo: Vec3::ZERO,
+            medium: default(),
+            world_to_atmosphere: Mat4::IDENTITY,
+        };
+        let camera = app.world_mut().spawn(sky()).id();
+        let other = app.world_mut().spawn_empty().id();
+        app.update();
+        assert!(
+            app.world()
+                .get::<SkyProbes>(camera)
+                .unwrap()
+                .binding_index_to_textures
+                .is_empty()
+        );
+        assert!(app.world().get::<SkyProbes>(other).is_none());
+        let mut uploaded = EnvironmentMapLight::create_render_view_light_probes(None, &default());
+        uploaded.binding_index_to_textures.push(EnvironmentMapIds {
+            diffuse: default(),
+            specular: default(),
+        });
+        app.world_mut().entity_mut(camera).insert(uploaded);
+        app.update();
+        assert_eq!(
+            app.world()
+                .get::<SkyProbes>(camera)
+                .unwrap()
+                .binding_index_to_textures
+                .len(),
+            1
+        );
+        app.world_mut()
+            .entity_mut(camera)
+            .remove::<(ExtractedAtmosphere, SkyProbes)>();
+        app.update();
+        assert!(app.world().get::<SkyProbes>(camera).is_none());
+    }
 
     fn warmed() -> (History, Sky) {
         let mut history = History::default();

@@ -3,9 +3,11 @@
 use super::*;
 use bevy::render::{
     Render, RenderSystems,
-    render_resource::{CachedPipelineState, PipelineCache},
+    render_resource::{CachedPipelineState, PipelineCache, PipelineDescriptor},
+    renderer::{RenderGraph, RenderGraphSystems},
+    view::ExtractedWindow,
 };
-use std::{path::Path, time::Instant};
+use std::{collections::BTreeMap, path::Path, time::Instant};
 
 const WARMUP: usize = 90;
 const STEPS: usize = 96;
@@ -47,6 +49,8 @@ impl StartupProfile {
 #[derive(Default, serde::Serialize)]
 struct RenderSample {
     render_ms: f64,
+    before_graph_ms: Option<f64>,
+    ready_now: BTreeMap<String, usize>,
     ready: usize,
     pending: usize,
     failed: usize,
@@ -55,33 +59,117 @@ struct RenderSample {
 #[derive(Default, Resource)]
 struct RenderWarmup {
     start: Option<Instant>,
+    graph: Option<Instant>,
+    ready: Vec<bool>,
+    trace: Option<Instant>,
+    acquired: bool,
     frames: usize,
     completed: Option<RenderSample>,
 }
 
 fn start_render(mut warmup: ResMut<RenderWarmup>) {
-    if warmup.frames < WARMUP {
+    let limit = if warmup.trace.is_some() { 12 } else { WARMUP };
+    if warmup.frames < limit {
         warmup.start = Some(Instant::now());
     }
 }
 
-fn finish_render(mut warmup: ResMut<RenderWarmup>, cache: Res<PipelineCache>) {
+// Bevy processes the pipeline queue before running the root render graph.
+// Observe this boundary without processing the queue a second time.
+fn graph_started(mut warmup: ResMut<RenderWarmup>, windows: Query<&ExtractedWindow>) {
+    if warmup.start.is_some() {
+        warmup.graph = Some(Instant::now());
+        warmup.acquired = windows
+            .single()
+            .is_ok_and(|w| w.swap_chain_texture.is_some());
+    }
+}
+
+impl RenderWarmup {
+    fn transition(&mut self, id: usize, ready: bool) -> bool {
+        if id >= self.ready.len() {
+            self.ready.resize(id + 1, false);
+        }
+        !std::mem::replace(&mut self.ready[id], ready) && ready
+    }
+}
+
+fn finish_render(
+    mut warmup: ResMut<RenderWarmup>,
+    cache: Res<PipelineCache>,
+    windows: Query<&ExtractedWindow>,
+) {
     let Some(start) = warmup.start.take() else {
         return;
     };
+    let end = Instant::now();
     let mut sample = RenderSample {
-        render_ms: start.elapsed().as_secs_f64() * 1000.,
+        render_ms: end.duration_since(start).as_secs_f64() * 1000.,
+        before_graph_ms: warmup
+            .graph
+            .take()
+            .map(|t| t.duration_since(start).as_secs_f64() * 1000.),
         ..default()
     };
-    for pipeline in cache.pipelines() {
+    for (id, pipeline) in cache.pipelines().enumerate() {
+        if warmup.transition(id, matches!(pipeline.state, CachedPipelineState::Ok(_))) {
+            let name = match &pipeline.descriptor {
+                PipelineDescriptor::RenderPipelineDescriptor(p) => &p.label,
+                PipelineDescriptor::ComputePipelineDescriptor(p) => &p.label,
+                PipelineDescriptor::MeshPipelineDescriptor(p) => &p.label,
+            };
+            *sample
+                .ready_now
+                .entry(name.as_deref().unwrap_or("unnamed").to_owned())
+                .or_default() += 1;
+        }
         match pipeline.state {
             CachedPipelineState::Ok(_) => sample.ready += 1,
             CachedPipelineState::Queued | CachedPipelineState::Creating(_) => sample.pending += 1,
             CachedPipelineState::Err(_) => sample.failed += 1,
         }
     }
-    warmup.completed = Some(sample);
     warmup.frames += 1;
+    if let Some(entered) = warmup.trace {
+        // A consumed surface means Bevy scheduled presentation. A monitor
+        // can still be occluded and the GPU can still be rendering.
+        let surface = windows.single().ok();
+        let scheduled = warmup.acquired && surface.is_some_and(|w| w.swap_chain_texture.is_none());
+        eprintln!(
+            "M01 startup {}",
+            serde_json::json!({
+                "frame": warmup.frames,
+                "elapsed_ms": end.duration_since(entered).as_secs_f64() * 1000.,
+                "surface": surface.map(|w| [w.physical_width, w.physical_height]),
+                "present_scheduled": scheduled, "sample": sample
+            })
+        );
+    } else {
+        warmup.completed = Some(sample);
+    }
+}
+
+fn instrument_render(render: &mut SubApp, trace: Option<Instant>) {
+    render
+        .insert_resource(RenderWarmup { trace, ..default() })
+        .add_systems(RenderGraph, graph_started.before(RenderGraphSystems::Begin))
+        .add_systems(
+            Render,
+            (
+                start_render
+                    .after(RenderSystems::Prepare)
+                    .before(RenderSystems::Render),
+                finish_render
+                    .after(RenderSystems::Render)
+                    .before(RenderSystems::Cleanup),
+            ),
+        );
+}
+
+pub(super) fn trace_window(app: &mut App, origin: Instant) {
+    if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
+        instrument_render(render, Some(origin));
+    }
 }
 
 fn pose(frame: usize) -> Orbit {
@@ -177,17 +265,7 @@ fn observe_extraction(app: &mut App) {
     if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp)
         && let Some(mut extract) = render.take_extract()
     {
-        render.init_resource::<RenderWarmup>().add_systems(
-            Render,
-            (
-                start_render
-                    .after(RenderSystems::Prepare)
-                    .before(RenderSystems::Render),
-                finish_render
-                    .after(RenderSystems::Render)
-                    .before(RenderSystems::Cleanup),
-            ),
-        );
+        instrument_render(render, None);
         render.set_extract(move |main, sub| {
             let now = Instant::now();
             let wait = main.resource_mut::<Probe>().wait_start.take();
@@ -309,6 +387,18 @@ pub(super) fn install(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn readiness_counts_transitions_including_recompilation() {
+        let mut sample = RenderWarmup::default();
+        assert!(!sample.transition(1, false));
+        assert!(sample.transition(0, true));
+        assert!(sample.transition(1, true));
+        assert!(!sample.transition(0, true));
+        assert!(!sample.transition(1, false));
+        assert!(sample.transition(1, true));
+        assert!(!sample.transition(0, true));
+    }
 
     #[cfg(not(target_arch = "wasm32"))]
     #[test]

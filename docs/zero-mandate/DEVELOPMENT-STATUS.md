@@ -1060,13 +1060,57 @@ gestures, mixed input at 1×, 1.5× and 2× scale and the Legacy input path.
 Verified the local app signature, all 208 source hashes and the CH01
 cross-process campaign checks. No public deployment.
 
+## 2026-12-30 — ZM-024 on main — Avoid transient sky pipelines at M01 startup
+
+The campaign now prepares 13 sets of material textures on Bevy workers
+while the renderer and window initialize. Startup consumes the result
+once and registers assets in their previous order. Atmospheric views
+use empty environment bindings while the sky maps upload. This lets
+Bevy compile the final mesh pipeline variants immediately. The empty
+bindings contribute no light and never overwrite uploaded maps.
+
+The benchmark now records time before render graph entry and counts
+newly ready pipelines by label. The optional native window trace in
+[PLAYTEST.md](PLAYTEST.md) covers the first 12 render samples.
+
+Compared signed Intel Mac packages on the Radeon Pro 555X. The baseline
+was `96dc377` with the same instrumentation. Ran four fresh processes per
+package with warm system caches, disposable profiles, Russian UI, Auto
+quality, a 1280 × 720 window on a 2560 × 1440 Retina surface, clear skies,
+a fixed 13:00 clock and the 44 m HQ camera.
+
+| Native startup measurement | Baseline | Updated |
+| --- | ---: | ---: |
+| Median M01 entry to first scheduled presentation | 4939.5 ms | 3849.6 ms |
+| Range across four runs | 4918.9–5925.1 ms | 3805.2–4752.5 ms |
+| Median time before graph entry on render sample 3 | 1091.12 ms | 0.06 ms |
+| Newly ready pipelines on sample 3 | 18 | 0 |
+| Ready pipelines by sample 12 | 124 | 106 |
+
+All eight runs first scheduled presentation on sample 4 with no pipeline
+errors. The 22.1% reduction applies to this warm startup interval only.
+Process launch, GPU completion and physical display timing remain unmeasured.
+Initial Metal compilation can still take tens of seconds.
+
+The offscreen 1280 × 720 route after warmup averaged 29.21 FPS in clear
+daylight (41.65 ms p95) and 38.54 FPS at mission arrival (32.33 ms p95).
+Low quality retained 98 pipelines in both builds. Compared five pairs of
+captures covering HQ, rain, snow, the cutaway interior and dock reflections.
+In a separate native window, synthetic reverse scrolling from 44 m to
+72.54375 m kept the HQ, trees, squad and jetty visible. F5 saved that
+pose and a separate continue process retained it.
+
+Workspace formatting, 986 tests, strict all-target Clippy and the offline
+release build passed. Verified the local app signature, all 208 source
+hashes and the cross-process CH01 campaign checks. No public deployment.
+
 ## Current next task
 
-ZM-024. Measure first visible frame latency in a foreground Retina
-window and identify expensive startup pipelines. Verify physical
-trackpad gestures and monitor transfers. Repeat the weather and camera
-route on Apple Silicon, Windows and Linux. The opening briefing, tree
-damage and final audio and art remain open.
+ZM-024. Measure cold startup and time to the first visible frame, and
+provide feedback during initialization. Verify physical trackpad gestures
+and monitor transfers. Repeat the weather and camera route on Apple Silicon,
+Windows and Linux. The opening briefing, tree damage and final audio and art
+remain open.
 
 ## Checks and blockers at the original design handoff
 

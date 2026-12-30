@@ -267,6 +267,41 @@ render threads can overlap. Do not add their durations together. These
 samples cannot isolate shader compiler time or establish when a frame
 appeared on the monitor.
 
+Each render sample also reports `before_graph_ms`, the part of
+`render_ms` that elapsed before Bevy entered its root render graph.
+This includes pipeline queue processing. The `ready_now` object groups
+pipelines that became ready on this frame by label. A label can describe
+several variants. A pipeline that leaves the ready state and later
+returns is counted again.
+
+### Check startup in a native window
+
+To trace an interactive launch on macOS or Linux, run the following
+command from a terminal. On Windows, set the same environment variable
+for the process. Keep the window visible. Use the same display, scale,
+quality, time and starting camera for each comparison.
+
+```sh
+profile=$(mktemp -d) || exit 1
+ZERO_MANDATE_HOME="$profile" ZERO_MANDATE_TRACE_STARTUP=1 zero-mandate \
+  --campaign new --campaign-file "$profile/test.json" --language ru \
+  --window 1280x720 --weather clear --time-of-day 13 --day-length 0 \
+  --camera-orbit 1778,6,-2384,2.35,0.55,44
+```
+
+The game writes up to 12 lines prefixed with `M01 startup` to standard
+error and stays playable. The regular camera benchmark and screenshots
+ignore this switch. Each JSON record includes the physical surface size,
+render sample and elapsed time from M01 entry. On a 2× display, expect
+a 2560 × 1440 surface for this window.
+
+Use the first `present_scheduled: true` as a marker for the point at
+which Bevy handed a surface texture to the presentation queue. If none
+appears, record the measurement as unavailable. GPU completion, monitor
+scanout and whether the player saw the scene require separate checks.
+Keep initial launches separate from repeated runs and record the range
+alongside the median. Do not clear the system shader cache.
+
 ### Diagnose a slow camera frame
 
 The `stages` array lines up with `frame_ms` after warmup. For example,

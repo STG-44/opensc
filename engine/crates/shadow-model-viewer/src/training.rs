@@ -1245,6 +1245,7 @@ fn sun_cascades(count: usize) -> bevy::light::CascadeShadowConfig {
 pub(crate) fn setup(
     mut commands: Commands,
     mut preview: ResMut<Preview>,
+    mut pending: Option<ResMut<m01::PendingFinishes>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
@@ -1335,7 +1336,7 @@ pub(crate) fn setup(
         commands.insert_resource(m01::TerrainTint(
             scene.texture.data.expect("M01 terrain tints"),
         ));
-        let finishes = m01::Finishes::load(&mut images, &mut materials);
+        let finishes = m01::Finishes::load(&mut images, &mut materials, pending.as_deref_mut());
         let ground = finishes.ground.clone();
         commands.insert_resource(finishes);
         ground

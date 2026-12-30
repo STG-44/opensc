@@ -6,7 +6,7 @@ use bevy::{
         CompressedImageFormats, ImageAddressMode, ImageSampler, ImageSamplerDescriptor, ImageType,
     },
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
-    tasks::ComputeTaskPool,
+    tasks::{AsyncComputeTaskPool, ComputeTaskPool, Task, block_on},
 };
 
 const YARD: &[u8] = include_bytes!("../../../../../../assets/m01/materials/yard.png");
@@ -294,11 +294,19 @@ impl Maps {
     }
 }
 
-impl Finishes {
-    pub(crate) fn load(
-        images: &mut Assets<Image>,
-        materials: &mut Assets<StandardMaterial>,
-    ) -> Self {
+// Start the CPU work as soon as Bevy has installed its task pools.
+// Renderer and window setup can overlap it. The asset stores are only
+// touched by the original startup system, in the original handle order.
+#[derive(Resource)]
+pub(crate) struct PendingFinishes(Option<Task<[Maps; 13]>>);
+
+impl PendingFinishes {
+    pub(in crate::training::m01) fn start(app: &mut App) {
+        let task = AsyncComputeTaskPool::get().spawn(async { Self::prepare() });
+        app.insert_resource(Self(Some(task)));
+    }
+
+    fn prepare() -> [Maps; 13] {
         let pool = ComputeTaskPool::get();
         let decoded = pool.scope(|scope| {
             for bytes in [YARD, CLAY] {
@@ -322,26 +330,40 @@ impl Finishes {
             for bytes in [BARK, LEAVES, SPRUCE, WOODLAND] {
                 scope.spawn(async move { Maps::whole(bytes) });
             }
+            scope.spawn(async {
+                Maps {
+                    albedo: storefronts::atlas(),
+                    normals: None,
+                }
+            });
         });
-        let Ok(
-            [
-                lime,
-                oak,
-                grass,
-                gravel,
-                tile,
-                asphalt,
-                setts,
-                slabs,
-                bark,
-                leaves,
-                needles,
-                woodland,
-            ],
-        ) = <[Maps; 12]>::try_from(maps)
-        else {
-            unreachable!()
-        };
+        maps.try_into().unwrap_or_else(|_| unreachable!())
+    }
+}
+
+impl Finishes {
+    pub(crate) fn load(
+        images: &mut Assets<Image>,
+        materials: &mut Assets<StandardMaterial>,
+        pending: Option<&mut PendingFinishes>,
+    ) -> Self {
+        let [
+            lime,
+            oak,
+            grass,
+            gravel,
+            tile,
+            asphalt,
+            setts,
+            slabs,
+            bark,
+            leaves,
+            needles,
+            woodland,
+            signs,
+        ] = pending
+            .and_then(|pending| pending.0.take())
+            .map_or_else(PendingFinishes::prepare, block_on);
         let mut add = |maps: Maps, roughness, alpha_mode| {
             materials.add(StandardMaterial {
                 base_color_texture: Some(images.add(maps.albedo)),
@@ -354,14 +376,7 @@ impl Finishes {
             })
         };
         Self {
-            signs: add(
-                Maps {
-                    albedo: storefronts::atlas(),
-                    normals: None,
-                },
-                0.58,
-                AlphaMode::Opaque,
-            ),
+            signs: add(signs, 0.58, AlphaMode::Opaque),
             plaster: add(lime, 0.91, AlphaMode::Opaque),
             oak: add(oak, 0.79, AlphaMode::Opaque),
             ground: add(grass, 0.96, AlphaMode::Opaque),
@@ -395,9 +410,17 @@ mod tests {
     #[test]
     fn bundled_finishes_share_complete_filtered_textures() {
         ComputeTaskPool::get_or_init(bevy::tasks::TaskPool::new);
+        AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::new);
+        let mut app = App::new();
+        PendingFinishes::start(&mut app);
+        let mut pending = app
+            .world_mut()
+            .remove_resource::<PendingFinishes>()
+            .unwrap();
         let mut materials = Assets::<StandardMaterial>::default();
         let mut images = Assets::<Image>::default();
-        let f = Finishes::load(&mut images, &mut materials);
+        let f = Finishes::load(&mut images, &mut materials, Some(&mut pending));
+        assert!(pending.0.is_none());
         assert_eq!(materials.len(), 13);
         assert_eq!(images.len(), 20);
         for handle in [
