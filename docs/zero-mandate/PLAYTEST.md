@@ -185,10 +185,19 @@ The reference library stays outside source control and release packages.
 
 ## Camera and sector checks
 
-- Open Still Water, centre the pointer over the world and alternate short
-  trackpad gestures with wheel steps. A 48-pixel scroll should match one
-  wheel step. Momentum is capped at two steps per frame. Check both limits
-  of the interactive orbit (2.5–180 m). Explicit screenshot poses are independent.
+- Centre the pointer over the field. After the camera settles, a scroll of
+  48 logical pixels should match one wheel step. At 200% scale that is
+  96 physical pixels. On macOS, spread two fingers to zoom in and pinch
+  to zoom out. Try a small correction immediately after a fast gesture.
+  The first reversed input should cancel the previous motion.
+- Up to five wheel steps can remain pending. A single frame applies at
+  most two. Check both limits of the interactive orbit (2.5–180 m), then
+  reverse direction. Resting against a limit should leave no delay.
+  Explicit screenshot poses and the automated camera route are independent.
+- Try scrolling over the left panel, the squad buttons and a drag selection.
+  Switch to direct control, open HQ, press Home, reload or switch windows
+  during zoom. Returning to the field should not replay a stored gesture.
+  Test keyboard zoom and confirm that Legacy retains its original controls.
 - At 05:51 in clear weather, compare `1764,5,-2380,2.38,0.30,54` and
   `1764,5,-2380,2.38,0.30,140`. Look for a horizontal light boundary across
   the reservoir. Repeat at 13:00 to check bank reflections and tree shadows.
@@ -231,6 +240,32 @@ separately because its zoom changes camera altitude. The last two runs
 use a running clock. They reproduce starting conditions, but a slower run
 can advance the sun further. This does not measure display presentation
 or isolated GPU time.
+
+### Compare startup and repeat launches
+
+Run the same packaged application twice with fresh report paths. Keep the
+same camera, clock, graphics settings and window size. Leave system caches
+alone. A first run can already benefit from earlier shader compilation.
+
+The `startup` object records cumulative milliseconds from entry into M01.
+The origin excludes OS launch, argument parsing and other earlier work.
+
+| Marker | Meaning |
+| --- | --- |
+| `scene_prepared_ms` | Terrain and scene preparation returned. |
+| `app_configured_ms` | Campaign state, plugins and systems have been configured. |
+| `pre_startup_ms` | The pre-startup schedule is running. |
+| `first_update_ms` | The route receives its first update after startup systems. |
+| `route_start_ms` | The 90 warmup intervals have finished and route measurement begins. |
+
+The 90 values in `startup.warmup_frame_ms` sum to the difference between
+the last two markers. The separate `warmup_renders` list follows render
+schedule order. Each entry times the render set, including pipeline queue
+processing and command submission, and counts ready, pending and failed
+pipelines immediately afterward. Some errors may be retried. The main and
+render threads can overlap. Do not add their durations together. These
+samples cannot isolate shader compiler time or establish when a frame
+appeared on the monitor.
 
 ### Diagnose a slow camera frame
 

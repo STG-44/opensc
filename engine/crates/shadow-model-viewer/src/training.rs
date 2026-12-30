@@ -1629,7 +1629,7 @@ pub(crate) fn controls(
     input: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
-    scroll: Res<AccumulatedMouseScroll>,
+    scroll: (Res<AccumulatedMouseScroll>, Option<Res<m01::Zoom>>),
     time: Res<Time>,
     window: Single<&Window>,
     preview: Res<Preview>,
@@ -1644,6 +1644,10 @@ pub(crate) fn controls(
     camera: (Option<Res<CameraOptions>>, Option<Res<m01::TacticalInput>>),
 ) {
     let (camera_options, tactical) = camera;
+    let (scroll, zoom) = scroll;
+    if zoom.is_some() && !window.focused {
+        return;
+    }
     if inventory.is_some_and(|inv| inv.open || inv.consumed_input) {
         return;
     }
@@ -1725,9 +1729,12 @@ pub(crate) fn controls(
     } else {
         0.0
     };
-    let wheel = if pointer_blocked { 0. } else { scroll.delta.y };
+    let (unit, amount) = zoom.as_ref().map_or((scroll.unit, scroll.delta.y), |z| {
+        (MouseScrollUnit::Line, z.lines)
+    });
+    let wheel = if pointer_blocked { 0. } else { amount };
     orbit.distance = if preview.first_area {
-        tactical_distance(orbit.distance, scroll.unit, wheel, keyboard_zoom * dt)
+        tactical_distance(orbit.distance, unit, wheel, keyboard_zoom * dt)
     } else {
         (orbit.distance * (-wheel * 0.1 + keyboard_zoom * dt).exp())
             .clamp(if playable { 2.5 } else { 5.0 }, preview.span * 3.0)

@@ -1016,12 +1016,57 @@ shore and HQ cutaway captures. At the same hour with 1.1 s between wind
 samples the tree region changed while the wall remained stable. Formatting,
 strict workspace Clippy and 972 tests passed. No public deployment.
 
+## 2026-12-30 — ZM-024 on main — Smooth tactical zoom and measure M01 startup
+
+The interactive campaign now converts wheel steps, scaled pixel events
+and pinch gestures separately before smoothing the combined input. At
+normal frame rates a single step travels about 95% of its distance in
+100 ms. Pending motion is limited to five steps and each frame applies
+at most two. Reversing direction cancels residual motion. Focus changes,
+blocked input and camera resets clear the queue. The automated route,
+explicit screenshot poses and OpenSC Legacy retain their prior controls.
+
+The camera benchmark now records M01 setup, the first update, 90 warmup
+intervals and a separate series of 90 render timings with pipeline counts.
+All three packaged Intel macOS runs used Auto at 1280 × 720 offscreen,
+a 120-minute day and 384 measured intervals after warmup. Daylight used
+clear weather at 13:00. Existing system caches were left intact. Times
+through route start are cumulative from M01 entry.
+
+| Run | Scene ready, ms | First update, ms | Route start, ms | FPS | p95, ms | Over 60 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Daylight | 170.7 | 1740.6 | 8578.6 | 29.36 | 41.26 | 1 |
+| Daylight repeat | 316.3 | 1581.3 | 8553.2 | 29.37 | 40.03 | 0 |
+| Arrival | 199.2 | 1342.0 | 7888.9 | 38.50 | 32.15 | 0 |
+
+The second and third daylight render samples took 1.47–1.50 s and
+1.17 s as the ready count rose from 13 to 102 to 120. No pipeline
+errors were recorded. These CPU intervals include queue processing
+and submission and can overlap main-world updates. First visible
+frame latency and isolated compiler time remain unknown.
+
+The first native window capture stayed blank and could not receive
+input. The external volume also briefly became unavailable. The cause
+is unconfirmed. A fresh launch on the Radeon Pro 555X displayed M01
+on Retina. A synthetic scroll over HQ moved the camera from 44 m to
+26.68735 m with the buildings, trees and bank still visible. An F5 save
+in a disposable profile retained the exact camera pose across a separate
+continue process. Live reverse scrolling could not be verified after
+window automation lost access.
+
+Workspace formatting, strict all-target Clippy and 982 tests passed.
+Tests covered event bursts at 15–120 Hz, direction changes, blocked
+gestures, mixed input at 1×, 1.5× and 2× scale and the Legacy input path.
+Verified the local app signature, all 208 source hashes and the CH01
+cross-process campaign checks. No public deployment.
+
 ## Current next task
 
-ZM-024. Profile cold startup, check trackpad motion on Intel macOS
-and repeat the weather and camera route on Apple Silicon, Windows and
-Linux. Monitor transfers, the opening briefing, tree damage and final
-audio and art remain open.
+ZM-024. Measure first visible frame latency in a foreground Retina
+window and identify expensive startup pipelines. Verify physical
+trackpad gestures and monitor transfers. Repeat the weather and camera
+route on Apple Silicon, Windows and Linux. The opening briefing, tree
+damage and final audio and art remain open.
 
 ## Checks and blockers at the original design handoff
 

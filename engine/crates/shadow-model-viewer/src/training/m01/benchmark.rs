@@ -1,12 +1,88 @@
 //! A repeatable camera workload. Wall time between successive updates includes
 //! render backpressure. It is not a GPU timer or a display refresh measurement.
 use super::*;
+use bevy::render::{
+    Render, RenderSystems,
+    render_resource::{CachedPipelineState, PipelineCache},
+};
 use std::{path::Path, time::Instant};
 
 const WARMUP: usize = 90;
 const STEPS: usize = 96;
 const LEGS: [&str; 4] = ["landing", "woodland", "village", "return"];
 const FRAMES: usize = STEPS * LEGS.len();
+
+// All milestones use the same monotonic origin at M01 entry. Wall time
+// inside the render schedule can overlap the next main-world update.
+#[derive(serde::Serialize)]
+pub(super) struct StartupProfile {
+    #[serde(skip)]
+    entered: Instant,
+    scene_prepared_ms: f64,
+    app_configured_ms: f64,
+    pre_startup_ms: Option<f64>,
+    first_update_ms: Option<f64>,
+    route_start_ms: Option<f64>,
+    warmup_frame_ms: Vec<f64>,
+}
+
+impl StartupProfile {
+    pub(super) fn after_prepare(entered: Instant) -> Self {
+        Self {
+            entered,
+            scene_prepared_ms: entered.elapsed().as_secs_f64() * 1000.,
+            app_configured_ms: 0.,
+            pre_startup_ms: None,
+            first_update_ms: None,
+            route_start_ms: None,
+            warmup_frame_ms: Vec::with_capacity(WARMUP),
+        }
+    }
+
+    fn elapsed_ms(&self, now: Instant) -> f64 {
+        now.duration_since(self.entered).as_secs_f64() * 1000.
+    }
+}
+
+#[derive(Default, serde::Serialize)]
+struct RenderSample {
+    render_ms: f64,
+    ready: usize,
+    pending: usize,
+    failed: usize,
+}
+
+#[derive(Default, Resource)]
+struct RenderWarmup {
+    start: Option<Instant>,
+    frames: usize,
+    completed: Option<RenderSample>,
+}
+
+fn start_render(mut warmup: ResMut<RenderWarmup>) {
+    if warmup.frames < WARMUP {
+        warmup.start = Some(Instant::now());
+    }
+}
+
+fn finish_render(mut warmup: ResMut<RenderWarmup>, cache: Res<PipelineCache>) {
+    let Some(start) = warmup.start.take() else {
+        return;
+    };
+    let mut sample = RenderSample {
+        render_ms: start.elapsed().as_secs_f64() * 1000.,
+        ..default()
+    };
+    for pipeline in cache.pipelines() {
+        match pipeline.state {
+            CachedPipelineState::Ok(_) => sample.ready += 1,
+            CachedPipelineState::Queued | CachedPipelineState::Creating(_) => sample.pending += 1,
+            CachedPipelineState::Err(_) => sample.failed += 1,
+        }
+    }
+    warmup.completed = Some(sample);
+    warmup.frames += 1;
+}
 
 fn pose(frame: usize) -> Orbit {
     // East, north, yaw, pitch and orbit distance in metres. Each leg uses
@@ -53,6 +129,7 @@ struct Probe {
     landscape_start: Option<Instant>,
     wait_start: Option<Instant>,
     current: Stages,
+    warmup_renders: Vec<RenderSample>,
 }
 
 #[derive(Default, serde::Serialize)]
@@ -100,9 +177,25 @@ fn observe_extraction(app: &mut App) {
     if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp)
         && let Some(mut extract) = render.take_extract()
     {
+        render.init_resource::<RenderWarmup>().add_systems(
+            Render,
+            (
+                start_render
+                    .after(RenderSystems::Prepare)
+                    .before(RenderSystems::Render),
+                finish_render
+                    .after(RenderSystems::Render)
+                    .before(RenderSystems::Cleanup),
+            ),
+        );
         render.set_extract(move |main, sub| {
             let now = Instant::now();
             let wait = main.resource_mut::<Probe>().wait_start.take();
+            // Take the preceding render's result before this extraction.
+            // Keep separate timelines even when render pipelining is disabled.
+            if let Some(sample) = sub.resource_mut::<RenderWarmup>().completed.take() {
+                main.resource_mut::<Probe>().warmup_renders.push(sample);
+            }
             extract(main, sub);
             let mut probe = main.resource_mut::<Probe>();
             probe.current.render_wait_ms =
@@ -114,6 +207,7 @@ fn observe_extraction(app: &mut App) {
 
 #[derive(Resource)]
 struct Route {
+    startup: StartupProfile,
     output: File,
     frame: usize,
     start: Option<Instant>,
@@ -132,13 +226,20 @@ fn advance(
     let now = Instant::now();
     let frame = route.frame.saturating_sub(WARMUP);
     let completed = std::mem::take(&mut probe.current);
-    if route.frame >= WARMUP
-        && let Some(start) = route.start.replace(now)
-    {
-        route.stages.push(completed);
-        route
-            .samples
-            .push(now.duration_since(start).as_secs_f64() * 1000.);
+    if route.frame == 0 {
+        route.startup.first_update_ms = Some(route.startup.elapsed_ms(now));
+    }
+    if route.frame == WARMUP {
+        route.startup.route_start_ms = Some(route.startup.elapsed_ms(now));
+    }
+    if let Some(start) = route.start.replace(now) {
+        let ms = now.duration_since(start).as_secs_f64() * 1000.;
+        if route.frame <= WARMUP {
+            route.startup.warmup_frame_ms.push(ms);
+        } else {
+            route.stages.push(completed);
+            route.samples.push(ms);
+        }
     }
     if frame == FRAMES {
         let legs = LEGS
@@ -150,7 +251,8 @@ fn advance(
             "route": "m01-hq-village-v1", "warmup": WARMUP,
             "size": [window.width(), window.height()], "environment": settings.json(),
             "total": stats(&route.samples), "legs": legs, "frame_ms": route.samples,
-            "stages": route.stages
+            "stages": route.stages,
+            "startup": route.startup, "warmup_renders": probe.warmup_renders
         });
         match serde_json::to_writer_pretty(&mut route.output, &report) {
             Ok(()) => exit.write(AppExit::Success),
@@ -165,11 +267,18 @@ fn advance(
     route.frame += 1;
 }
 
-pub(super) fn install(app: &mut App, path: &Path) -> std::io::Result<()> {
+pub(super) fn install(
+    app: &mut App,
+    path: &Path,
+    mut startup: StartupProfile,
+) -> std::io::Result<()> {
+    let output = File::create_new(path)?;
     observe_extraction(app);
+    startup.app_configured_ms = startup.elapsed_ms(Instant::now());
     app.init_resource::<Probe>()
         .insert_resource(Route {
-            output: File::create_new(path)?,
+            startup,
+            output,
             frame: 0,
             start: None,
             samples: Vec::with_capacity(FRAMES),
@@ -190,6 +299,9 @@ pub(super) fn install(app: &mut App, path: &Path) -> std::io::Result<()> {
                     .after(landscape::woodland::detail),
             ),
         )
+        .add_systems(PreStartup, |mut route: ResMut<Route>| {
+            route.startup.pre_startup_ms = Some(route.startup.elapsed_ms(Instant::now()));
+        })
         .add_systems(Last, count_meshes);
     Ok(())
 }
@@ -217,7 +329,12 @@ mod tests {
         let mut render = app.remove_sub_app(RenderApp).unwrap();
         let mut sync = app.remove_sub_app(RenderExtractApp).unwrap();
         let main = app.world_mut();
+        render.world_mut().resource_mut::<RenderWarmup>().completed = Some(RenderSample {
+            ready: 42,
+            ..default()
+        });
         render.extract(main);
+        assert_eq!(main.resource::<Probe>().warmup_renders[0].ready, 42);
         let sample = &main.resource::<Probe>().current;
         assert_eq!(sample.meshes_changed, 1);
         assert!(sample.render_wait_ms.is_none());
@@ -230,6 +347,7 @@ mod tests {
         assert!(sample.render_wait_ms.is_some());
         render.extract(main);
         assert!(main.resource::<Probe>().current.render_wait_ms.is_none());
+        assert_eq!(main.resource::<Probe>().warmup_renders.len(), 1);
     }
 
     #[test]
@@ -239,9 +357,23 @@ mod tests {
         app.insert_resource(pose(0))
             .init_resource::<crate::environment::Options>();
         app.world_mut().spawn(Window::default());
-        install(&mut app, &path).unwrap();
-        assert!(install(&mut App::new(), &path).is_err());
-        app.world_mut().resource_mut::<Route>().frame = WARMUP - 1;
+        install(
+            &mut app,
+            &path,
+            StartupProfile::after_prepare(Instant::now()),
+        )
+        .unwrap();
+        assert!(
+            install(
+                &mut App::new(),
+                &path,
+                StartupProfile::after_prepare(Instant::now())
+            )
+            .is_err()
+        );
+        for _ in 0..WARMUP - 1 {
+            app.update();
+        }
         let mesh = app.world_mut().spawn(Mesh3d::default()).id();
         app.update();
         app.update();
@@ -250,6 +382,13 @@ mod tests {
         app.update();
         app.update();
         let route = app.world().resource::<Route>();
+        let startup = &route.startup;
+        assert!(startup.scene_prepared_ms <= startup.app_configured_ms);
+        assert!(startup.app_configured_ms <= startup.pre_startup_ms.unwrap());
+        assert!(startup.pre_startup_ms.unwrap() <= startup.first_update_ms.unwrap());
+        assert_eq!(startup.warmup_frame_ms.len(), WARMUP);
+        let warmup = startup.route_start_ms.unwrap() - startup.first_update_ms.unwrap();
+        assert!((warmup - startup.warmup_frame_ms.iter().sum::<f64>()).abs() < 1e-6);
         assert_eq!(route.stages.len(), 2);
         assert_eq!(route.stages.len(), route.samples.len());
         assert_eq!(route.stages[0].meshes_changed, 0);

@@ -33,9 +33,11 @@ mod save;
 mod skylight;
 mod squad;
 mod tactics;
+mod zoom;
 pub(crate) use blockout::Blockout;
 pub(crate) use squad::Squad;
 pub(super) use tactics::TacticalInput;
+pub(crate) use zoom::Zoom;
 
 #[derive(Component)]
 pub(super) struct ChapterBrief;
@@ -340,7 +342,9 @@ fn prepare(
 }
 
 pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(), Box<dyn Error>> {
+    let entered = config.benchmark.as_ref().map(|_| std::time::Instant::now());
     let (scene, spawn, mut site) = prepare(config)?;
+    let startup = entered.map(benchmark::StartupProfile::after_prepare);
     if let Some(output) = &config.scene_json {
         std::fs::write(output, serde_json::to_string_pretty(&scene.report)? + "\n")?;
         return Ok(());
@@ -665,12 +669,11 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
         )
             .chain(),
     );
-    if let Some(file) = &config.benchmark {
-        benchmark::install(&mut app, file)?;
-    }
     if config.campaign && (config.screenshot.is_some() || benchmark) {
         app.add_systems(Startup, snapshot_target.after(setup));
     } else if config.campaign {
+        app.init_resource::<Zoom>()
+            .add_systems(Update, zoom::update.after(tactics::input).before(controls));
         display::install(&mut app);
     }
     if config.campaign_view == View::Menu {
@@ -788,6 +791,9 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
             config.environment_time,
             config.environment_flash,
         ));
+    }
+    if let (Some(file), Some(profile)) = (&config.benchmark, startup) {
+        benchmark::install(&mut app, file, profile)?;
     }
     if !app.run().is_success() {
         return Err("M01 terrain playtest failed; see the game log".into());
