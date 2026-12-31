@@ -276,6 +276,20 @@ returns is counted again.
 
 ### Check startup in a native window
 
+Launch the menu, a new campaign and a saved game in separate processes.
+Look for the Still Water illustration, localized chapter name and loading
+message in the game window. Try clicking over a squad member, scrolling
+and pressing F5 during loading. No order, zoom or save should carry over.
+Once the scene is visible, confirm that the clock advances and controls
+work. The menu keeps its own pause until the player enters the chapter.
+Check the dock, the treeline and the HUD for missing objects. Minimize
+and restore the window during startup as a separate test.
+
+The loading screen shares the launcher's embedded artwork. The engine
+package records the repository asset `assets/still-water-launcher.png`
+under `shared/still-water-launcher.png` in its source inventory.
+The standalone game does not need a launcher installation.
+
 To trace an interactive launch on macOS or Linux, run the following
 command from a terminal. On Windows, set the same environment variable
 for the process. Keep the window visible. Use the same display, scale,
@@ -295,9 +309,17 @@ ignore this switch. Each JSON record includes the physical surface size,
 render sample and elapsed time from M01 entry. On a 2× display, expect
 a 2560 × 1440 surface for this window.
 
+On macOS, also look for `M01 native cover attached`. AppKit can attach
+the image to the existing window before Metal offers its first drawable.
+This marker measures the attachment request. It cannot tell when the
+compositor first displayed the image. `M01 loading artwork submitted`
+refers to the later GPU pass. The two use the same illustration.
+
 Use the first `present_scheduled: true` as a marker for the point at
-which Bevy handed a surface texture to the presentation queue. If none
-appears, record the measurement as unavailable. GPU completion, monitor
+which Bevy handed a surface texture to the presentation queue. Check
+`loading_screen` on **scheduled** frames only. Record the first loading
+frame and the first scene frame separately. If either does not occur
+in the sample, report that value as unavailable. GPU completion, monitor
 scanout and whether the player saw the scene require separate checks.
 Keep initial launches separate from repeated runs and record the range
 alongside the median. Do not clear the system shader cache.

@@ -1104,13 +1104,57 @@ Workspace formatting, 986 tests, strict all-target Clippy and the offline
 release build passed. Verified the local app signature, all 208 source
 hashes and the cross-process CH01 campaign checks. No public deployment.
 
+## 2026-12-31 — ZM-024 on main — Show localized artwork during CH01 startup
+
+Interactive Zero Mandate launches compose the studio's Still Water art
+once on a worker, with the chapter title and loading message in the
+selected language. The standalone binary embeds the image and fonts.
+AppKit can attach the image to the existing macOS window before Metal
+provides a drawable. The render pass uses the same image on all platforms.
+The game pauses virtual time and discards startup input until the scene
+is ready. Legacy, automated player reports, captures and benchmarks skip
+the loading screen.
+
+The overlay waits for two drawable frames with an empty pipeline queue.
+A 30 s fallback starts on the first drawable and requires the renderer to
+keep advancing. It cannot bound driver stalls. [PLAYTEST.md](PLAYTEST.md)
+explains how to trace the window, artwork and scene separately.
+
+Compared four alternating launches per signed Intel Mac package against
+`879511e` on a Radeon Pro 555X. Each used a fresh profile, warm system
+caches, Russian UI, Auto quality, clear weather at 13:00 and the 44 m HQ
+camera in a 1280 × 720 window on a 2560 × 1440 surface.
+
+| Time from M01 entry | Median | Range |
+| --- | ---: | ---: |
+| Previous first scheduled scene | 4922 ms | 4391–6222 ms |
+| AppKit image attachment | 1060 ms | 987–1793 ms |
+| First scheduled GPU artwork | 4727 ms | 4453–5796 ms |
+| First scheduled scene with the new loading screen | 4774 ms | 4502–5851 ms |
+
+All four updated runs switched from artwork to scene without a pipeline
+error or a return to the artwork in the first 12 samples. The timing ranges
+overlap. These measurements establish early feedback in the window.
+Physical display time and a cold startup speedup remain unverified. In a
+separate High menu run during a concurrent build, AppKit attached at 2.08 s
+and the renderer scheduled the scene at 67.16 s.
+
+Checked menu, new and continued games in separate processes. Inspected
+the HQ and squad in the native window. An F5 save retained its 13:00 clock
+and camera on reload. The 384-frame offscreen clear route averaged 27.13
+FPS with a 47.85 ms p95. Workspace formatting, 994 tests, strict all-target
+Clippy, the Intel release build and an Apple Silicon cargo check passed.
+Verified the app signature, all 212 source hashes and the CH01 campaign
+checks. The publication suite passed 22 tests and skipped two Linux checks.
+No public deployment.
+
 ## Current next task
 
-ZM-024. Measure cold startup and time to the first visible frame, and
-provide feedback during initialization. Verify physical trackpad gestures
-and monitor transfers. Repeat the weather and camera route on Apple Silicon,
-Windows and Linux. The opening briefing, tree damage and final audio and art
-remain open.
+ZM-024. Reduce cold pipeline compilation time and measure the first
+visible frame. Check minimize and restore during startup, physical
+trackpad gestures and monitor transfers. Repeat the weather and camera
+route on Apple Silicon, Windows and Linux. The opening briefing, tree
+damage and final audio and art remain open.
 
 ## Checks and blockers at the original design handoff
 

@@ -70,7 +70,10 @@ def source_hashes():
     paths += [PROJECT / "assets/m01" / name for name in
               ("first-area.heightfield", "still-water.heightfield", "blockout.json", "landscape.json", "TERRAIN-NOTICE.txt",
                "history.json", "otto.json", "routine.json")]
-    return {p.relative_to(PROJECT).as_posix(): digest(p) for p in sorted(paths)}
+    sources = {p.relative_to(PROJECT).as_posix(): digest(p) for p in sorted(paths)}
+    # The launcher and the campaign embed the same studio artwork.
+    sources["shared/still-water-launcher.png"] = digest(PROJECT.parent / "assets/still-water-launcher.png")
+    return sources
 
 
 def notices(metadata, destination):

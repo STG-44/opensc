@@ -98,6 +98,7 @@ fn finish_render(
     mut warmup: ResMut<RenderWarmup>,
     cache: Res<PipelineCache>,
     windows: Query<&ExtractedWindow>,
+    cover: Option<Res<loading::Cover>>,
 ) {
     let Some(start) = warmup.start.take() else {
         return;
@@ -141,7 +142,8 @@ fn finish_render(
                 "frame": warmup.frames,
                 "elapsed_ms": end.duration_since(entered).as_secs_f64() * 1000.,
                 "surface": surface.map(|w| [w.physical_width, w.physical_height]),
-                "present_scheduled": scheduled, "sample": sample
+                "present_scheduled": scheduled, "loading_screen": scheduled && cover.is_some(),
+                "sample": sample
             })
         );
     } else {

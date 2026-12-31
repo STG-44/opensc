@@ -21,6 +21,7 @@ mod hq;
 pub(super) use hq::View;
 mod interaction;
 mod landscape;
+mod loading;
 pub(crate) use landscape::finishes::{Finishes, PendingFinishes};
 pub(crate) use landscape::terrain::{TerrainSector, TerrainTint};
 mod menu;
@@ -683,6 +684,7 @@ pub(super) fn run(config: &Config, catalog: Option<&AssetCatalog>) -> Result<(),
         app.init_resource::<Zoom>()
             .add_systems(Update, zoom::update.after(tactics::input).before(controls));
         display::install(&mut app);
+        loading::install(&mut app, config.window, config.language.0, entered);
         if let Some(origin) = entered {
             benchmark::trace_window(&mut app, origin);
         }

@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 ab_glyph = "=0.2.32"
+image = { version = "0.25", default-features = false, features = ["bmp", "png"] }
+wgpu = { version = "30", default-features = false, features = ["wgsl"] }
 opensc-localization = { path = "../opensc-localization" }
 shadow-formats.workspace = true
 serde = { version = "1", features = ["derive"] }
@@ -33,3 +35,8 @@ path = "src/game.rs"
 name = "zero-mandate"
 path = "src/zero_mandate.rs"
 test = false
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSCell", "NSControl", "NSImage", "NSImageView", "NSResponder", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSArray", "NSString"] }
