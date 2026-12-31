@@ -1202,6 +1202,28 @@ and skipped two Linux checks. Verified the five workflow entries locally.
 The launcher distribution remains at 0.4.6 on its four existing targets.
 The game release is pending native validation and server promotion.
 
+## 2026-12-31 — Zero Mandate Test published
+
+Published `0.1.0-zm-test.20261231.1` from [run 52923333734](https://github.com/STG-44/opensc/actions/runs/52923333734)
+at `67593ae59e2735e57f8bf2fcc71ff31ee1affaaf`. The native Windows x64,
+Linux x64, Linux ARM64, macOS Intel and Apple Silicon jobs passed the
+workspace checks and started CH01 headlessly. Checked all five artifact
+digests and the 212 source inputs in each package. Verified the macOS
+code signatures and tested an isolated clean install with the distributed
+0.4.6 launcher on Intel macOS. The campaign checks passed. A separate
+profile upgraded from `0.1.0-zm-test.20261226.1` through the public Test
+endpoint, passed SHA-256 verification and resumed its previous CH01 save
+with the same campaign ID.
+
+Verified 25 game files and the Linux ARM64 standalone archive over HTTPS.
+The [campaign page](https://shadow-test.zaikinagroup.ru/downloads/zero-mandate/)
+links the archive and checksum because launcher 0.4.6 ships on the other
+four platforms. Verified the three live pages, Test release and status
+records. Preserved the prior release and rollback copies. The launcher
+index, OpenSC Legacy, original client alias and empty Prod are unchanged.
+
+Development is paused at the owner's request. The work below remains open.
+
 ## Current next task
 
 ZM-024. Profile the render thread during slow camera frames and cold

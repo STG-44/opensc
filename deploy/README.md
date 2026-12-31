@@ -12,6 +12,21 @@ Follow the [signing and migration procedure](../docs/LAUNCHER-UPDATES.md).
 Preserve the old index and payloads. The three game channels use separate
 manifests. A launcher publication must leave them unchanged.
 
+## Zero Mandate Test — 2026-12-31
+
+[Run 52923333734](https://github.com/STG-44/opensc/actions/runs/52923333734)
+produced the five native game packages for `0.1.0-zm-test.20261231.1`.
+The launcher remains at 0.4.6 on its four platforms. Linux ARM64
+players can use the [standalone archive](https://shadow-test.zaikinagroup.ru/downloads/zero-mandate/0.1.0-zm-test.20261231.1/zero-mandate-linux-arm64.tar.gz)
+and [SHA-256 file](https://shadow-test.zaikinagroup.ru/downloads/zero-mandate/0.1.0-zm-test.20261231.1/zero-mandate-linux-arm64.tar.gz.sha256.txt).
+
+When updating Test, archive the verified Linux ARM64 package under
+`zero-mandate/` with its executable bit set. Keep its versioned download
+and checksum together. Check both over HTTPS before changing the links on
+all three pages. The promotion script fills the platform and version spans.
+Update the direct archive links and the two Test records in
+`updates/status.json` separately. Include those files in the rollback copy.
+
 ## Platform labels on the download pages
 
 The homepage shows the availability of launcher 0.4.6 separately from game
