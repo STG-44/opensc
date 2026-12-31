@@ -1,4 +1,5 @@
 use super::*;
+use bevy::tasks::ComputeTaskPool;
 
 #[derive(Component)]
 pub(in crate::training::m01) struct Grove {
@@ -142,7 +143,14 @@ impl Batch {
     // base slightly in opposite directions so the canopy also reads overhead.
     fn distant_forest<'a>(trees: impl Iterator<Item = &'a Tree>) -> Mesh {
         let capacity = trees.size_hint().1.unwrap_or_default();
-        let mut batch = Self::default();
+        // Two indexed quads per tree. This also avoids repeated reallocations
+        // when the camera replaces part of a grove with full tree models.
+        let mut batch = Self {
+            positions: Vec::with_capacity(capacity * 8),
+            normals: Vec::with_capacity(capacity * 8),
+            colors: Vec::with_capacity(capacity * 8),
+            indices: Vec::with_capacity(capacity * 12),
+        };
         let mut uv = Vec::with_capacity(capacity * 8);
         let mut bend = Vec::with_capacity(capacity * 8);
         for tree in trees {
@@ -176,6 +184,21 @@ impl Batch {
     }
 }
 
+// The trees are immutable after the survey has been graded. Workers can
+// borrow the placements directly. Keep asset registration on the caller
+// and in sector order, including gaps where the lake occupies a cell.
+fn distant_sectors(woods: &[Vec<Tree>]) -> Vec<(usize, Mesh)> {
+    ComputeTaskPool::get().scope(|scope| {
+        for (index, trees) in woods
+            .iter()
+            .enumerate()
+            .filter(|(_, trees)| !trees.is_empty())
+        {
+            scope.spawn(async move { (index, Batch::distant_forest(trees.iter())) });
+        }
+    })
+}
+
 pub(super) fn spawn(
     world: &Landscape,
     commands: &mut Commands,
@@ -183,13 +206,8 @@ pub(super) fn spawn(
     finishes: &Finishes,
 ) {
     commands.insert_resource(canopy::Models::new(meshes, finishes));
-    for (index, trees) in world
-        .woods
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| !t.is_empty())
-    {
-        let far = meshes.add(Batch::distant_forest(trees.iter()));
+    for (index, mesh) in distant_sectors(&world.woods) {
+        let far = meshes.add(mesh);
         commands.spawn((
             Name::new("Harz woodland"),
             bevy::light::NotShadowCaster,
@@ -280,7 +298,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn parallel_groves_preserve_gaps_and_each_trees_geometry_and_wind_weights() {
+        ComputeTaskPool::get_or_init(bevy::tasks::TaskPool::new);
+        let tree = |i: usize| Tree {
+            foot: Vec3::new(i as f32 * 8., 12., -27.),
+            height: 8. + (i % 13) as f32,
+            form: hash(i as u32),
+            variety: i % 24,
+        };
+        let groves = [
+            vec![],
+            (0..400).map(tree).collect(),
+            vec![],
+            vec![tree(402)],
+            (403..429).map(tree).collect(),
+        ];
+        let sectors = distant_sectors(&groves);
+        assert_eq!(sectors.len(), 3);
+        for ((actual, mesh), expected) in sectors.into_iter().zip([1, 3, 4]) {
+            assert_eq!(actual, expected);
+            let trees = &groves[expected];
+            assert_eq!(mesh.count_vertices(), trees.len() * 8);
+            assert_eq!(mesh.indices().unwrap().len(), trees.len() * 12);
+            assert_eq!(mesh, Batch::distant_forest(trees.iter()));
+        }
+    }
+
+    #[test]
     fn camera_crossing_the_forest_margin_reuses_the_far_mesh_and_drops_near_instances() {
+        ComputeTaskPool::get_or_init(bevy::tasks::TaskPool::new);
         let (mut grid, _) = decode(WORLD_TERRAIN).unwrap();
         let site = Blockout::world(&mut grid).unwrap();
         let world = site.landscape.as_ref().unwrap();

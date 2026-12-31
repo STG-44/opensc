@@ -377,30 +377,44 @@ pub(in crate::training::m01) struct Models {
     bark: Handle<StandardMaterial>,
 }
 
+fn form(i: u32) -> (Mesh, Mesh) {
+    let seed = i * 4123;
+    let (wood, crown) = if i < 12 {
+        let tint = [
+            Vec3::new(1.43, 0.66, 0.3),
+            Vec3::new(0.81, 0.93, 0.63),
+            Vec3::new(1.59, 0.39, 0.13),
+            Vec3::new(1.36, 0.97, 0.35),
+        ][i as usize / 3];
+        deciduous(seed, tint)
+    } else {
+        evergreen(seed, i >= 20)
+    };
+    (wood.finish(), crown.finish())
+}
+
 impl Models {
     pub(super) fn new(meshes: &mut Assets<Mesh>, materials: &Finishes) -> Self {
-        let mut forms = Vec::new();
-        for i in 0..24 {
-            let seed = i * 4123;
-            let (wood, leaves, foliage) = if i < 12 {
-                let tint = [
-                    Vec3::new(1.43, 0.66, 0.3),
-                    Vec3::new(0.81, 0.93, 0.63),
-                    Vec3::new(1.59, 0.39, 0.13),
-                    Vec3::new(1.36, 0.97, 0.35),
-                ][i as usize / 3];
-                let (wood, leaves) = deciduous(seed, tint);
-                (wood, leaves, materials.leaves.clone())
-            } else {
-                let (wood, leaves) = evergreen(seed, i >= 20);
-                (wood, leaves, materials.needles.clone())
-            };
-            forms.push(Model {
-                wood: meshes.add(wood.finish()),
-                crown: meshes.add(leaves.finish()),
-                foliage,
-            });
-        }
+        // Direct scope tasks return in spawn order. Tree variety, perch
+        // positions and the distant silhouettes all use that same index.
+        let parts = bevy::tasks::ComputeTaskPool::get().scope(|scope| {
+            for i in 0..24 {
+                scope.spawn(async move { form(i) });
+            }
+        });
+        let forms = parts
+            .into_iter()
+            .enumerate()
+            .map(|(i, (wood, crown))| Model {
+                wood: meshes.add(wood),
+                crown: meshes.add(crown),
+                foliage: if i < 12 {
+                    materials.leaves.clone()
+                } else {
+                    materials.needles.clone()
+                },
+            })
+            .collect();
         Self {
             forms,
             bark: materials.bark.clone(),
@@ -432,6 +446,31 @@ impl Models {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parallel_models_keep_the_seed_and_material_of_each_variety() {
+        bevy::tasks::ComputeTaskPool::get_or_init(bevy::tasks::TaskPool::new);
+        let mut meshes = Assets::<Mesh>::default();
+        let mut materials = Assets::<StandardMaterial>::default();
+        let finishes = Finishes {
+            leaves: materials.add(StandardMaterial::default()),
+            needles: materials.add(StandardMaterial::default()),
+            ..default()
+        };
+        let models = Models::new(&mut meshes, &finishes);
+        assert_eq!(models.forms.len(), 24);
+        for (i, model) in models.forms.iter().enumerate() {
+            let (wood, crown) = form(i as u32);
+            assert_eq!(meshes.get(&model.wood), Some(&wood));
+            assert_eq!(meshes.get(&model.crown), Some(&crown));
+            let expected = if i < 12 {
+                &finishes.leaves
+            } else {
+                &finishes.needles
+            };
+            assert_eq!(&model.foliage, expected);
+        }
+    }
 
     #[test]
     fn mixed_stands_are_reproducible_and_cover_all_shapes() {

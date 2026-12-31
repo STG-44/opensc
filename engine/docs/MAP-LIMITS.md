@@ -21,10 +21,13 @@ on sector boundaries. The approximation can still change distant silhouettes.
 The horizon is always present. This is mesh generation from resident data,
 without disk paging.
 
-Each forest sector retains a batch of distant silhouettes. The camera
+At startup, the compute pool builds 24 shared tree models and a batch of
+distant silhouettes for each nonempty forest sector. The game registers
+the results in the original variety and sector order. Moving the camera
 promotes individual trees within 82 m of the crown centre and releases
-their detailed meshes beyond 101 m. Nearby trees share the same model
-library. The remaining silhouettes in a mixed sector are batched together.
+their detailed instances beyond 101 m. Each mixed sector rebuilds only
+its remaining silhouettes and keeps the full batch for reuse.
+
 Grass uses 16 m patches and two overlapping density bands. The outer
 fade reaches 40, 62 or 80 m depending on quality. At most eight patches
 are built per frame. A rapid camera jump can briefly expose the base turf.

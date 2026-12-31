@@ -1148,13 +1148,58 @@ Verified the app signature, all 212 source hashes and the CH01 campaign
 checks. The publication suite passed 22 tests and skipped two Linux checks.
 No public deployment.
 
+## 2026-12-31 — ZM-024 on main — Build forest geometry on the compute pool
+
+Still Water now prepares the 24 shared tree forms and nonempty woodland
+sectors in parallel. Each distant tree reserves space for two quads.
+The calling system registers assets in the original order. Tree positions,
+perches, material choices, wind weights, collision and the 82/101 m detail
+thresholds are unchanged. The distant batches remain resident.
+
+An isolated optimized harness on Intel macOS used six Bevy workers,
+400 synthetic sectors of 200 trees each and all 24 forms. It checked
+geometry equality before timing ten builds per variant in alternating
+order. Median CPU mesh preparation fell from 16.96 to 4.42 ms. This
+excludes GPU uploads, shader compilation and presentation.
+
+Compared five offscreen captures with the pre-loading-screen build at
+1280 × 720. Checked the HQ in clear weather, rain and snow, its cutaway
+interior and the jetty. The animated water differed between captures.
+Native window traces confirmed the loading frame followed by the scene
+for a new game, a continued game and the High menu. Two of five initial
+new-game trials had no drawable in the first 12 samples. A separate
+extended run submitted the GPU artwork after 83.64 s. The inactive window
+appeared blank before that submission. Background startup still needs work.
+
+The clear 13:00 camera route used Auto at 1280 × 720, a 120-minute day
+and 384 measured frames after 90 warmup frames on the Radeon Pro 555X.
+
+| Run in order | FPS | p95 ms | Frames over 60 ms | Slowest ms |
+| --- | ---: | ---: | ---: | ---: |
+| 8a897bd | 27.13 | 47.85 | 2 | 82.89 |
+| Parallel forest 1 | 26.45 | 51.08 | 7 | 205.14 |
+| Parallel forest 2 | 22.88 | 55.61 | 7 | 154.88 |
+| 8a897bd repeat | 22.83 | 54.29 | 5 | 131.59 |
+| Parallel forest 3 | 27.04 | 50.83 | 4 | 198.19 |
+
+The results show no consistent frame rate gain. The slowest frames in
+the three updated runs spent 188.36, 145.93 and 137.55 ms waiting for the
+previous render world. Terrain and vegetation updates took 0.79, 0.05
+and 0.67 ms in those frames. The specific render work remains unidentified.
+
+Workspace formatting, 998 tests, strict all-target Clippy, the Intel
+release build and Apple Silicon cargo check passed. Verified the signed
+local app, 212 input hashes and the cross-process CH01 checks. No upload
+to the update server.
+
 ## Current next task
 
-ZM-024. Reduce cold pipeline compilation time and measure the first
-visible frame. Check minimize and restore during startup, physical
-trackpad gestures and monitor transfers. Repeat the weather and camera
-route on Apple Silicon, Windows and Linux. The opening briefing, tree
-damage and final audio and art remain open.
+ZM-024. Profile the render thread during slow camera frames and cold
+pipeline compilation. Measure the first visible frame. Check minimize
+and restore during startup, physical trackpad gestures and monitor
+transfers. Repeat the weather and camera route on Apple Silicon, Windows
+and Linux. The opening briefing, tree damage and final audio and art
+remain open.
 
 ## Checks and blockers at the original design handoff
 
