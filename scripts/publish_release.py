@@ -22,15 +22,15 @@ TARGETS = {
 }
 
 
-LAUNCHER_TARGETS = frozenset({"windows-x86_64", "linux-x86_64", "macos-x86_64", "macos-aarch64"})
+CAMPAIGN_TARGETS = frozenset(TARGETS)
 
 
 def check_campaign_set(packages):
     """Check all native payloads before creating a multi-platform candidate."""
     platforms = {platform for platform, *_ in packages}
-    if platforms != LAUNCHER_TARGETS or len(packages) != len(LAUNCHER_TARGETS):
-        raise ValueError("Expected one Zero Mandate build per launcher platform. Missing: "
-                         + ", ".join(sorted(LAUNCHER_TARGETS - platforms)))
+    if platforms != CAMPAIGN_TARGETS or len(packages) != len(CAMPAIGN_TARGETS):
+        raise ValueError("Expected one Zero Mandate build per campaign platform. Missing: "
+                         + ", ".join(sorted(CAMPAIGN_TARGETS - platforms)))
     spec = importlib.util.spec_from_file_location(
         "game_package", Path(__file__).parents[1] / "engine/scripts/package-game.py")
     game = importlib.util.module_from_spec(spec)
@@ -180,7 +180,7 @@ if __name__ == "__main__":
     parser.add_argument("--engine", action="append", help="Legacy single-file engine: PLATFORM=/path/to/engine")
     parser.add_argument("--package", action="append", help="PLATFORM=/path/to/staged/engine; repeat for several platforms")
     parser.add_argument("--all-zero-mandate", action="store_true",
-                        help="Require matching native Zero Mandate release packages for all four launcher platforms")
+                        help="Require matching native Zero Mandate release packages for all five game platforms")
     parser.add_argument("--resources", type=Path, help="Legacy data package; do not publish original game assets")
     parser.add_argument("--notes", default="Тестовая сборка")
     parser.add_argument("--output", type=Path, required=True)

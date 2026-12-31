@@ -195,7 +195,7 @@ class AllCampaignPlatforms(unittest.TestCase):
         self.args = argparse.Namespace(version="0.1.0-zm-test", package=[], engine=None,
                                        resources=None, output=root / "updates",
                                        notes="test", all_zero_mandate=True)
-        for platform in sorted(publish.LAUNCHER_TARGETS):
+        for platform in sorted(publish.CAMPAIGN_TARGETS):
             target = publish.TARGETS[platform]
             entry = "bin/" + target + "/zero-mandate" + (".exe" if platform.startswith("windows") else "")
             path = root / platform
@@ -210,7 +210,8 @@ class AllCampaignPlatforms(unittest.TestCase):
                 header[:8] = b"\xcf\xfa\xed\xfe" + cpu.to_bytes(4, "little")
             else:
                 header[:6] = b"\x7fELF\x02\x01"
-                header[18:20] = (62).to_bytes(2, "little")
+                machine = 183 if platform == "linux-aarch64" else 62
+                header[18:20] = machine.to_bytes(2, "little")
             (path / entry).write_bytes(header)
             for name in ("README.txt", "THIRD-PARTY-NOTICES.txt"):
                 (path / name).write_bytes(b"fixture")
@@ -233,8 +234,22 @@ class AllCampaignPlatforms(unittest.TestCase):
     def test_complete_campaign_set(self):
         publish.build(self.args)
         release = json.loads((self.args.output / "manifest-v1.json").read_bytes())["release"]
-        self.assertEqual(set(release["entrypoints"]), publish.LAUNCHER_TARGETS)
-        self.assertEqual(len(release["files"]), 20)
+        self.assertEqual(set(release["entrypoints"]), publish.CAMPAIGN_TARGETS)
+        self.assertEqual(len(release["files"]), 25)
+        self.assertEqual(release["entrypoints"]["linux-aarch64"],
+                         "bin/aarch64-unknown-linux-gnu/zero-mandate")
+
+    def test_linux_x64_cannot_stand_in_for_linux_arm64(self):
+        path = next(p for p in self.packages if p.name == "linux-aarch64")
+        info = json.loads((path / "build-info.json").read_bytes())
+        binary = path / info["entrypoint"]
+        data = bytearray(binary.read_bytes())
+        data[18:20] = (62).to_bytes(2, "little")
+        binary.write_bytes(data)
+        self.metadata(path, info["target"], info["entrypoint"])
+        with self.assertRaisesRegex(ValueError, "binary does not match"):
+            publish.build(self.args)
+        self.assertFalse(self.args.output.exists())
 
     def test_missing_platform_is_rejected_before_writing(self):
         self.args.package.pop()

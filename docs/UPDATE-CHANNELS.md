@@ -44,13 +44,13 @@ index. Only publish an automatic update after signing and verification.
 
 Run [Build Zero Mandate Test](../.github/workflows/zero-mandate.yml) on main.
 Each job tests the engine, builds the standalone executable, packages it and
-checks that a new campaign enters CH01. Download the four artifacts from the
+checks that a new campaign enters CH01. Download the five artifacts from the
 same successful run. Verify their GitHub digests and extract each inner
 `zero-mandate.zip` into a separate directory. The game does not use the
 launcher installer archives. Check the source inventory against the intended
 engine checkout before staging.
 
-Use the four-platform guard from the repository root, with a fresh output
+Use the five-platform guard from the repository root, with a fresh output
 directory and the chosen game version in `VERSION`.
 
 ```sh
@@ -58,6 +58,7 @@ python3 scripts/publish_release.py --all-zero-mandate \
   --version "$VERSION" --notes "Still Water" --output "$STAGING/updates" \
   --package "windows-x86_64=$BUILDS/windows-x86_64" \
   --package "linux-x86_64=$BUILDS/linux-x86_64" \
+  --package "linux-aarch64=$BUILDS/linux-aarch64" \
   --package "macos-x86_64=$BUILDS/macos-x86_64" \
   --package "macos-aarch64=$BUILDS/macos-aarch64"
 ```

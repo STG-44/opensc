@@ -1192,6 +1192,16 @@ release build and Apple Silicon cargo check passed. Verified the signed
 local app, 212 input hashes and the cross-process CH01 checks. No upload
 to the update server.
 
+## 2026-12-31 — Test publication preparation
+
+Added native Linux ARM64 to the standalone campaign workflow and the
+complete-release check. Each release must contain all five game targets
+from one source revision and build ID. Added a test rejecting an x86-64
+ELF in the AArch64 package. The publication suite passed 23 tests on macOS
+and skipped two Linux checks. Verified the five workflow entries locally.
+The launcher distribution remains at 0.4.6 on its four existing targets.
+The game release is pending native validation and server promotion.
+
 ## Current next task
 
 ZM-024. Profile the render thread during slow camera frames and cold
